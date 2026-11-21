@@ -17,6 +17,7 @@ import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
+import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
@@ -29,6 +30,7 @@ import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
 import tinyMlpPy from "./python/tiny_mlp.py?raw";
+import transformerLayerPy from "./python/transformer_layer.py?raw";
 import type { AlgorithmGuide } from "./types";
 
 const ML_HEADING = "Where you'll meet it";
@@ -600,3 +602,57 @@ export const tokenizationGuide: AlgorithmGuide = {
 };
 
 export const tokenizationGuideStepFor = (s: BpeStep) => s.phase;
+
+export const transformerGuide: AlgorithmGuide = {
+  title: "The Transformer",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "“Attention Is All You Need” (Vaswani et al., 2017) replaced the recurrent networks used for translation with a model built from attention alone. Every word is processed at the same time, and attention lets any word draw on any other in a single step, which made training far more parallel.",
+    "A layer has two sub-layers. Multi-head self-attention lets words exchange information, several times in parallel with different learned projections. A feed-forward network then processes each word on its own. Each sub-layer is wrapped in a residual connection and layer normalisation, so the layer only has to learn a change to its input.",
+    "Attention ignores word order, so positional encodings are added to the embeddings first. The original model stacks 6 such layers in an encoder and 6 in a decoder; the decoder adds a causal mask and an attention step that reads the encoder's output.",
+  ],
+  whenToUse: [
+    "The architecture behind today's language models: GPT-style models keep only the decoder (masked self-attention), BERT-style models keep only the encoder.",
+    "Beyond text: Vision Transformers cut images into patches, and speech and protein models use the same layer.",
+    "Interview favourites: “why divide by √d_k?”, “why multiple heads?”, “what are positional encodings for?”, “what does the causal mask do?”.",
+  ],
+  stages: [
+    { id: "tokens", title: "Tokens in", detail: "The sentence arrives as token ids, one row per token from here on.", pseudo: "ids = tokenizer(text)" },
+    { id: "embed", title: "Embed", detail: "Look up each token's vector and multiply by √d_model.", pseudo: "x = E[ids] * sqrt(d_model)" },
+    { id: "position", title: "Add positions", detail: "Add a fixed sine/cosine pattern so the model can tell positions apart.", pseudo: "x = x + PE[:n]" },
+    { id: "qkv", title: "Project Q, K, V", detail: "Each head multiplies x by its own three matrices.", pseudo: "Q, K, V = x Wq, x Wk, x Wv" },
+    { id: "scores", title: "Score and mask", detail: "Every query against every key, divided by √d_k. A causal mask sets future positions to −∞.", pseudo: "S = Q Kᵀ / sqrt(d_k) + mask" },
+    { id: "softmax", title: "Softmax", detail: "Each row becomes attention weights that add up to 1.", pseudo: "A = softmax(S)" },
+    { id: "mix", title: "Mix the values", detail: "Each word's output is its weighted average of the value rows.", pseudo: "head = A V" },
+    { id: "concat", title: "Concat heads, W_O", detail: "Heads side by side, then one projection back to d_model.", pseudo: "attn = concat(heads) Wo" },
+    { id: "addnorm1", title: "Add & Norm", detail: "Residual connection, then layer normalisation on each row.", pseudo: "a = LayerNorm(x + attn)" },
+    { id: "ffn", title: "Feed-forward", detail: "Widen, ReLU, shrink, on each word separately.", pseudo: "f = max(0, a W1 + b1) W2 + b2" },
+    { id: "addnorm2", title: "Add & Norm", detail: "Same again. The output has the input's shape, so layers stack.", pseudo: "out = LayerNorm(a + f)" },
+  ],
+  legend: [
+    { tone: "current", label: "Positive value" },
+    { tone: "swap", label: "Negative value" },
+    { tone: "visited", label: "Attention weight" },
+    { tone: "compare", label: "Add & Norm / residual" },
+  ],
+  complexity: {
+    time: "O(n² · d + n · d²) per layer",
+    space: "O(n² + n · d)",
+    why: "The attention scores compare every word with every other (n²), and the projections and feed-forward cost about n · d² for n words of width d. The n² term is why long contexts are expensive.",
+  },
+  pitfalls: [
+    "Forgetting positional information: without it, self-attention treats a sentence as a bag of words.",
+    "Masking with a large negative number that isn't large enough, or masking after the softmax: the weights then no longer add up to 1 over the visible words.",
+    "Mixing up the original post-norm layout, LayerNorm(x + sublayer(x)), with the pre-norm layout most later models use, x + sublayer(LayerNorm(x)). Pre-norm is usually easier to train deep.",
+    "Assuming the attention pattern is an explanation: the weights show where information was read from, not why the model decided something.",
+  ],
+  tryThis: [
+    "Switch positional encoding off and compare the two “the” rows: they become identical, because nothing tells them apart.",
+    "Switch the causal mask on and watch the top-right half of the score table turn to −∞.",
+    "Compare head 1 and head 2 at the softmax step: same input, different learned projections, different attention patterns.",
+    "In the architecture diagram, select encoder–decoder attention to see where translation actually happens.",
+  ],
+  python: transformerLayerPy,
+};
+
+export const transformerGuideStepFor = (s: LayerStep) => s.phase;

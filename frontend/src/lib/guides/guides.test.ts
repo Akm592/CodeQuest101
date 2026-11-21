@@ -45,6 +45,7 @@ import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naive
 import { buildForestFrames, fitForest } from "../ml/randomForest";
 import { buildSamplingSteps, PROMPTS } from "../ml/sampling";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
+import { buildLayerSteps, makeWeights } from "../ml/transformer";
 import { ragGuide, ragGuideStepFor } from "./ragGuide";
 import {
   attentionGuide,
@@ -64,6 +65,8 @@ import {
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
+  transformerGuide,
+  transformerGuideStepFor,
   evaluationMetricsGuideStepFor,
   naiveBayesGuide,
   naiveBayesGuideStepFor,
@@ -296,6 +299,14 @@ const cases: [string, GuideCase][] = [
       guide: tokenizationGuide,
       runs: (Object.keys(CORPORA) as CorpusKey[]).flatMap((k) => [1, CORPORA[k].defaultMerges, 40].map((n) => run(buildBpeSteps(CORPORA[k].words, n), tokenizationGuideStepFor))),
       finalStages: ["done"],
+    },
+  ],
+  [
+    "transformer",
+    {
+      guide: transformerGuide,
+      runs: [false, true].flatMap((causal) => [false, true].map((positions) => run(buildLayerSteps(["the", "cat", "sat", "on", "the", "mat"], makeWeights(), { causal, positions }), transformerGuideStepFor))),
+      finalStages: ["addnorm2"],
     },
   ],
   [

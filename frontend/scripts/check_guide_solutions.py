@@ -515,6 +515,49 @@ check("encoding a training word replays its training merges exactly (60 random c
 check("tokens always join back into the original word, seen or unseen", ok_join)
 check("every merge makes the training text strictly shorter", ok_short)
 
+print("\ntransformer layer")
+tfm = load("transformer_layer")
+d, nh, dff = 8, 2, 16
+def rnd(r, c, s=0.4):
+    return [[rng.gauss(0, s) for _ in range(c)] for _ in range(r)]
+def weights():
+    return {"wq": [rnd(d, d // nh) for _ in range(nh)], "wk": [rnd(d, d // nh) for _ in range(nh)], "wv": [rnd(d, d // nh) for _ in range(nh)],
+            "wo": rnd(d, d), "w1": rnd(d, dff), "b1": [rng.gauss(0, 0.1) for _ in range(dff)], "w2": rnd(dff, d), "b2": [rng.gauss(0, 0.1) for _ in range(d)]}
+close = lambda a, b, tol=1e-9: all(abs(x - y) < tol for r, s in zip(a, b) for x, y in zip(r, s))
+ok_pe = all(abs(tfm.positional_encoding(20, 8)[p][2 * i] - math.sin(p / 10000 ** (2 * i / 8))) < 1e-12 and
+            abs(tfm.positional_encoding(20, 8)[p][2 * i + 1] - math.cos(p / 10000 ** (2 * i / 8))) < 1e-12 for p in range(20) for i in range(4))
+check("positional encoding matches sin/cos of pos / 10000^(2i/d)", ok_pe)
+ok_perm = ok_mask = ok_norm = ok_head = True
+for _ in range(15):
+    n = rng.randint(2, 6)
+    x = rnd(n, d, 1.0)
+    w = weights()
+    # Without positions, attention ignores order: permuting the rows permutes the outputs.
+    perm = list(range(n)); rng.shuffle(perm)
+    out = tfm.encoder_layer(x, w)
+    out_p = tfm.encoder_layer([x[i] for i in perm], w)
+    ok_perm &= close([out[i] for i in perm], out_p)
+    # Causal mask: row 0 sees only itself, and nothing above the diagonal gets weight.
+    _, wts = tfm.attention(x, w["wq"][0], w["wk"][0], w["wv"][0], causal=True)
+    ok_mask &= abs(wts[0][0] - 1) < 1e-12 and all(wts[i][j] == 0 for i in range(n) for j in range(i + 1, n))
+    # Causal: changing the last token can't change earlier outputs.
+    x2 = [r[:] for r in x]; x2[-1] = [v + 1 for v in x2[-1]]
+    ok_mask &= close(tfm.encoder_layer(x, w, causal=True)[:-1], tfm.encoder_layer(x2, w, causal=True)[:-1])
+    for r in out:
+        m = sum(r) / d
+        ok_norm &= abs(m) < 1e-9 and abs(sum((v - m) ** 2 for v in r) / d - 1) < 1e-3
+    # Independent attention: compute one head with explicit loops over pairs.
+    o, _ = tfm.attention(x, w["wq"][1], w["wk"][1], w["wv"][1])
+    q, k, v = tfm.matmul(x, w["wq"][1]), tfm.matmul(x, w["wk"][1]), tfm.matmul(x, w["wv"][1])
+    for i in range(n):
+        e = [math.exp(sum(q[i][t] * k[j][t] for t in range(d // nh)) / math.sqrt(d // nh)) for j in range(n)]
+        ref = [sum(e[j] * v[j][c] for j in range(n)) / sum(e) for c in range(d // nh)]
+        ok_head &= all(abs(a - b) < 1e-9 for a, b in zip(o[i], ref))
+check("without positions, permuting the input only permutes the output (15 random layers)", ok_perm)
+check("causal mask: no weight on later words, and later words can't change earlier outputs", ok_mask)
+check("every output row has mean 0 and variance 1 after Add & Norm", ok_norm)
+check("each head equals softmax(q·k/√d_k)-weighted values, computed pair by pair", ok_head)
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)
