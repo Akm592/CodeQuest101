@@ -489,6 +489,32 @@ y20 = [1] * 8 + [0] * 12
 s20 = [0.95, 0.91, 0.86, 0.78, 0.71, 0.62, 0.44, 0.27, 0.83, 0.66, 0.55, 0.48, 0.38, 0.33, 0.25, 0.19, 0.14, 0.09, 0.06, 0.03]
 check("the page's 20 emails give TP 6, FP 3, FN 2, TN 9 at 0.5 and AUC 82/96", em.confusion(y20, s20, 0.5) == (6, 3, 2, 9) and abs(em.auc_by_pairs(y20, s20) - 82 / 96) < 1e-12)
 
+print("\nBPE tokenizer")
+bpe = load("bpe_tokenizer")
+check("the BPE paper's corpus learns es, est, lo, low first", bpe.train({"low": 5, "lower": 2, "newest": 6, "widest": 3}, 4) == [("e", "s"), ("es", "t"), ("l", "o"), ("lo", "w")])
+check("an unseen word is built from learned pieces: lowest = low + est", bpe.encode_word("lowest", bpe.train({"low": 5, "lower": 2, "newest": 6, "widest": 3}, 4)) == ["low", "est"])
+ok_seg = ok_join = ok_short = True
+for _ in range(60):
+    vocab_words = ["".join(rng.choice("abcde") for _ in range(rng.randint(1, 7))) for _ in range(rng.randint(2, 8))]
+    corpus = {w: rng.randint(1, 6) for w in vocab_words}
+    n = rng.randint(0, 25)
+    merges = bpe.train(corpus, n)
+    # Independent replay: apply the merges to each training word in the order learned.
+    for w in corpus:
+        tokens = tuple(w)
+        for p in merges:
+            tokens = bpe.merge(tokens, p)
+        got = bpe.encode_word(w, merges)
+        ok_seg &= got == list(tokens)
+        ok_join &= "".join(got) == w
+    probe = "".join(rng.choice("abcde") for _ in range(rng.randint(1, 10)))
+    ok_join &= "".join(bpe.encode_word(probe, merges)) == probe
+    total = lambda ms: sum(len(bpe.encode_word(w, ms)) * c for w, c in corpus.items())
+    ok_short &= all(total(merges[: k + 1]) < total(merges[:k]) for k in range(len(merges)))
+check("encoding a training word replays its training merges exactly (60 random corpora)", ok_seg)
+check("tokens always join back into the original word, seen or unseen", ok_join)
+check("every merge makes the training text strictly shorter", ok_short)
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

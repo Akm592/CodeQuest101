@@ -5,6 +5,7 @@
 // inputs through the generators to prove every stage is reached.
 
 import type { AttentionStep } from "../ml/attention";
+import type { BpeStep } from "../ml/bpe";
 import type { TreeStep } from "../ml/decisionTree";
 import type { Gd1dStep } from "../ml/gd1d";
 import type { GdStep } from "../ml/gradientDescent";
@@ -16,6 +17,7 @@ import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
+import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
 import gradientBoostingPy from "./python/gradient_boosting.py?raw";
@@ -552,3 +554,49 @@ export const evaluationMetricsGuide: AlgorithmGuide = {
 };
 
 export const evaluationMetricsGuideStepFor = (s: MetricStep) => s.phase;
+
+export const tokenizationGuide: AlgorithmGuide = {
+  title: "Tokenization (BPE)",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A language model works on numbers, so text is first cut into tokens, and each token is replaced by its id in a fixed vocabulary. Letters would make text very long; whole words would need an enormous vocabulary and still meet unknown words. Subword tokens sit in between.",
+    "Byte-pair encoding learns those subwords from data. Start from single characters, count every pair of neighbouring tokens across the training text, merge the most frequent pair into one new token, and repeat. Common words end up as single tokens; rare words split into familiar pieces.",
+    "To tokenize new text, replay the merges: start from characters and apply the earliest-learned merge that fits, until none do. Real tokenizers (GPT-2 onwards) start from the 256 byte values instead of letters, so every possible string can be encoded and nothing is ever unknown.",
+  ],
+  whenToUse: [
+    "Every large language model: prices, context windows and rate limits are all counted in tokens, not words.",
+    "Explaining odd model behaviour: counting letters, spelling, arithmetic on long numbers, and text in under-represented languages.",
+    "Interview favourites: “why BPE instead of words?”, “what happens to a word the tokenizer never saw?”, “why does the same sentence cost more tokens in another language?”.",
+  ],
+  stages: [
+    { id: "start", title: "Start from characters", detail: "Every word becomes a list of single characters. The vocabulary is just the base alphabet.", pseudo: "words = {tuple(w): count}" },
+    { id: "count", title: "Count neighbouring pairs", detail: "Across all words, weighted by how often each word occurs. The most frequent pair wins; ties are broken by a fixed rule.", pseudo: "best = argmax count(a, b)" },
+    { id: "merge", title: "Merge the winner", detail: "Replace every occurrence of the pair with one new token and add it to the vocabulary. The text gets shorter.", pseudo: "tokens = merge(tokens, best)" },
+    { id: "done", title: "Stop at the vocabulary size", detail: "After the chosen number of merges, or when no pairs are left. The ordered list of merges is the tokenizer.", pseudo: "return merges" },
+  ],
+  legend: [
+    { tone: "idle", label: "Single letter" },
+    { tone: "compare", label: "The pair being merged" },
+    { tone: "current", label: "Learned tokens (each keeps its own colour)" },
+  ],
+  complexity: {
+    time: "O(merges × corpus size) to train",
+    space: "O(vocabulary + corpus)",
+    why: "Each round recounts every pair in the corpus and rewrites the words. Production trainers update the counts incrementally instead of recounting, which is much faster on real corpora.",
+  },
+  pitfalls: [
+    "Assuming the model sees letters: it sees tokens, which is why “how many r's are in strawberry?” has tripped up models whose tokens hide the letters.",
+    "Counting cost in words: as a rough rule of thumb, OpenAI suggests one token is about 4 characters of English, and other languages often need more tokens for the same meaning.",
+    "Forgetting that “Cat”, “cat” and “ cat” (with a leading space) are usually different tokens in real tokenizers.",
+    "Training and using different tokenizers: the ids only mean something with the exact vocabulary and merges the model was trained with.",
+  ],
+  tryThis: [
+    "On the animals text, step until “cats” splits into “cat” + “s”, then push the merges past 13 and watch it become one token.",
+    "Type a word the tokenizer never saw, like “newer” or “slowest”, and see it built from learned pieces.",
+    "Type an accented word like “café” and see the [UNK] a letters-only tokenizer is forced to use.",
+    "Raise the merges in the language comparison and see English shrink much faster than German.",
+  ],
+  python: bpeTokenizerPy,
+};
+
+export const tokenizationGuideStepFor = (s: BpeStep) => s.phase;

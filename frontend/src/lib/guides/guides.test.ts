@@ -31,6 +31,7 @@ import { nQueensGuide, nQueensGuideStepFor } from "./nQueensGuide";
 import { trieGuide, trieGuideStepFor } from "./trieGuide";
 import type { AlgorithmGuide } from "./types";
 import { buildAttentionSteps, SENTENCES, tokenize } from "../ml/attention";
+import { buildBpeSteps, CORPORA, type CorpusKey } from "../ml/bpe";
 import { buildTreeSteps, makeTreeData, TREE_BOUNDS, TREE_DATASETS, type TreeDatasetKey } from "../ml/decisionTree";
 import { GD_DEFAULT_LR, KMEANS_DEFAULT, kMeansPoints, LR_DEFAULT, MLP_DEFAULT, SAMPLING_DEFAULT } from "../ml/demos";
 import { buildGd1dSteps } from "../ml/gd1d";
@@ -61,6 +62,8 @@ import {
   lrGuideStepFor,
   mlpGuideStepFor,
   evaluationMetricsGuide,
+  tokenizationGuide,
+  tokenizationGuideStepFor,
   evaluationMetricsGuideStepFor,
   naiveBayesGuide,
   naiveBayesGuideStepFor,
@@ -285,6 +288,14 @@ const cases: [string, GuideCase][] = [
       guide: evaluationMetricsGuide,
       runs: [0, 0.3, 0.5, 0.8, 1.01].map((t) => run(buildMetricSteps(EMAILS, t), evaluationMetricsGuideStepFor)),
       finalStages: ["accuracy"],
+    },
+  ],
+  [
+    "tokenization",
+    {
+      guide: tokenizationGuide,
+      runs: (Object.keys(CORPORA) as CorpusKey[]).flatMap((k) => [1, CORPORA[k].defaultMerges, 40].map((n) => run(buildBpeSteps(CORPORA[k].words, n), tokenizationGuideStepFor))),
+      finalStages: ["done"],
     },
   ],
   [
