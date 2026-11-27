@@ -582,6 +582,53 @@ check("nearest() returns the most similar word", ok_near)
 t = {"king": [1, 1, 0, 1, 0, 0], "queen": [1, 0, 1, 1, 0, 0], "man": [0, 1, 0, 1, 0, 0], "woman": [0, 0, 1, 1, 0, 0]}
 check("king - man + woman = queen on the toy table", emb.analogy("king", "man", "woman", t)[0] == "queen")
 
+print("\nlogistic regression")
+lg = load("logistic_regression")
+check("sigmoid(0) = 0.5, symmetric, and finite at ±1000", lg.sigmoid(0) == 0.5 and all(abs(lg.sigmoid(z) + lg.sigmoid(-z) - 1) < 1e-12 for z in (0.3, 2, 9)) and lg.sigmoid(1000) == 1 and lg.sigmoid(-1000) == 0)
+ok_grad = True
+for _ in range(20):
+    d = rng.randint(1, 4)
+    X = [[rng.uniform(-2, 2) for _ in range(d)] for _ in range(12)]
+    y = [rng.randint(0, 1) for _ in range(12)]
+    # One step of fit() from zero equals -lr * gradient; compare with finite differences of log_loss.
+    w1, b1 = lg.fit(X, y, lr=1.0, epochs=1)
+    h = 1e-6
+    for j in range(d):
+        up = [v + (h if k == j else 0) for k, v in enumerate([0.0] * d)]
+        dn = [v - (h if k == j else 0) for k, v in enumerate([0.0] * d)]
+        ok_grad &= abs(-w1[j] - (lg.log_loss(up, 0.0, X, y) - lg.log_loss(dn, 0.0, X, y)) / (2 * h)) < 1e-6
+    ok_grad &= abs(-b1 - (lg.log_loss([0.0] * d, h, X, y) - lg.log_loss([0.0] * d, -h, X, y)) / (2 * h)) < 1e-6
+check("fit() steps along minus the log-loss gradient (finite differences, 20 random sets)", ok_grad)
+hours = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5.5, 3.5, 4.5, 5, 6, 6.5, 7, 8, 9]
+passed = [0] * 8 + [1] * 8
+w, b = lg.fit([[h] for h in hours], passed, lr=0.5, epochs=5000)
+# At the minimum (with an intercept) the predicted probabilities add up to the number of passes.
+check("trained on the page's students: probabilities sum to the passes, 50% at 4.26 h", abs(sum(lg.predict_proba(w, b, [h]) for h in hours) - 8) < 1e-3 and abs(-b / w[0] - 4.26) < 0.01)
+
+print("\noverfitting")
+of = load("overfitting")
+ok_ridge = ok_folds = True
+for _ in range(15):
+    n = rng.randint(8, 20)
+    xs = [rng.random() for _ in range(n)]
+    ys = [rng.uniform(-1, 1) for _ in range(n)]
+    deg = rng.randint(1, 5)
+    lam = rng.choice([0.0, 0.01, 0.5])
+    w = of.fit_ridge(xs, ys, deg, lam)
+    # Independent: the gradient of sum (f - y)^2 + lam * sum_{k>=1} w_k^2 is zero at the answer.
+    for k in range(deg + 1):
+        g = sum(2 * (of.predict(w, x) - y) * of.features(x, deg)[k] for x, y in zip(xs, ys)) + (2 * lam * w[k] if k else 0)
+        ok_ridge &= abs(g) < 1e-7
+check("fit_ridge zeroes the gradient of its own loss (15 random sets)", ok_ridge)
+pts = [(i + 0.3) / 12 for i in range(12)]
+exact = [1 - 2 * x + 0.5 * x ** 3 for x in pts]
+check("recovers an exact cubic, and a bigger lambda only shrinks the weights", of.mse(of.fit_ridge(pts, exact, 3), pts, exact) < 1e-18 and sum(v * v for v in of.fit_ridge(pts, exact, 6, 1.0)[1:]) < sum(v * v for v in of.fit_ridge(pts, exact, 6, 0.01)[1:]))
+r = random.Random(1)
+xs = [(i + r.random()) / 20 for i in range(20)]
+ys = [math.cos(1.5 * math.pi * x) + r.gauss(0, 0.2) for x in xs]
+cv = {d: of.k_fold_cv(xs, ys, d) for d in range(1, 13)}
+check("cross-validation prefers a low degree and punishes degree 12 (training error says the opposite)", min(cv, key=cv.get) <= 5 and cv[12] > 10 * min(cv.values()) and of.mse(of.fit_ridge(xs, ys, 12), xs, ys) < of.mse(of.fit_ridge(xs, ys, 3), xs, ys))
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

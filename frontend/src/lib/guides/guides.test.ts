@@ -40,6 +40,8 @@ import { buildBoostSteps, fitBoost, waveData } from "../ml/gradientBoosting";
 import { buildGdSteps, SURFACES } from "../ml/gradientDescent";
 import { buildKMeansSteps } from "../ml/kMeans";
 import { buildLrSteps, samplePoints } from "../ml/linearRegression";
+import { buildTrainSteps, makePoints } from "../ml/logistic";
+import { buildCvSteps } from "../ml/overfitting";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -65,6 +67,10 @@ import {
   mlpGuideStepFor,
   embeddingsGuide,
   embeddingsGuideStepFor,
+  logisticRegressionGuide,
+  logisticRegressionGuideStepFor,
+  overfittingGuide,
+  overfittingGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -318,6 +324,22 @@ const cases: [string, GuideCase][] = [
       guide: embeddingsGuide,
       runs: TOY.map((t) => run(buildNeighbourSteps(t.word), embeddingsGuideStepFor)),
       finalStages: ["rank"],
+    },
+  ],
+  [
+    "logistic regression",
+    {
+      guide: logisticRegressionGuide,
+      runs: (["overlap", "separable", "ring"] as const).flatMap((k) => [false, true].map((sq) => run(buildTrainSteps(makePoints(k), sq), logisticRegressionGuideStepFor))),
+      finalStages: ["done"],
+    },
+  ],
+  [
+    "overfitting",
+    {
+      guide: overfittingGuide,
+      runs: [run(buildCvSteps(), overfittingGuideStepFor)],
+      finalStages: ["pick"],
     },
   ],
   [

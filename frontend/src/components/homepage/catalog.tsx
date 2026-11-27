@@ -28,6 +28,8 @@ import {
   Code2,
   Blocks,
   ChartScatter,
+  ChartSpline,
+  Scale,
   Plug,
   Cpu,
   Crown,
@@ -146,6 +148,8 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
   machineLearning: [
     { title: "Gradient Descent", seoTitle: "Gradient Descent Visualizer: Learning Rate and Optimizers", description: "Explore gradient descent with interactive learning rates, loss contours and optimizer comparisons. See how SGD, momentum and Adam move toward a minimum.", icon: <TrendingDown />, key: "gradientDescent", level: "Easy" },
     { title: "Linear Regression", seoTitle: "Linear Regression Visualizer", description: "Fit a line interactively and explore linear regression. See how predictions, residuals and loss change as the model learns from data.", icon: <LineChart />, key: "linearRegression", level: "Easy" },
+    { title: "Logistic Regression", seoTitle: "Logistic Regression Visualizer: Sigmoid, Log-Loss and Decision Boundaries", description: "See why a straight line fails for yes/no answers and how the sigmoid fixes it. Fit a curve by hand, compare log-loss with squared error, train a decision boundary and read the weights as odds.", icon: <ChartSpline />, key: "logisticRegression", level: "Easy" },
+    { title: "Overfitting & Regularisation", seoTitle: "Overfitting and Regularisation Visualized: Bias–Variance, L1/L2 and Cross-Validation", description: "Watch a model memorise noise, then fix it. Compare training and validation error, see bias and variance, add data, apply L1 and L2 penalties and run k-fold cross-validation step by step.", icon: <Scale />, key: "overfitting", level: "Medium" },
     { title: "K-Means Clustering", seoTitle: "K-Means Clustering Visualizer", description: "Explore K-means clustering with interactive points and centroids. Follow cluster assignments and centroid updates to see how unlabeled data forms groups.", icon: <Boxes />, key: "kMeans", level: "Easy" },
     { title: "Decision Tree", seoTitle: "Decision Tree Visualizer", description: "Explore decision tree splits, Gini impurity and overfitting interactively. See how feature thresholds divide data and build a classifier.", icon: <GitFork />, key: "decisionTree", level: "Medium" },
     { title: "Naive Bayes", seoTitle: "Naive Bayes Visualizer", description: "Explore a Naive Bayes spam classifier interactively. See how word likelihoods and prior probabilities combine to classify a message.", icon: <MailCheck />, key: "naiveBayes", level: "Easy" },
@@ -178,7 +182,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

@@ -13,6 +13,8 @@ import type { GdStep } from "../ml/gradientDescent";
 import type { BoostStep } from "../ml/gradientBoosting";
 import type { KMeansStep } from "../ml/kMeans";
 import type { LrStep } from "../ml/linearRegression";
+import type { TrainStep as LogisticStep } from "../ml/logistic";
+import type { CvStep } from "../ml/overfitting";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -27,6 +29,8 @@ import gradientBoostingPy from "./python/gradient_boosting.py?raw";
 import gradientDescentPy from "./python/gradient_descent.py?raw";
 import kMeansPy from "./python/k_means.py?raw";
 import linearRegressionPy from "./python/linear_regression.py?raw";
+import logisticRegressionPy from "./python/logistic_regression.py?raw";
+import overfittingPy from "./python/overfitting.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -704,3 +708,100 @@ export const embeddingsGuide: AlgorithmGuide = {
 };
 
 export const embeddingsGuideStepFor = (s: EmbedStep) => s.phase;
+
+export const logisticRegressionGuide: AlgorithmGuide = {
+  title: "Logistic Regression",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Logistic regression answers yes-or-no questions with a probability. It computes the same weighted score as linear regression, z = w·x + b, then passes it through the sigmoid σ(z) = 1 / (1 + e^(−z)), which squashes any number into the range 0 to 1.",
+    "The score z is the log-odds: each weight says how much one unit of that feature adds to the log of the odds, so e^w is how much it multiplies the odds by. Where z = 0 the probability is exactly 0.5, and those points form the decision boundary: a straight line, or a flat plane with more features.",
+    "Training minimises the log-loss: −ln of the probability the model gave to what actually happened. Its gradient is simply the error (p − y) times the input, so gradient descent nudges the boundary toward the points it gets wrong.",
+  ],
+  whenToUse: [
+    "Yes/no predictions where you want a probability: spam or not, will a customer churn, will someone click, is a transaction fraud.",
+    "As the first model to try on any classification problem: fast, hard to overfit with few features, and its weights can be read and explained.",
+    "Interview favourites: “why not use linear regression for classification?”, “why log-loss and not squared error?”, “what do the coefficients mean?”, “how is it related to a neural network?”.",
+  ],
+  stages: [
+    { id: "init", title: "Start with zero weights", detail: "With every weight at 0, z = 0 everywhere and every prediction is 0.5. The log-loss is ln 2 ≈ 0.693.", pseudo: "w, b = 0, 0" },
+    { id: "predict", title: "Predict a probability for each point", detail: "Weighted sum, then the sigmoid. Features are standardised first so gradient descent treats them evenly.", pseudo: "p = sigmoid(X @ w + b)" },
+    { id: "gradient", title: "Compute the gradient", detail: "Average the error (p − y) times each feature. Points the model gets wrong contribute the most.", pseudo: "dw = mean((p - y) * x);  db = mean(p - y)" },
+    { id: "update", title: "Step and repeat", detail: "Move the weights against the gradient. Each epoch tilts and shifts the boundary a little.", pseudo: "w -= lr * dw;  b -= lr * db" },
+    { id: "done", title: "Stop when the loss levels off", detail: "On overlapping data the boundary settles. On perfectly separable data the weights keep growing: add regularisation to stop that.", pseudo: "until loss stops falling" },
+  ],
+  legend: [
+    { tone: "current", label: "Class 1" },
+    { tone: "compare", label: "Class 0" },
+    { tone: "swap", label: "Misclassified" },
+  ],
+  complexity: {
+    time: "O(epochs × n × d)",
+    space: "O(n × d)",
+    why: "Every epoch computes one score per point (d multiplications each) and the same again for the gradient. Predicting a new point costs just O(d). Libraries usually use faster second-order solvers (such as L-BFGS or Newton's method) instead of plain gradient descent.",
+  },
+  pitfalls: [
+    "It's a classifier, despite the name. “Regression” refers to the score it fits, the log-odds.",
+    "The boundary is straight. If the classes curl around each other, add features (x², x·y, …) or use a model that can bend, such as a tree or a neural network.",
+    "On perfectly separable data the weights grow without limit and the probabilities become overconfident. Regularisation (an L2 penalty, the default in scikit-learn) fixes it.",
+    "0.5 is only the default threshold. When one mistake costs more than the other, pick the threshold from precision and recall instead.",
+    "Unscaled features make gradient descent slow and make weights hard to compare. Standardise them first.",
+  ],
+  tryThis: [
+    "Add the keen students to the first plot: the straight line flattens and misclassifies two students, the sigmoid barely moves.",
+    "Fit the sigmoid by hand with the sliders, then press “Best fit” and compare the losses.",
+    "In the loss chart, drag p toward 0 and watch log-loss shoot up while squared error stops at 1.",
+    "Train on the ring with a straight line, then switch on x² + y² and train again.",
+    "Train on the separable data and watch the loss keep falling after every point is already right.",
+  ],
+  python: logisticRegressionPy,
+};
+
+export const logisticRegressionGuideStepFor = (s: LogisticStep) => s.phase;
+
+export const overfittingGuide: AlgorithmGuide = {
+  title: "Overfitting & Regularisation",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A model overfits when it learns the noise in its training data instead of the pattern behind it. Its training error looks excellent and its error on new data is poor. Underfitting is the opposite: the model is too simple to capture the pattern, so both errors are high.",
+    "Training error always falls as a model gets more flexible, so it can't tell you when to stop. Hold out data the model never trains on (a validation set, or k-fold cross-validation) and choose the model whose validation error is lowest. Keep a separate test set for the final, honest score.",
+    "The cures: more data; a simpler model; regularisation, which adds a penalty on weight size to the loss (L2 shrinks every weight, L1 sets many to zero); and, for neural networks, early stopping, dropout and data augmentation.",
+  ],
+  whenToUse: [
+    "Whenever you train any model: check training against validation error to tell underfitting (both high) from overfitting (a big gap).",
+    "Choosing settings such as polynomial degree, tree depth or the regularisation strength λ, by cross-validation.",
+    "Interview favourites: “what is the bias–variance trade-off?”, “how do you detect overfitting?”, “L1 vs L2?”, “why do we need a test set as well as a validation set?”.",
+  ],
+  stages: [
+    { id: "split", title: "Split into folds", detail: "Shuffle the data and deal it into k equal folds (here 5). Each fold will be held out once.", pseudo: "folds = shuffle(data).split(k)" },
+    { id: "fold", title: "Train on k − 1, score on the one left out", detail: "For each candidate setting and each fold: fit on the other folds, measure error on the held-out fold, which the fit never saw.", pseudo: "for f in folds: fit(data - f); score(f)" },
+    { id: "average", title: "Average the fold scores", detail: "One number per candidate, using every point for validation exactly once. Big differences between folds mean high variance.", pseudo: "cv_error = mean(scores)" },
+    { id: "pick", title: "Pick the best and retrain on everything", detail: "Choose the setting with the lowest average error, then fit it once on all the data. Report the final score on a separate test set.", pseudo: "best = argmin(cv_error); fit(all data)" },
+  ],
+  legend: [
+    { tone: "current", label: "Training data" },
+    { tone: "compare", label: "Validation data / average fit" },
+    { tone: "visited", label: "Fitted curve" },
+  ],
+  complexity: {
+    time: "O(k × candidates × cost of one fit)",
+    space: "O(n)",
+    why: "k-fold cross-validation fits the model k times for every setting it tries, so it is k times as expensive as a single validation split. Ridge itself costs the same as ordinary least squares; lasso needs an iterative solver.",
+  },
+  pitfalls: [
+    "Choosing by training error: the most flexible model always wins, and it is usually the worst on new data.",
+    "Data leakage: scaling, feature selection or anything else fitted on all the data before splitting quietly lets validation data influence training. Fit those steps inside each fold.",
+    "Reusing the test set to make choices. Once it has guided a decision, it is no longer an honest estimate.",
+    "Shuffling time series or grouped data (several rows per patient) into random folds: the model sees the future or the same patient on both sides. Split by time or by group.",
+    "Penalising unscaled features: the penalty hits features with small units hardest. Standardise first, and don't penalise the intercept.",
+  ],
+  tryThis: [
+    "Slide the degree from 0 to 14 with validation points shown, and watch the two errors part ways.",
+    "Compare degree 1 and degree 12 in the bias–variance section: one is consistently wrong, the other is wrong in a new way every time.",
+    "Give the degree-12 model 200 points: the swings disappear without changing the model at all.",
+    "Raise L2 strength from 0 until validation error bottoms out, then keep going until it underfits. Repeat with L1 and count the zero weights.",
+    "Step through cross-validation and notice how much degree 12's fold scores disagree.",
+  ],
+  python: overfittingPy,
+};
+
+export const overfittingGuideStepFor = (s: CvStep) => s.phase;
