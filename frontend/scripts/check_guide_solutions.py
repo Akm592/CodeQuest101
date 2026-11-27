@@ -558,6 +558,30 @@ check("causal mask: no weight on later words, and later words can't change earli
 check("every output row has mean 0 and variance 1 after Add & Norm", ok_norm)
 check("each head equals softmax(q·k/√d_k)-weighted values, computed pair by pair", ok_head)
 
+print("\nembeddings")
+emb = load("embeddings")
+ok_cos = ok_near = True
+for _ in range(80):
+    d = rng.randint(2, 8)
+    a = [rng.uniform(-2, 2) for _ in range(d)]
+    b = [rng.uniform(-2, 2) for _ in range(d)]
+    if not any(a) or not any(b):
+        continue
+    s = emb.cosine(a, b)
+    k = rng.uniform(0.1, 5)
+    ok_cos &= -1 - 1e-12 <= s <= 1 + 1e-12 and abs(emb.cosine([x * k for x in a], b) - s) < 1e-9 and abs(emb.cosine(a, a) - 1) < 1e-9
+    # Independent: cosine via the law of cosines on the triangle a, b, a - b.
+    la, lb = math.dist(a, [0] * d), math.dist(b, [0] * d)
+    ok_cos &= abs((la * la + lb * lb - math.dist(a, b) ** 2) / (2 * la * lb) - s) < 1e-9
+    table = {f"w{i}": [rng.uniform(-1, 1) for _ in range(d)] for i in range(8)}
+    q = [rng.uniform(-1, 1) for _ in range(d)]
+    best = max(table, key=lambda w: (emb.cosine(q, table[w]), [-ord(ch) for ch in w]))
+    ok_near &= emb.nearest(q, table, k=1)[0][0] == best
+check("cosine is in [-1, 1], ignores length, and matches the law of cosines (80 random pairs)", ok_cos)
+check("nearest() returns the most similar word", ok_near)
+t = {"king": [1, 1, 0, 1, 0, 0], "queen": [1, 0, 1, 1, 0, 0], "man": [0, 1, 0, 1, 0, 0], "woman": [0, 0, 1, 1, 0, 0]}
+check("king - man + woman = queen on the toy table", emb.analogy("king", "man", "woman", t)[0] == "queen")
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

@@ -7,6 +7,7 @@
 import type { AttentionStep } from "../ml/attention";
 import type { BpeStep } from "../ml/bpe";
 import type { TreeStep } from "../ml/decisionTree";
+import type { EmbedStep } from "../ml/embeddings";
 import type { Gd1dStep } from "../ml/gd1d";
 import type { GdStep } from "../ml/gradientDescent";
 import type { BoostStep } from "../ml/gradientBoosting";
@@ -20,6 +21,7 @@ import type { SamplingStep } from "../ml/sampling";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
+import embeddingsPy from "./python/embeddings.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
 import gradientBoostingPy from "./python/gradient_boosting.py?raw";
 import gradientDescentPy from "./python/gradient_descent.py?raw";
@@ -656,3 +658,49 @@ export const transformerGuide: AlgorithmGuide = {
 };
 
 export const transformerGuideStepFor = (s: LayerStep) => s.phase;
+
+export const embeddingsGuide: AlgorithmGuide = {
+  title: "Embeddings",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "An embedding is a list of numbers that stands for a word, a sentence, an image or anything else. A model keeps an embedding table with one row per token; looking up a token's id gives its vector, and everything the model does starts from there.",
+    "Training arranges the vectors so that things used in similar ways end up pointing in similar directions. Closeness is usually measured with cosine similarity, which compares directions and ignores length.",
+    "Because similar meanings sit close together, embeddings turn “find things like this” into geometry: embed the query, embed the candidates, and rank by similarity. That is how semantic search, recommendations, clustering and RAG retrieval work.",
+  ],
+  whenToUse: [
+    "Search by meaning rather than exact words, and the retrieval step of RAG.",
+    "Recommendations, deduplication, clustering and grouping similar items.",
+    "Interview favourites: “what is an embedding?”, “cosine similarity vs dot product?”, “why do embeddings capture meaning?”, “how would you build semantic search?”.",
+  ],
+  stages: [
+    { id: "lookup", title: "Look up the vector", detail: "Turn the word (or sentence) into its vector: a table row for a word, a model's output for a sentence.", pseudo: "q = E[word]" },
+    { id: "compare", title: "Compare with every candidate", detail: "Cosine similarity: dot product divided by both lengths. 1 means the same direction, 0 unrelated.", pseudo: "s = q·v / (|q| |v|)" },
+    { id: "rank", title: "Rank by similarity", detail: "Sort by score and keep the top few. Real systems use an approximate nearest-neighbour index to do this fast over millions of vectors.", pseudo: "top_k = sorted(s)[:k]" },
+  ],
+  legend: [
+    { tone: "visited", label: "Royalty" },
+    { tone: "pointer", label: "People" },
+    { tone: "found", label: "Animals" },
+    { tone: "compare", label: "Food" },
+  ],
+  complexity: {
+    time: "O(n · d) for a brute-force search",
+    space: "O(n · d)",
+    why: "Comparing a query with n vectors of d numbers each costs n · d multiplications. Vector databases use approximate indexes (such as HNSW) to search millions of vectors without comparing every one.",
+  },
+  pitfalls: [
+    "Comparing vectors from different models: each model has its own space, so the numbers only mean something next to vectors from the same model.",
+    "Reading a high score as “answers the question”: similar topic is not the same as containing the answer.",
+    "Trusting word arithmetic too far: king − man + woman ≈ queen is a famous example, but in real embeddings it works for some relationships much better than others.",
+    "Embeddings learn from their training text, including its biases, which then show up in search and recommendations.",
+  ],
+  tryThis: [
+    "Step through “dog”: watch “cat” and “puppy” score high and the food words score 0.",
+    "In the cosine explorer, make one arrow twice as long: the cosine doesn't change.",
+    "Try each analogy, then compare the result vector with the answer's row in the table.",
+    "On the real map, pick “Related does not mean answered”: its closest passages are about the right topic but don't answer it.",
+  ],
+  python: embeddingsPy,
+};
+
+export const embeddingsGuideStepFor = (s: EmbedStep) => s.phase;

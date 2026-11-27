@@ -32,6 +32,7 @@ import { trieGuide, trieGuideStepFor } from "./trieGuide";
 import type { AlgorithmGuide } from "./types";
 import { buildAttentionSteps, SENTENCES, tokenize } from "../ml/attention";
 import { buildBpeSteps, CORPORA, type CorpusKey } from "../ml/bpe";
+import { buildNeighbourSteps, TOY } from "../ml/embeddings";
 import { buildTreeSteps, makeTreeData, TREE_BOUNDS, TREE_DATASETS, type TreeDatasetKey } from "../ml/decisionTree";
 import { GD_DEFAULT_LR, KMEANS_DEFAULT, kMeansPoints, LR_DEFAULT, MLP_DEFAULT, SAMPLING_DEFAULT } from "../ml/demos";
 import { buildGd1dSteps } from "../ml/gd1d";
@@ -62,6 +63,8 @@ import {
   linearRegressionGuide,
   lrGuideStepFor,
   mlpGuideStepFor,
+  embeddingsGuide,
+  embeddingsGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -307,6 +310,14 @@ const cases: [string, GuideCase][] = [
       guide: transformerGuide,
       runs: [false, true].flatMap((causal) => [false, true].map((positions) => run(buildLayerSteps(["the", "cat", "sat", "on", "the", "mat"], makeWeights(), { causal, positions }), transformerGuideStepFor))),
       finalStages: ["addnorm2"],
+    },
+  ],
+  [
+    "embeddings",
+    {
+      guide: embeddingsGuide,
+      runs: TOY.map((t) => run(buildNeighbourSteps(t.word), embeddingsGuideStepFor)),
+      finalStages: ["rank"],
     },
   ],
   [
