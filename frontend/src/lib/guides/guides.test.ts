@@ -44,6 +44,7 @@ import { buildTrainSteps, makePoints } from "../ml/logistic";
 import { buildCvSteps } from "../ml/overfitting";
 import { buildKnnSteps, PLAY } from "../ml/knn";
 import { buildPcaSteps } from "../ml/pca";
+import { buildSvmTrainSteps, SOFT } from "../ml/svm";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -77,6 +78,8 @@ import {
   knnGuideStepFor,
   pcaGuide,
   pcaGuideStepFor,
+  svmGuide,
+  svmGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -362,6 +365,14 @@ const cases: [string, GuideCase][] = [
       guide: pcaGuide,
       runs: [run(buildPcaSteps(), pcaGuideStepFor), run(buildPcaSteps(undefined, [0, 1]), pcaGuideStepFor)],
       finalStages: ["project"],
+    },
+  ],
+  [
+    "svm",
+    {
+      guide: svmGuide,
+      runs: [run(buildSvmTrainSteps(), svmGuideStepFor), run(buildSvmTrainSteps(SOFT), svmGuideStepFor)],
+      finalStages: ["done"],
     },
   ],
   [

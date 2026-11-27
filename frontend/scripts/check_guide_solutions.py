@@ -685,6 +685,49 @@ lam = (a + c) / 2 + math.sqrt(((a - c) / 2) ** 2 + b * b)
 back = pc.reconstruct(pc.project(X[0], mu, scale, comps), mu, scale, comps)
 check("the page's worked example: lambda 6.8747 from the 2x2 formula, PC1 (0.646, 0.763), 89.7%, (2, 2) rebuilt as (1.93, 2.06)", abs(var[0] - lam) < 1e-9 and abs(comps[0][0] - 0.6464) < 1e-4 and abs(comps[0][1] - 0.7630) < 1e-4 and abs(ratio[0] - 0.897) < 1e-3 and [round(t, 2) for t in back] == [1.93, 2.06])
 
+print("\nsvm")
+sv = load("svm")
+ok_fit = ok_kern = True
+for _ in range(12):
+    # Two random separable groups: shift one group away along a random direction.
+    t = rng.uniform(0, 2 * math.pi)
+    gap = rng.uniform(1.5, 3)
+    X, y = [], []
+    for label in (-1, 1):
+        for _ in range(rng.randint(4, 10)):
+            u = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+            off = (gap / 2 + 2.9 + rng.uniform(0, 1)) * label
+            X.append([u[0] + off * math.cos(t), u[1] + off * math.sin(t)])
+            y.append(label)
+    w, b = sv.fit_linear_svm(X, y, lam=0.001, epochs=6000)
+    # Independent: the widest separating street over 3600 directions.
+    best = 0
+    for k in range(3600):
+        a = k * math.pi / 1800
+        lo = min(math.cos(a) * p[0] + math.sin(a) * p[1] for p, l in zip(X, y) if l > 0)
+        hi = max(math.cos(a) * p[0] + math.sin(a) * p[1] for p, l in zip(X, y) if l < 0)
+        best = max(best, lo - hi)
+    # The exact solver must find the widest street; gradient descent must separate the
+    # groups and come close to the optimal value of its own loss.
+    alpha, b0 = sv.fit_svm_smo(X, y, C=1e4)
+    ws = [sum(a * l * p[j] for a, l, p in zip(alpha, y, X)) for j in range(2)]
+    ok_fit &= abs(sv.margin_width(ws) - best) < 2e-3 * best
+    lam = 0.02
+    a2, bb = sv.fit_svm_smo(X, y, C=1 / (len(X) * lam))
+    w2 = [sum(a * l * p[j] for a, l, p in zip(a2, y, X)) for j in range(2)]
+    ok_fit &= all(sv.predict(w, b, p) == l for p, l in zip(X, y))
+    wg, bg = sv.fit_linear_svm(X, y, lam=lam, epochs=6000)
+    ok_fit &= sv.hinge_loss(wg, bg, X, y, lam) <= sv.hinge_loss(w2, bb, X, y, lam) + 0.01
+    u, v = [rng.uniform(-3, 3) for _ in range(2)], [rng.uniform(-3, 3) for _ in range(2)]
+    phi = lambda z: [1, math.sqrt(2) * z[0], math.sqrt(2) * z[1], z[0] ** 2, z[1] ** 2, math.sqrt(2) * z[0] * z[1]]
+    ok_kern &= abs(sv.poly_kernel(u, v) - sum(a * c for a, c in zip(phi(u), phi(v)))) < 1e-9
+    ok_kern &= abs(sv.rbf_kernel(u, u) - 1) < 1e-12 and 0 < sv.rbf_kernel(u, v) <= 1 and abs(sv.rbf_kernel(u, v) - sv.rbf_kernel(v, u)) < 1e-12
+check("SMO finds the widest street exactly; gradient descent separates and gets within 0.01 of the optimal loss (12 sets)", ok_fit)
+check("the polynomial kernel equals a dot product of explicit features; RBF is a similarity in (0, 1]", ok_kern)
+w, b = sv.fit_linear_svm([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], lam=0.001, epochs=20000)
+alpha, b = sv.fit_svm_smo([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], C=1e4)
+check("the page's worked example: w = (0.5, 0.5), b = -2.5, alpha (0.25, 0, 0.25, 0), and (2, 4) is amber", all(abs(a - 0.5) < 0.02 for a in w) and abs(b + 2.5) < 1e-6 and max(abs(a - e) for a, e in zip(alpha, [0.25, 0, 0.25, 0])) < 1e-6 and sv.predict(w, -2.5, [2, 4]) == 1)
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

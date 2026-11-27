@@ -17,6 +17,7 @@ import type { TrainStep as LogisticStep } from "../ml/logistic";
 import type { CvStep } from "../ml/overfitting";
 import type { KnnStep } from "../ml/knn";
 import type { PcaStep } from "../ml/pca";
+import type { SvmTrainStep } from "../ml/svm";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -35,6 +36,7 @@ import logisticRegressionPy from "./python/logistic_regression.py?raw";
 import overfittingPy from "./python/overfitting.py?raw";
 import knnPy from "./python/knn.py?raw";
 import pcaPy from "./python/pca.py?raw";
+import svmPy from "./python/svm.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -906,3 +908,49 @@ export const pcaGuide: AlgorithmGuide = {
 };
 
 export const pcaGuideStepFor = (s: PcaStep) => s.phase;
+
+export const svmGuide: AlgorithmGuide = {
+  title: "Support Vector Machine",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A support vector machine (SVM) separates two classes with the line (or plane) that leaves the widest empty street, the margin, between them. The decision is the sign of f(x) = w·x + b; the street's edges are f = ±1 and its width is 2 / |w|, so maximising the margin means minimising |w|.",
+    "Only the points on the edge of the street, the support vectors, decide where it goes: w is a weighted sum of them, and every other point has weight zero. Real data overlaps, so a soft margin allows violations at a cost: minimise ½|w|² + C·Σ max(0, 1 − y·f(x)), the hinge loss. Small C gives a wide, tolerant street; big C a narrow, strict one.",
+    "The kernel trick: the solution only uses dot products between points, so replacing them with a kernel K(u, v), such as the polynomial (u·v + 1)ᵈ or the RBF exp(−γ|u − v|²), fits a straight street in a bigger feature space, which is a curved boundary in the original one.",
+  ],
+  whenToUse: [
+    "Small to medium datasets with many features, such as text classification, where a clean margin generalises well.",
+    "Non-linear boundaries with an RBF kernel when you have thousands, not millions, of rows.",
+    "Interview favourites: “what is a support vector?”, “what do C and γ do?”, “explain the kernel trick”, “hinge loss vs logistic loss”, “why scale the features?”.",
+  ],
+  stages: [
+    { id: "init", title: "Start", detail: "w = 0 and b = 0: every point is inside the (infinitely wide) street, so every point has a hinge loss of 1.", pseudo: "w = 0; b = 0" },
+    { id: "score", title: "Find the violators", detail: "Score each point with y·f(x). Those below 1 are inside the street or on the wrong side; only they contribute to the gradient.", pseudo: "V = { i : yᵢ (w·xᵢ + b) < 1 }" },
+    { id: "update", title: "Step down the loss", detail: "Shrink w a little (widening the street) and move w, b toward pushing the violators out.", pseudo: "w -= lr (λ w − mean over V of yᵢ xᵢ);  b += lr · mean over V of yᵢ" },
+    { id: "done", title: "Support vectors decide", detail: "At the optimum, the points on or inside the street are the support vectors. Exact solvers such as SMO solve the dual problem, which also allows kernels.", pseudo: "predict(x) = sign(w·x + b)" },
+  ],
+  legend: [
+    { tone: "current", label: "Teal class (−1)" },
+    { tone: "compare", label: "Amber class (+1)" },
+    { tone: "swap", label: "Points pushing on the line" },
+  ],
+  complexity: {
+    time: "O(n · d) per epoch (linear); O(n² to n³) for kernel SVMs",
+    space: "O(d) linear; O(n²) kernel matrix",
+    why: "A linear SVM trained by (sub-)gradient descent touches each point once per epoch. A kernel SVM compares pairs of points, so training grows between quadratically and cubically with n; prediction costs one kernel evaluation per support vector.",
+  },
+  pitfalls: [
+    "Not scaling features: the margin is a distance, so the feature with the biggest units dominates.",
+    "Setting C or γ too high: a narrow street or islands around single points, which memorise the training data.",
+    "Reading f(x) as a probability: it is a distance-like score. Use Platt scaling (probability=True in scikit-learn) if you need probabilities.",
+    "Using a kernel SVM on a huge dataset: the n² kernel matrix is too slow and too big. Use LinearSVC, SGD, or a tree ensemble.",
+  ],
+  tryThis: [
+    "Turn your own street until it matches the widest one, then switch to the SVM's street and compare.",
+    "Remove a point that isn't ringed: nothing moves. Remove a ringed one: the street jumps.",
+    "Slide C from 0.01 to 100 and watch the street narrow and the support vectors drop.",
+    "Pick the RBF kernel and push γ to the top: almost every point becomes a support vector.",
+  ],
+  python: svmPy,
+};
+
+export const svmGuideStepFor = (s: SvmTrainStep) => s.phase;
