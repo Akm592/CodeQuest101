@@ -27,6 +27,7 @@ import {
   Brain,
   Code2,
   Blocks,
+  Plug,
   Cpu,
   Crown,
   Database,
@@ -158,6 +159,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "RAG: Retrieval-Augmented Generation", seoTitle: "RAG Visualizer: Embeddings, Similarity Search and the Full Pipeline", description: "Learn RAG step by step with real embeddings and visual similarity search. Explore chunking, retrieval, prompts and cited answers in an offline teaching playground.", icon: <Workflow />, key: "rag", level: "Medium" },
     { title: "Advanced RAG", seoTitle: "Advanced RAG: Interactive Chapter Studio", description: "Build a deeper understanding of RAG in eight compact chapters. Explore text preparation, dense and sparse retrieval, hybrid search, reranking, query strategies, GraphRAG and evidence evaluation.", icon: <Waypoints />, key: "advancedRag", level: "Hard" },
     { title: "AI Agents & Tool Calling", seoTitle: "AI Agents and Tool Calling: Interactive Chapter Studio", description: "Follow tool calls, explore agent memory and retries, and configure a simulated agent in an interactive visual builder.", icon: <Workflow />, key: "aiAgents", level: "Medium" },
+    { title: "MCP: Model Context Protocol", seoTitle: "What Is MCP? The Model Context Protocol Explained", description: "A short, direct guide to MCP: what it is, the host, client and server roles, tools, resources and prompts, one tool call message by message, and the protocol's safety principles.", icon: <Plug />, key: "mcp", level: "Easy" },
   ],
 };
 
@@ -174,7 +176,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "transformer" | "rag" | "advancedRag" | "aiAgents";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

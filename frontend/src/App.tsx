@@ -72,6 +72,7 @@ const GradientBoostingVisualizer = lazy(() => import("./components/ml/GradientBo
 const EvaluationMetricsVisualizer = lazy(() => import("./components/ml/EvaluationMetricsVisualizer"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
+const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
 const GraphTraversalVisualizer = lazy(() => import("./components/GraphTraversalVisualizer"));
 const HeapDataStructure = lazy(() => import("./components/Datastructures/Heaps/heapDataStructure"));
 const DynamicProgrammingVisualizer = lazy(() => import("./components/DynamicProgrammingVisualizer"));
@@ -123,6 +124,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   evaluationMetrics: { kind: "page", title: "Evaluation Metrics", Component: EvaluationMetricsVisualizer },
   tokenization: { kind: "page", title: "Tokenization", Component: TokenizationVisualizer },
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },
+  mcp: { kind: "page", title: "MCP: Model Context Protocol", Component: McpVisualizer },
   graph: { kind: "page", title: "Graph Algorithms", Component: GraphTraversalVisualizer },
   heap: { kind: "page", title: "Heap Data Structure", Component: HeapDataStructure },
 
