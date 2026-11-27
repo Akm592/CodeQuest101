@@ -629,6 +629,31 @@ ys = [math.cos(1.5 * math.pi * x) + r.gauss(0, 0.2) for x in xs]
 cv = {d: of.k_fold_cv(xs, ys, d) for d in range(1, 13)}
 check("cross-validation prefers a low degree and punishes degree 12 (training error says the opposite)", min(cv, key=cv.get) <= 5 and cv[12] > 10 * min(cv.values()) and of.mse(of.fit_ridge(xs, ys, 12), xs, ys) < of.mse(of.fit_ridge(xs, ys, 3), xs, ys))
 
+print("\nknn")
+kn = load("knn")
+ok_knn = ok_w = True
+for _ in range(40):
+    n = rng.randint(3, 25)
+    X = [[rng.uniform(0, 10), rng.uniform(0, 10)] for _ in range(n)]
+    y = [rng.randint(0, 2) for _ in range(n)]
+    q = [rng.uniform(0, 10), rng.uniform(0, 10)]
+    k = rng.randint(1, n)
+    # Independent brute force: count labels within the k smallest distances, ties to the nearest tied label.
+    d = sorted((math.dist(p, q), i) for i, p in enumerate(X))[:k]
+    counts = {}
+    for _, i in d:
+        counts[y[i]] = counts.get(y[i], 0) + 1
+    best = max(counts.values())
+    expect = next(y[i] for _, i in d if counts[y[i]] == best)
+    ok_knn &= kn.knn_predict(X, y, q, k=k) == expect
+    ok_knn &= kn.knn_predict(X, y, X[0], k=1) == y[min(range(n), key=lambda i: (math.dist(X[i], X[0]), i))]
+    ok_w &= abs(kn.manhattan(X[0], q) - (abs(X[0][0] - q[0]) + abs(X[0][1] - q[1]))) < 1e-12
+check("knn_predict matches a brute-force vote (40 random sets, k from 1 to n)", ok_knn)
+check("manhattan distance is the sum of the axis gaps", ok_w)
+Z, means, stds = kn.standardize([[25, 90000], [62, 41000], [30, 40000], [58, 88000]])
+check("standardize gives every column mean 0 and variance 1", all(abs(sum(c) / len(c)) < 1e-12 and abs(sum(v * v for v in c) / len(c) - 1) < 1e-12 for c in zip(*Z)))
+check("the page's worked example: amber by plain vote, teal by distance-weighted vote", kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3) == "amber" and kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3, weighted=True) == "teal")
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

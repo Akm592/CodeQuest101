@@ -67,6 +67,7 @@ const AiAgentsCourse = lazy(() => import("./components/ml/aiAgents/AiAgentsCours
 const AdvancedRagCourse = lazy(() => import("./components/ml/advancedRag/AdvancedRagCourse"));
 const LogisticRegressionVisualizer = lazy(() => import("./components/ml/LogisticRegressionVisualizer"));
 const OverfittingVisualizer = lazy(() => import("./components/ml/OverfittingVisualizer"));
+const KnnVisualizer = lazy(() => import("./components/ml/KnnVisualizer"));
 const DecisionTreeVisualizer = lazy(() => import("./components/ml/DecisionTreeVisualizer"));
 const NaiveBayesVisualizer = lazy(() => import("./components/ml/NaiveBayesVisualizer"));
 const RandomForestVisualizer = lazy(() => import("./components/ml/RandomForestVisualizer"));
@@ -122,6 +123,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   advancedRag: { kind: "own", Component: AdvancedRagCourse, nested: true },
   logisticRegression: { kind: "page", title: "Logistic Regression", Component: LogisticRegressionVisualizer },
   overfitting: { kind: "page", title: "Overfitting & Regularisation", Component: OverfittingVisualizer },
+  knn: { kind: "page", title: "K-Nearest Neighbours", Component: KnnVisualizer },
   decisionTree: { kind: "page", title: "Decision Tree", Component: DecisionTreeVisualizer },
   naiveBayes: { kind: "page", title: "Naive Bayes", Component: NaiveBayesVisualizer },
   randomForest: { kind: "page", title: "Random Forest", Component: RandomForestVisualizer },

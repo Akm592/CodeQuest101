@@ -15,6 +15,7 @@ import type { KMeansStep } from "../ml/kMeans";
 import type { LrStep } from "../ml/linearRegression";
 import type { TrainStep as LogisticStep } from "../ml/logistic";
 import type { CvStep } from "../ml/overfitting";
+import type { KnnStep } from "../ml/knn";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -31,6 +32,7 @@ import kMeansPy from "./python/k_means.py?raw";
 import linearRegressionPy from "./python/linear_regression.py?raw";
 import logisticRegressionPy from "./python/logistic_regression.py?raw";
 import overfittingPy from "./python/overfitting.py?raw";
+import knnPy from "./python/knn.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -805,3 +807,52 @@ export const overfittingGuide: AlgorithmGuide = {
 };
 
 export const overfittingGuideStepFor = (s: CvStep) => s.phase;
+
+export const knnGuide: AlgorithmGuide = {
+  title: "K-Nearest Neighbours",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "K-nearest neighbours (KNN) classifies a new point by finding the k training points closest to it and taking a vote. There is no training step: the model is the stored data, which is why it's called a lazy learner.",
+    "Everything rests on the distance. Euclidean (straight line) is the usual choice, Manhattan (along the axes) another. Because distance mixes all the features, they must be on comparable scales: standardise them first.",
+    "k controls the trade-off. k = 1 memorises the training data, noise included (overfitting); a very large k ignores local structure and predicts the biggest class (underfitting). Choose k by cross-validation. Votes can also be weighted by 1 / distance so closer neighbours count for more.",
+  ],
+  whenToUse: [
+    "Small to medium datasets with few features, where similar inputs really do have similar labels.",
+    "Recommendations and search over embeddings (“find the items most like this one”), and as a fast baseline before training anything.",
+    "Interview favourites: “how do you pick k?”, “why must features be scaled?”, “what is the curse of dimensionality?”, “what does KNN cost at prediction time?”.",
+  ],
+  stages: [
+    { id: "query", title: "Take the new point", detail: "KNN does nothing until asked: a new, unlabelled point arrives.", pseudo: "q = new point" },
+    { id: "measure", title: "Measure every distance", detail: "Distance from the new point to each training point, with the chosen metric.", pseudo: "d[i] = dist(q, X[i])" },
+    { id: "sort", title: "Sort by distance", detail: "Rank the training points from nearest to farthest. (A heap or a search index avoids a full sort.)", pseudo: "order = argsort(d)" },
+    { id: "neighbour", title: "Take the k nearest", detail: "Keep the first k. The neighbourhood is a circle (Euclidean) or a diamond (Manhattan) reaching the k-th point.", pseudo: "nn = order[:k]" },
+    { id: "vote", title: "Vote", detail: "Majority class among the neighbours, optionally weighted by 1 / distance. Break ties by the nearest tied point.", pseudo: "return mode(y[nn])" },
+  ],
+  legend: [
+    { tone: "current", label: "Teal class" },
+    { tone: "visited", label: "Violet class" },
+    { tone: "compare", label: "Amber class" },
+  ],
+  complexity: {
+    time: "O(n · d) per prediction",
+    space: "O(n · d)",
+    why: "Training is free, but every prediction measures the distance to all n stored points of d features each, so the whole dataset is kept in memory. KD-trees and ball trees speed up low-dimensional search; approximate indexes like HNSW scale to millions of high-dimensional vectors.",
+  },
+  pitfalls: [
+    "Forgetting to scale: features in big units (income, metres) drown out the rest.",
+    "k = 1 or very small k on noisy data: every mislabelled point carves out its own region.",
+    "Too many features: in high dimensions all distances look alike, so neighbours stop being meaningful. Reduce dimensions or use learned embeddings.",
+    "Imbalanced classes: with a large k the majority class wins most votes. Weight by distance, or by class.",
+    "Slow predictions on big datasets: use an index, or a model that learns a compact rule.",
+  ],
+  tryThis: [
+    "Set k = 1 with the map on and find the islands made by single mislabelled points, then raise k and watch them disappear.",
+    "Switch Euclidean to Manhattan and watch the neighbourhood turn from a circle into a diamond.",
+    "Move the new point onto a boundary and compare equal votes with 1 / distance votes.",
+    "Click an older buyer in the scaling plot with raw units, then standardise and compare their neighbours' ages.",
+    "Step the dimensions from 2 to 1000 and watch the histogram squeeze toward 1.",
+  ],
+  python: knnPy,
+};
+
+export const knnGuideStepFor = (s: KnnStep) => s.phase;

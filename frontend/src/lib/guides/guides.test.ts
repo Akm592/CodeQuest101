@@ -42,6 +42,7 @@ import { buildKMeansSteps } from "../ml/kMeans";
 import { buildLrSteps, samplePoints } from "../ml/linearRegression";
 import { buildTrainSteps, makePoints } from "../ml/logistic";
 import { buildCvSteps } from "../ml/overfitting";
+import { buildKnnSteps, PLAY } from "../ml/knn";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -71,6 +72,8 @@ import {
   logisticRegressionGuideStepFor,
   overfittingGuide,
   overfittingGuideStepFor,
+  knnGuide,
+  knnGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -340,6 +343,14 @@ const cases: [string, GuideCase][] = [
       guide: overfittingGuide,
       runs: [run(buildCvSteps(), overfittingGuideStepFor)],
       finalStages: ["pick"],
+    },
+  ],
+  [
+    "knn",
+    {
+      guide: knnGuide,
+      runs: ([1, 5, 9] as const).flatMap((k) => (["euclidean", "manhattan"] as const).map((m) => run(buildKnnSteps([4.6, 5.2], PLAY, k, m, k === 9), knnGuideStepFor))),
+      finalStages: ["vote"],
     },
   ],
   [
