@@ -654,6 +654,37 @@ Z, means, stds = kn.standardize([[25, 90000], [62, 41000], [30, 40000], [58, 880
 check("standardize gives every column mean 0 and variance 1", all(abs(sum(c) / len(c)) < 1e-12 and abs(sum(v * v for v in c) / len(c) - 1) < 1e-12 for c in zip(*Z)))
 check("the page's worked example: amber by plain vote, teal by distance-weighted vote", kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3) == "amber" and kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3, weighted=True) == "teal")
 
+print("\npca")
+pc = load("pca")
+ok_eig = ok_orth = ok_back = ok_std = True
+for _ in range(25):
+    n, d = rng.randint(6, 30), rng.randint(2, 5)
+    mix = [[rng.gauss(0, 1) for _ in range(d)] for _ in range(d)]
+    X = [[sum(mix[i][j] * rng.gauss(0, d - j) for j in range(d)) for i in range(d)] for _ in range(n)]
+    mu, scale, comps, var, ratio = pc.pca(X, d)
+    C = pc.covariance(X)
+    # Independent: each component satisfies C v = lambda v, they are orthonormal, sorted, and the ratios add to 1.
+    for lam, v in zip(var, comps):
+        ok_eig &= max(abs(a - lam * b) for a, b in zip(pc.mat_vec(C, v), v)) < 1e-6 * max(1, abs(var[0]))
+    for i in range(d):
+        for j in range(d):
+            ok_orth &= abs(sum(a * b for a, b in zip(comps[i], comps[j])) - (i == j)) < 1e-6
+    ok_eig &= all(var[i] >= var[i + 1] - 1e-9 for i in range(d - 1)) and abs(sum(ratio) - 1) < 1e-9
+    # Keeping every component rebuilds each point exactly.
+    for x in X[:3]:
+        ok_back &= max(abs(a - b) for a, b in zip(pc.reconstruct(pc.project(x, mu, scale, comps), mu, scale, comps), x)) < 1e-6
+    # Standardised: the variances are the eigenvalues of the correlation matrix, which add up to d.
+    _, _, _, svar, _ = pc.pca(X, d, standardize=True)
+    ok_std &= abs(sum(svar) - d) < 1e-6
+check("components are orthonormal eigenvectors of the covariance, sorted by variance (25 random sets)", ok_eig and ok_orth)
+check("all components rebuild the data exactly; standardised variances add up to the number of features", ok_back and ok_std)
+X = [[2, 2], [3, 5], [5, 4], [6, 7]]
+mu, scale, comps, var, ratio = pc.pca(X, 1)
+a, b, c = 10 / 3, 3, 13 / 3
+lam = (a + c) / 2 + math.sqrt(((a - c) / 2) ** 2 + b * b)
+back = pc.reconstruct(pc.project(X[0], mu, scale, comps), mu, scale, comps)
+check("the page's worked example: lambda 6.8747 from the 2x2 formula, PC1 (0.646, 0.763), 89.7%, (2, 2) rebuilt as (1.93, 2.06)", abs(var[0] - lam) < 1e-9 and abs(comps[0][0] - 0.6464) < 1e-4 and abs(comps[0][1] - 0.7630) < 1e-4 and abs(ratio[0] - 0.897) < 1e-3 and [round(t, 2) for t in back] == [1.93, 2.06])
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

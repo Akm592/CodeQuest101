@@ -16,6 +16,7 @@ import type { LrStep } from "../ml/linearRegression";
 import type { TrainStep as LogisticStep } from "../ml/logistic";
 import type { CvStep } from "../ml/overfitting";
 import type { KnnStep } from "../ml/knn";
+import type { PcaStep } from "../ml/pca";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -33,6 +34,7 @@ import linearRegressionPy from "./python/linear_regression.py?raw";
 import logisticRegressionPy from "./python/logistic_regression.py?raw";
 import overfittingPy from "./python/overfitting.py?raw";
 import knnPy from "./python/knn.py?raw";
+import pcaPy from "./python/pca.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -856,3 +858,51 @@ export const knnGuide: AlgorithmGuide = {
 };
 
 export const knnGuideStepFor = (s: KnnStep) => s.phase;
+
+export const pcaGuide: AlgorithmGuide = {
+  title: "Principal Component Analysis",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Principal component analysis (PCA) finds new axes for your data: the direction along which the points spread out most (PC1), then the most-spread direction at right angles to it (PC2), and so on. Keep the first few and you have fewer features that still hold most of the variation.",
+    "The components are the eigenvectors of the covariance matrix, and each eigenvalue is the variance along its component. Its share of the total is the explained variance. Picking the line of most spread is the same as picking the line that loses least when you project onto it.",
+    "Centre the data first, and standardise it when the features are in different units, or the feature with the biggest numbers takes over. PCA is linear and unsupervised: it finds flat directions of variance and never looks at labels.",
+  ],
+  whenToUse: [
+    "Plotting data with many features (embeddings, gene expression, survey answers) in 2-D or 3-D to see its shape.",
+    "Shrinking features before another model: faster training, less noise, and less of the curse of dimensionality for distance-based methods such as KNN.",
+    "Interview favourites: “what are the principal components?”, “why centre and scale?”, “how many components do you keep?”, “how does PCA relate to SVD?”, “when would PCA fail?”.",
+  ],
+  stages: [
+    { id: "centre", title: "Centre the data", detail: "Subtract each feature's mean (and divide by its standard deviation, if standardising) so the components pass through the middle of the cloud.", pseudo: "Z = (X - mean) / std" },
+    { id: "covariance", title: "Build the covariance matrix", detail: "A d × d matrix: each feature's variance on the diagonal, how pairs of features move together off it.", pseudo: "C = Zᵀ Z / (n - 1)" },
+    { id: "iterate", title: "Power iteration", detail: "Start from any vector and repeatedly multiply by C and rescale. It turns toward the eigenvector with the largest eigenvalue.", pseudo: "v = C v / |C v|  until it stops moving" },
+    { id: "component", title: "Record the component", detail: "The settled vector is a principal component; vᵀCv is the variance along it. Deflate C (remove that direction) and iterate again for the next one.", pseudo: "λ = vᵀ C v;  C = C - λ v vᵀ" },
+    { id: "project", title: "Project", detail: "Each point's new coordinates are its dot products with the kept components. Rebuild an approximation as mean + Σ score × component.", pseudo: "scores = Z · [pc1 … pck]" },
+  ],
+  legend: [
+    { tone: "compare", label: "Power iteration's arrow, and projected points" },
+    { tone: "current", label: "PC1" },
+    { tone: "visited", label: "PC2" },
+  ],
+  complexity: {
+    time: "O(n · d² + d³)",
+    space: "O(d²)",
+    why: "Building the covariance matrix costs n · d², and a full eigendecomposition d³. Power iteration for the top k components costs about k · d² per iteration. Libraries use the SVD of the centred data, O(n · d · min(n, d)), or randomised SVD to get just the top k fast.",
+  },
+  pitfalls: [
+    "Forgetting to standardise features in different units: the one with the biggest numbers becomes PC1.",
+    "Forgetting to centre: the first “component” then just points at the mean.",
+    "Assuming high variance means useful for prediction: PCA ignores the labels, and a small-variance direction can be the one that separates the classes.",
+    "Expecting it to unroll curved data: PCA only finds flat directions. Use t-SNE, UMAP or an autoencoder.",
+    "Fitting PCA on all the data before splitting: fit it on the training set only, then apply it to the test set.",
+  ],
+  tryThis: [
+    "Spin the line slowly and watch the kept and lost spreads always add up to the same total.",
+    "Step through power iteration and see how few multiplications it takes to swing from straight across to PC1.",
+    "Switch the school scores between raw units and standardised, and watch PC1's weights change.",
+    "Rebuild a digit from 0, 1, 3, 10 and 40 components. When can you first tell which digit it is?",
+  ],
+  python: pcaPy,
+};
+
+export const pcaGuideStepFor = (s: PcaStep) => s.phase;

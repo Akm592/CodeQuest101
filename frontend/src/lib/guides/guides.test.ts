@@ -43,6 +43,7 @@ import { buildLrSteps, samplePoints } from "../ml/linearRegression";
 import { buildTrainSteps, makePoints } from "../ml/logistic";
 import { buildCvSteps } from "../ml/overfitting";
 import { buildKnnSteps, PLAY } from "../ml/knn";
+import { buildPcaSteps } from "../ml/pca";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -74,6 +75,8 @@ import {
   overfittingGuideStepFor,
   knnGuide,
   knnGuideStepFor,
+  pcaGuide,
+  pcaGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -351,6 +354,14 @@ const cases: [string, GuideCase][] = [
       guide: knnGuide,
       runs: ([1, 5, 9] as const).flatMap((k) => (["euclidean", "manhattan"] as const).map((m) => run(buildKnnSteps([4.6, 5.2], PLAY, k, m, k === 9), knnGuideStepFor))),
       finalStages: ["vote"],
+    },
+  ],
+  [
+    "pca",
+    {
+      guide: pcaGuide,
+      runs: [run(buildPcaSteps(), pcaGuideStepFor), run(buildPcaSteps(undefined, [0, 1]), pcaGuideStepFor)],
+      finalStages: ["project"],
     },
   ],
   [
