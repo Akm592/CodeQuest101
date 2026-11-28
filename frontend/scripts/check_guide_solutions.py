@@ -728,6 +728,38 @@ w, b = sv.fit_linear_svm([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], lam=0
 alpha, b = sv.fit_svm_smo([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], C=1e4)
 check("the page's worked example: w = (0.5, 0.5), b = -2.5, alpha (0.25, 0, 0.25, 0), and (2, 4) is amber", all(abs(a - 0.5) < 0.02 for a in w) and abs(b + 2.5) < 1e-6 and max(abs(a - e) for a, e in zip(alpha, [0.25, 0, 0.25, 0])) < 1e-6 and sv.predict(w, -2.5, [2, 4]) == 1)
 
+print("\nvector search")
+vs = load("vector_search")
+ok_h = ok_i = ok_struct = True
+for t in range(10):
+    d, n = rng.randint(2, 8), rng.randint(40, 150)
+    X = [[rng.gauss(0, 1) for _ in range(d)] for _ in range(n)]
+    index = vs.HNSW(M=rng.choice([4, 6, 8]), ef_construction=40, seed=t)
+    for x in X:
+        index.add(x)
+    ivf = vs.IVF(X, nlist=rng.randint(3, 8), seed=t)
+    for _ in range(5):
+        q = [rng.gauss(0, 1) for _ in range(d)]
+        k = rng.randint(1, 5)
+        # Independent: sort every distance.
+        exact = sorted(range(n), key=lambda i: (sum((a - b) ** 2 for a, b in zip(X[i], q)), i))[:k]
+        ok_h &= sorted(index.search(q, k, ef=n)) == sorted(exact)
+        ok_i &= ivf.search(q, k, nprobe=len(ivf.centres)) == exact
+    for l, layer in enumerate(index.layers):
+        cap = 2 * index.M if l == 0 else index.M
+        ok_struct &= all(index.levels[i] >= l and len(nbs) <= cap and all(nb in layer for nb in nbs) for i, nbs in layer.items())
+    ok_struct &= len(index.layers[0]) == n and sorted(i for lst in ivf.lists for i in lst) == list(range(n))
+check("HNSW with ef = n returns exactly the brute-force neighbours (10 random sets)", ok_h)
+check("IVF probing every cell is exact", ok_i)
+check("HNSW layers nest and respect their link caps; IVF lists hold every vector once", ok_struct)
+X = [[rng.gauss(0, 1) for _ in range(16)] for _ in range(600)]
+Qs = [[rng.gauss(0, 1) for _ in range(16)] for _ in range(15)]
+index = vs.HNSW(M=8, ef_construction=48, seed=1)
+for x in X:
+    index.add(x)
+rec = [sum(vs.recall(index.search(q, 10, ef), vs.brute_force(X, q, 10)) for q in Qs) / len(Qs) for ef in (10, 40, 160)]
+check("raising ef raises recall: " + ", ".join(f"{r:.2f}" for r in rec), rec[0] <= rec[1] <= rec[2] and rec[2] > 0.95)
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

@@ -45,6 +45,7 @@ import { buildCvSteps } from "../ml/overfitting";
 import { buildKnnSteps, PLAY } from "../ml/knn";
 import { buildPcaSteps } from "../ml/pca";
 import { buildSvmTrainSteps, SOFT } from "../ml/svm";
+import { buildHnswSteps } from "../ml/vectorSearch";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -80,6 +81,8 @@ import {
   pcaGuideStepFor,
   svmGuide,
   svmGuideStepFor,
+  vectorSearchGuide,
+  vectorSearchGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -372,6 +375,14 @@ const cases: [string, GuideCase][] = [
     {
       guide: svmGuide,
       runs: [run(buildSvmTrainSteps(), svmGuideStepFor), run(buildSvmTrainSteps(SOFT), svmGuideStepFor)],
+      finalStages: ["done"],
+    },
+  ],
+  [
+    "vector search",
+    {
+      guide: vectorSearchGuide,
+      runs: ([1, 4, 10] as const).flatMap((ef) => [[6.2, 3.1], [1.5, 8.5]].map((q) => run(buildHnswSteps(q, 3, ef), vectorSearchGuideStepFor))),
       finalStages: ["done"],
     },
   ],

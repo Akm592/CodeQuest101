@@ -131,6 +131,7 @@ export default function LessonWorkspace({ chapter, lesson, view, onViewChange }:
       {run.context.dropped.map((item) => <p className="course-muted" key={item.chunkId}>{item.chunkId} omitted: {item.reason}.</p>)}
       <details><summary>Built prompt</summary><pre>{run.prompt}</pre></details>
     </details>}
+    {lesson.id === "hnsw" && <p className="course-overview-note">Go deeper: NSW, building HNSW, IVF, product quantisation and LSH, with a measured recall-vs-cost benchmark, on the <a href="/visualize/vectorSearch">Vector Search page</a>.</p>}
     <details><summary>Sources & model provenance</summary><ul>{lesson.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul><p>{ADV_MODEL_INFO.encoder.model} · {ADV_MODEL_INFO.encoder.dimensions}D · mean pooling + L2 normalization.</p><p>{ADV_MODEL_INFO.reranker.model} · recorded raw logits.</p><p>Rewrites, subquestions, HyDE text, and answer claims are authored teaching examples.</p><p>Encoder revision <code>{ADV_MODEL_INFO.encoder.revision}</code></p><p>Reranker revision <code>{ADV_MODEL_INFO.reranker.revision}</code></p><p>Corpus SHA256 <code>{ADV_MODEL_INFO.corpusSha256}</code></p><p>Current sources only; archived documents {run.excludedDocumentIds.join(", ")} are excluded before retrieval.</p></details>
   </>;
 

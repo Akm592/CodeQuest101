@@ -18,6 +18,7 @@ import type { CvStep } from "../ml/overfitting";
 import type { KnnStep } from "../ml/knn";
 import type { PcaStep } from "../ml/pca";
 import type { SvmTrainStep } from "../ml/svm";
+import type { HnswStep } from "../ml/vectorSearch";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -37,6 +38,7 @@ import overfittingPy from "./python/overfitting.py?raw";
 import knnPy from "./python/knn.py?raw";
 import pcaPy from "./python/pca.py?raw";
 import svmPy from "./python/svm.py?raw";
+import vectorSearchPy from "./python/vector_search.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -954,3 +956,52 @@ export const svmGuide: AlgorithmGuide = {
 };
 
 export const svmGuideStepFor = (s: SvmTrainStep) => s.phase;
+
+export const vectorSearchGuide: AlgorithmGuide = {
+  title: "Vector Search (HNSW)",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Vector search finds the stored vectors nearest to a query vector. Exact (brute-force) search measures all n vectors of d numbers: always right, but O(n·d) per query. Approximate nearest-neighbour (ANN) indexes measure far fewer vectors and return most of the true neighbours; the share returned is the recall.",
+    "Graph indexes link each vector to nearby ones. NSW is one such graph: greedy hops toward the query, but it can stop in a local minimum. HNSW stacks sparser graphs on top (each point reaches layer l with probability M^−l), searches greedily from the top, and finishes with a beam search of width ef on the bottom layer.",
+    "Other families: IVF splits the space into k-means cells and searches only the nprobe nearest cells; product quantisation (PQ) compresses each vector into a few bytes of codebook ids; LSH hashes with random hyperplanes so near vectors tend to share a bucket. Production systems combine them, such as IVF-PQ with re-ranking.",
+  ],
+  whenToUse: [
+    "Retrieval for RAG, semantic search, recommendations and de-duplication over embeddings, once brute force is too slow (roughly beyond 100k vectors or for many queries a second).",
+    "HNSW when the index fits in memory and recall matters; IVF or IVF-PQ when memory is tight or the collection is huge; brute force for small sets and for measuring the recall of any index.",
+    "Interview favourites: “how does HNSW work?”, “what do M, efConstruction and ef do?”, “HNSW vs IVF?”, “what is product quantisation?”, “how do you measure recall?”, “why don't KD-trees work in high dimensions?”.",
+  ],
+  stages: [
+    { id: "enter", title: "Enter at the top", detail: "Start at the single entry point on the highest layer, which has only a handful of nodes and long links.", pseudo: "cur = entry_point; L = top_layer" },
+    { id: "greedy", title: "Greedy hops", detail: "On an upper layer, move to whichever neighbour is closer to the query; stop when none is.", pseudo: "while some nb in N_L(cur) is closer: cur = nb" },
+    { id: "descend", title: "Drop a layer", detail: "Keep the same node and move down to the next, denser layer with shorter links.", pseudo: "L = L - 1" },
+    { id: "expand", title: "Beam search on layer 0", detail: "Keep the ef best nodes found; repeatedly expand the nearest unexpanded candidate's neighbours; stop when the next candidate is worse than the worst kept.", pseudo: "W = search_layer(q, cur, ef, layer=0)" },
+    { id: "done", title: "Return the k nearest", detail: "The k best of the ef kept. Bigger ef means more distances measured and higher recall.", pseudo: "return top_k(W)" },
+  ],
+  legend: [
+    { tone: "compare", label: "The search path and measured vectors" },
+    { tone: "current", label: "Best found so far" },
+    { tone: "found", label: "True nearest neighbours" },
+  ],
+  complexity: {
+    time: "about O(log n) per query (HNSW); O(n · d) brute force",
+    space: "O(n · d + n · M) for HNSW",
+    why: "HNSW visits a few nodes per layer across about log_M(n) layers, plus an ef-wide beam at the bottom; each visit measures one d-dimensional distance. Building costs about n · log n · efConstruction distance checks. IVF measures nlist centres plus about n · nprobe / nlist vectors; PQ stores m bytes per vector instead of 4d.",
+  },
+  pitfalls: [
+    "Assuming recall is 100%: measure it against brute force on a sample of queries, then tune ef or nprobe.",
+    "Mixing metrics: if the model expects cosine similarity, normalise the vectors (or use the inner-product metric).",
+    "Ignoring memory: HNSW keeps full vectors plus links in RAM; at large scale use PQ or a disk-based index.",
+    "Heavy metadata filters: they can break graph traversal and silently lower recall. Use the database's filter-aware search.",
+    "IVF cells trained on old data drift as new vectors arrive: retrain the centres from time to time.",
+  ],
+  tryThis: [
+    "In NSW, compare greedy and beam search on the tricky query: see the local minimum, then the escape.",
+    "Step through HNSW and count how few vectors the upper layers measure before reaching layer 0.",
+    "Put an IVF query right on a cell wall with nprobe = 1, then raise nprobe until recall hits 100%.",
+    "Add LSH planes one at a time and watch the bucket shrink until a true neighbour falls out.",
+    "In the benchmark, find the cheapest setting of each index that reaches 95% recall.",
+  ],
+  python: vectorSearchPy,
+};
+
+export const vectorSearchGuideStepFor = (s: HnswStep) => s.phase;

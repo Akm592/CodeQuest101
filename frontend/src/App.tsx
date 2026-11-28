@@ -70,6 +70,7 @@ const OverfittingVisualizer = lazy(() => import("./components/ml/OverfittingVisu
 const KnnVisualizer = lazy(() => import("./components/ml/KnnVisualizer"));
 const PcaVisualizer = lazy(() => import("./components/ml/PcaVisualizer"));
 const SvmVisualizer = lazy(() => import("./components/ml/SvmVisualizer"));
+const VectorSearchVisualizer = lazy(() => import("./components/ml/VectorSearchVisualizer"));
 const DecisionTreeVisualizer = lazy(() => import("./components/ml/DecisionTreeVisualizer"));
 const NaiveBayesVisualizer = lazy(() => import("./components/ml/NaiveBayesVisualizer"));
 const RandomForestVisualizer = lazy(() => import("./components/ml/RandomForestVisualizer"));
@@ -128,6 +129,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   knn: { kind: "page", title: "K-Nearest Neighbours", Component: KnnVisualizer },
   pca: { kind: "page", title: "Principal Component Analysis", Component: PcaVisualizer },
   svm: { kind: "page", title: "Support Vector Machine", Component: SvmVisualizer },
+  vectorSearch: { kind: "page", title: "Vector Search: HNSW, IVF, PQ and LSH", Component: VectorSearchVisualizer },
   decisionTree: { kind: "page", title: "Decision Tree", Component: DecisionTreeVisualizer },
   naiveBayes: { kind: "page", title: "Naive Bayes", Component: NaiveBayesVisualizer },
   randomForest: { kind: "page", title: "Random Forest", Component: RandomForestVisualizer },

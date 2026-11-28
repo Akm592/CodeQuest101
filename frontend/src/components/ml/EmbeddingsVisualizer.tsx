@@ -148,7 +148,11 @@ const EmbeddingsVisualizer: React.FC = () => {
           <p>
             Pick a word and step through: it is compared with every other word, one at a time, and then they are ranked. This is exactly what a
             semantic search does, just with more words and longer vectors. The grid on the right shows every pair at once: same-group words form
-            bright blocks.
+            bright blocks. (With millions of vectors, comparing with every one is too slow; see{" "}
+            <a href="/visualize/vectorSearch" className="text-primary underline-offset-2 hover:underline">
+              vector search
+            </a>{" "}
+            for how indexes like HNSW avoid it.)
           </p>
         </SectionTitle>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

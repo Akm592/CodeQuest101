@@ -436,7 +436,7 @@ const KnnVisualizer: React.FC = () => {
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           {[
             ["No training, slow answers", "Training is just storing the data. Every prediction then measures the distance to all n points: cheap to build, expensive to ask, and the whole dataset must be kept.", null, null],
-            ["Faster search", "KD-trees and ball trees skip far-away regions in low dimensions. For millions of vectors, approximate indexes such as HNSW find almost-nearest neighbours fast.", "/visualize/rag", "RAG"],
+            ["Faster search", "KD-trees and ball trees skip far-away regions in low dimensions. For millions of vectors, approximate indexes such as HNSW and IVF find almost-nearest neighbours fast.", "/visualize/vectorSearch", "Vector search"],
             ["Not just classes", "KNN regression averages the neighbours' numbers instead of counting votes: a house's price from similar houses nearby.", null, null],
             ["Where you'll meet it", "Recommendations (“people like you bought…”), semantic search over embeddings, filling in missing values, and as a quick baseline.", "/visualize/embeddings", "Embeddings"],
           ].map(([title, body, href, link]) => (

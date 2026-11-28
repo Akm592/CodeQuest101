@@ -29,6 +29,7 @@ const SPARSE = { title: "Sparse semantic representations", url: "https://www.sbe
 const RRF = { title: "Reciprocal rank fusion", url: "https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/rrf/" };
 const RERANK = { title: "Retrieve and rerank", url: "https://www.sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html" };
 const HNSW = { title: "The HNSW paper", url: "https://arxiv.org/abs/1603.09320" };
+const HNSW_GUIDE = { title: "Hierarchical Navigable Small Worlds, explained (Pinecone)", url: "https://www.pinecone.io/learn/series/faiss/hnsw/" };
 const GRAPH = { title: "GraphRAG local and global search", url: "https://microsoft.github.io/graphrag/query/overview/" };
 const SPLITTERS = { title: "Structure-aware text splitting", url: "https://docs.langchain.com/oss/python/integrations/splitters/index" };
 const HYDE = { title: "Hypothetical Document Embeddings paper", url: "https://arxiv.org/abs/2212.10496" };
@@ -88,7 +89,7 @@ export const ADVANCED_CHAPTERS: AdvancedChapter[] = [
         tryInstructions: ["Change the candidate budget and inspect which nodes were visited.", "Compare the returned neighbour with exact search; more exploration can recover a missed neighbour."],
         inspector: { why: "Graph navigation can reduce the number of vector comparisons for large indexes, at the cost of approximate results and additional index storage.", pitfall: "This is a fixed teaching index, not a production HNSW construction benchmark. Its proximity edges are unrelated to GraphRAG's source-backed entity relationships.", math: "Compare approximate top-k with exact top-k on the same points; count actual distance comparisons rather than inventing latency.", pseudocode: "entry = greedy_descent(upper_layers, query)\ncandidates = bounded_search(base_layer, entry, query, ef)" },
         check: { prompt: "What does an edge in this HNSW lesson represent?", options: ["A supplier contract stated in a document.", "Proof that the answer is correct.", "A proximity link used to navigate between vector points."], correctIndex: 2, explanation: "HNSW links help locate nearby vectors. Knowledge-graph relationships describe source-backed facts and belong to the separate GraphRAG chapter." },
-        sources: [HNSW],
+        sources: [HNSW, HNSW_GUIDE],
       },
     ],
   },
