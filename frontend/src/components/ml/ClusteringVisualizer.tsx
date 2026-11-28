@@ -41,6 +41,7 @@ import { densityFigures } from "./figures/densityFigures";
 import { SectionTitle } from "./mathBlocks";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#cl-compare-title", "Try it"],
@@ -261,6 +262,7 @@ const ClusteringVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="clustering" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

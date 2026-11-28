@@ -17,6 +17,7 @@ import { forestFigures } from "./figures/forestFigures";
 import { SectionTitle } from "./mathBlocks";
 import RfMath from "./rf/RfMath";
 import { ConceptFigures, Plot, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const TREES = 50;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -124,6 +125,7 @@ const RandomForestVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="randomForest" />
       </div>
 
       <section aria-labelledby="rf-grow-title" className="space-y-4">

@@ -28,6 +28,7 @@ import { treeFigures } from "./figures/treeFigures";
 import { SectionTitle } from "./mathBlocks";
 import { ConceptFigures, Plot, Segmented, Stat } from "./shared";
 import TreeMath from "./tree/TreeMath";
+import { DataFitCard } from "./DataFitCard";
 
 const DEPTHS = [1, 2, 3, 4, 6, 10];
 const f2 = (v: number) => v.toFixed(2);
@@ -166,6 +167,7 @@ const DecisionTreeVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="decisionTree" />
       </div>
 
       <section aria-labelledby="dt-build-title" className="space-y-4">

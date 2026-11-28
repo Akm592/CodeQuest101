@@ -45,6 +45,7 @@ import { cnnFigures } from "./figures/cnnFigures";
 import { SectionTitle } from "./mathBlocks";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#cnn-play-title", "Try it"],
@@ -263,6 +264,7 @@ const CnnVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="cnn" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

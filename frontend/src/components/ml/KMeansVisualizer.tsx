@@ -13,6 +13,7 @@ import VisualizerControls from "../Visualizer/VisualizerControls";
 import { kMeansFigures } from "./figures/clusteringFigures";
 import { C, CLUSTER } from "./colors";
 import { Arrowhead, ConceptFigures, LossChart, Plot, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const TICKS = [0, 2, 4, 6, 8, 10];
 
@@ -32,6 +33,7 @@ const KMeansVisualizer: React.FC = () => {
   return (
     <div className="space-y-6">
       <ConceptFigures figures={kMeansFigures} />
+      <DataFitCard page="kMeans" />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <Surface variant="card" radius="2xl" className="min-w-0 p-3 sm:p-4">

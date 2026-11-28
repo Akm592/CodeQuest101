@@ -16,6 +16,7 @@ import FitExtras from "./lr/FitExtras";
 import LrMath from "./lr/LrMath";
 import { SectionTitle } from "./mathBlocks";
 import { ConceptFigures, LossChart, Plot, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const LR_OPTIONS = [0.02, 0.1, 0.5, 1.05];
 const TICKS = [0, 2, 4, 6, 8, 10];
@@ -57,6 +58,7 @@ const LinearRegressionVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="linearRegression" />
       </div>
 
       <section aria-labelledby="lr-fit-title" className="space-y-4">

@@ -33,6 +33,7 @@ import { AccuracyByK, DistanceHistogram, KnnPlot, PeoplePlot, VoteBars } from ".
 import { SectionTitle } from "./mathBlocks";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#knn-play-title", "Try it"],
@@ -165,6 +166,7 @@ const KnnVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="knn" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

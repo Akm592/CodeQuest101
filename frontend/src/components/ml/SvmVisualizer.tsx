@@ -37,6 +37,7 @@ import { ConceptFigures, LossChart, Segmented, Stat } from "./shared";
 import SvmMath from "./svm/SvmMath";
 import { LiftPlot, MarginByAngle, SvmPlot } from "./svm/SvmParts";
 import { streetForLine, streetFromAngle } from "./svm/svmStreet";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#svm-play-title", "Try it"],
@@ -202,6 +203,7 @@ const SvmVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="svm" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

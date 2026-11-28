@@ -20,6 +20,7 @@ import PcaMath from "./pca/PcaMath";
 import { BodyPlot, LoadingBars, PixelImage, ScoreMap, ScreeChart, SpreadChart } from "./pca/PcaParts";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#pca-spin-title", "Try it"],
@@ -277,6 +278,7 @@ const PcaVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="pca" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

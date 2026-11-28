@@ -15,6 +15,7 @@ import { neuralNetworkFigures } from "./figures/clusteringFigures";
 import NeuralNetworkMath from "./NeuralNetworkMath";
 import { C } from "./colors";
 import { ConceptFigures, LossChart, Plot, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const GRID = 36;
 const EPOCHS: Record<DatasetKey, number> = { blobs: 300, xor: 600, circle: 600, spiral: 1500 };
@@ -155,6 +156,7 @@ const NeuralNetworkTrainer: React.FC = () => {
           </a>
         ))}
       </nav>
+      <DataFitCard page="neuralNetwork" />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Surface variant="card" radius="2xl" className="min-w-0 p-3 sm:p-4">

@@ -33,6 +33,7 @@ import { bayesFigures } from "./figures/bayesFigures";
 import { SectionTitle } from "./mathBlocks";
 import NbMath from "./nb/NbMath";
 import { ConceptFigures, Plot, Segmented } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const f3 = (v: number) => (v === 0 ? "0" : v.toFixed(3));
@@ -107,6 +108,7 @@ const NaiveBayesVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="naiveBayes" />
       </div>
 
       <section aria-labelledby="nb-filter-title" className="space-y-4">

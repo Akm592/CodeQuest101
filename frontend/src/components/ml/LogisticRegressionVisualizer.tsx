@@ -38,6 +38,7 @@ import { LossCurves, ProbabilityMap, StudentPlot } from "./logistic/LogisticPart
 import { SectionTitle } from "./mathBlocks";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, LossChart, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#lg-line-title", "Why not a line?"],
@@ -199,6 +200,7 @@ const LogisticRegressionVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="logisticRegression" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

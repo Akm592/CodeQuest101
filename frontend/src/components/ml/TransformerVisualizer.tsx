@@ -32,6 +32,7 @@ import { HeatMatrix } from "./transformer/HeatMatrix";
 import { LayerMap } from "./transformer/LayerMap";
 import { StagePanel } from "./transformer/StagePanel";
 import TransformerMath from "./transformer/TransformerMath";
+import { DataFitCard } from "./DataFitCard";
 
 const JUMPS: [string, string][] = [
   ["#tf-layer-title", "One layer, step by step"],
@@ -85,6 +86,7 @@ const TransformerVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="transformer" />
       </div>
 
       {/* ------------------------------------------------------------------ */}

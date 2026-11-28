@@ -16,6 +16,7 @@ import { boostFigures } from "./figures/boostFigures";
 import GbMath from "./gb/GbMath";
 import { SectionTitle } from "./mathBlocks";
 import { ConceptFigures, Plot, Segmented, Stat } from "./shared";
+import { DataFitCard } from "./DataFitCard";
 
 const TREES = 200;
 const f3 = (v: number) => v.toFixed(3);
@@ -70,6 +71,7 @@ const GradientBoostingVisualizer: React.FC = () => {
             </a>
           ))}
         </nav>
+        <DataFitCard page="gradientBoosting" />
       </div>
 
       <section aria-labelledby="gb-build-title" className="space-y-4">
