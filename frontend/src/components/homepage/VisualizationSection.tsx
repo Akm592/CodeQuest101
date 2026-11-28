@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Input } from '../ui/input';
 import { ArrowLeft, ArrowRight, Filter, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,8 +9,29 @@ import { allVisualizations, categories, visualizations } from './catalog';
 const MotionLink = motion.create(Link);
 
 export const VisualizationSection: React.FC = () => {
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  // The open category and the search live in the URL (?category=…&q=…), not
+  // in component state, so pressing back from a visualizer reopens the list
+  // the user was browsing instead of the closed category picker. Opening a
+  // category is its own history entry; typing a search replaces the entry so
+  // each keystroke isn't one. Neither moves the scroll position.
+  const [params, setParams] = useSearchParams();
+  const rawCategory = params.get("category");
+  const selectedCategory = categories.some((c) => c.key === rawCategory) ? rawCategory : null;
+  const searchQuery = params.get("q") ?? "";
+  const update = (changes: Record<string, string | null>, replace: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(changes)) {
+          if (v) next.set(k, v);
+          else next.delete(k);
+        }
+        return next;
+      },
+      { replace, state: { keepScroll: true } },
+    );
+  const setSelectedCategory = (category: string | null) => update({ category }, false);
+  const setSearchQuery = (q: string) => update({ q }, true);
 
   const filteredVisualizations = useMemo(() => {
     if (searchQuery) {
@@ -96,10 +117,7 @@ export const VisualizationSection: React.FC = () => {
             >
               <div className="flex items-center justify-between mb-8">
                 <button
-                  onClick={() => {
-                    setSelectedCategory(null);
-                    setSearchQuery("");
-                  }}
+                  onClick={() => update({ category: null, q: null }, false)}
                   className="flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground group"
                 >
                   <div className="glass-pill p-2">

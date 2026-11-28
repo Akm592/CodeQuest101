@@ -99,7 +99,9 @@ for (const route of VISUALIZERS) {
   }
   await back.click();
   await page.waitForTimeout(900);
-  if (page.url() === `${ORIGIN}/` || page.url().startsWith(`${ORIGIN}/#`)) backOk += 1;
+  // Opened directly (nothing of ours to go back to), Back goes to the page's
+  // own category in the directory.
+  if (page.url().startsWith(`${ORIGIN}/visualizations#directory-`)) backOk += 1;
   else failures.push(`${route}: Back landed on ${page.url()}`);
 }
 console.log(`Back navigation: ${backOk}/${VISUALIZERS.length}`);
@@ -166,24 +168,53 @@ for (const path of PAGES) {
 }
 console.log(`Worst text contrast: ${worst.ratio.toFixed(2)}:1 (${worst.where})`);
 
-// --- 3. Back lands on the grid, not the top of the page ------------------
-// navigate("/#visualizations") only writes the fragment; React Router does not
-// scroll. Without ScrollToHash this passes the URL check above and still dumps
-// the user at the hero.
-currentPath = '/visualize/binarySearch';
-await page.goto(`${ORIGIN}/visualize/binarySearch`, { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(2000);
+// --- 3. Back returns to where the user was --------------------------------
+// Every navigation used to scroll to the top and the home grid kept its open
+// category in component state, so the browser's (or mouse's) back button from
+// a visualizer dumped the user at the top of the home page. And the page's own
+// Back button pushed "/#visualizations", so browser back then bounced into the
+// visualizer again. Each path below must return to the same list and scroll.
+const where = () => page.evaluate(() => ({ url: location.pathname + location.search, y: Math.round(scrollY) }));
+const near = (a, b) => a.url === b.url && Math.abs(a.y - b.y) <= 40;
+const openCard = async (href) => {
+  await page.click(`a[href="${href}"]`);
+  await page.waitForURL(`**${href}`);
+  await page.waitForTimeout(900);
+};
+currentPath = '/';
+await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle' });
+await page.locator('#visualizations').scrollIntoViewIfNeeded();
+await page.click('#visualizations button:has-text("Machine Learning")');
+await page.waitForTimeout(500);
+await page.locator('a[href="/visualize/knn"]').scrollIntoViewIfNeeded();
+const before = await where();
+await openCard('/visualize/knn');
+if ((await where()).y > 5) failures.push('Back: a newly opened visualizer did not start at the top');
+await page.goBack();
+await page.waitForTimeout(1300);
+const afterBrowserBack = await where();
+if (!near(afterBrowserBack, before)) failures.push(`Back: browser back went to ${JSON.stringify(afterBrowserBack)}, expected ${JSON.stringify(before)}`);
+await openCard('/visualize/knn');
 await page.click('header button:has-text("Back")');
-await page.waitForTimeout(1200);
-const landed = await page.evaluate(() => {
-  const el = document.getElementById('visualizations');
-  return { y: Math.round(window.scrollY), top: el ? Math.round(el.getBoundingClientRect().top) : null };
-});
-if (landed.top === null) failures.push('Back: #visualizations anchor missing');
-else if (Math.abs(landed.top) > 120) {
-  failures.push(`Back: #visualizations is ${landed.top}px off the viewport top (scrollY ${landed.y})`);
-}
-console.log(`Back scroll target: scrollY ${landed.y}, anchor offset ${landed.top}px`);
+await page.waitForTimeout(1300);
+const afterOwnBack = await where();
+if (!near(afterOwnBack, before)) failures.push(`Back: the page's Back button went to ${JSON.stringify(afterOwnBack)}, expected ${JSON.stringify(before)}`);
+await page.goBack();
+await page.waitForTimeout(1000);
+if ((await where()).url.startsWith('/visualize/')) failures.push('Back: browser back after the Back button bounced into the visualizer again');
+// A link inside page text (KNN links to Vector Search) is a router navigation, so Back returns to KNN.
+currentPath = '/visualize/knn';
+await page.goto(`${ORIGIN}/visualize/knn`, { waitUntil: 'networkidle' });
+await page.locator('a[href="/visualize/vectorSearch"]').first().scrollIntoViewIfNeeded();
+const onKnn = await where();
+await page.locator('a[href="/visualize/vectorSearch"]').first().click();
+await page.waitForURL('**/visualize/vectorSearch');
+await page.waitForTimeout(900);
+await page.click('header button:has-text("Back")');
+await page.waitForTimeout(1300);
+const backToKnn = await where();
+if (!near(backToKnn, onKnn)) failures.push(`Back: from a cross-link went to ${JSON.stringify(backToKnn)}, expected ${JSON.stringify(onKnn)}`);
+console.log(`Back keeps place: list ${JSON.stringify(before)}; browser back ${JSON.stringify(afterBrowserBack)}; page Back ${JSON.stringify(afterOwnBack)}; cross-link ${JSON.stringify(backToKnn)}`);
 
 // --- 4. Background continuity on the landing page ------------------------
 // Measured from the pixels the browser painted, not from computed styles: the

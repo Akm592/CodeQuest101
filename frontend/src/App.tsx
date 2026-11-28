@@ -19,7 +19,8 @@ import ScrollToHash from "./components/ScrollToHash";
 import Seo from "./components/Seo";
 import VisualizationDirectory from "./components/VisualizationDirectory";
 import VisualizerPage from "./components/Visualizer/VisualizerPage";
-import { allVisualizations, type VisualizationKey } from "./components/homepage/catalog";
+import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
+import { canGoBack, directoryFor } from "./lib/navigation";
 
 // Visualizers, lazily loaded.
 //
@@ -176,10 +177,11 @@ const ChunkFallback = () => (
 
 const VisualizeWrapper = () => {
   const navigate = useNavigate();
-  // Return to the visualization grid the user launched from, rather than the
-  // top of the home page. ScrollToHash performs the scroll — React Router will
-  // put the fragment in the URL but not act on it.
-  const handleBack = () => navigate({ pathname: "/", hash: "visualizations" });
+  // Back returns to wherever the user came from; see lib/navigation.
+  const backFor = (key: VisualizationKey) => () => {
+    if (canGoBack()) navigate(-1);
+    else navigate(directoryFor(key, visualizations), { replace: true });
+  };
 
   return (
     <Routes>
@@ -191,12 +193,12 @@ const VisualizeWrapper = () => {
             element={
               spec.kind === "own" ? (
                 <Suspense fallback={<ChunkFallback />}>
-                  <spec.Component onBack={handleBack} />
+                  <spec.Component onBack={backFor(key)} />
                 </Suspense>
               ) : (
                 // Suspense sits inside the page, not around it, so the header
                 // and its Back button are in the DOM while the chunk loads.
-                <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={handleBack}>
+                <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={backFor(key)}>
                   <Suspense fallback={<ChunkFallback />}>
                     <spec.Component />
                   </Suspense>
