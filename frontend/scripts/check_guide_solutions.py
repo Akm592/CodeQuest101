@@ -825,6 +825,50 @@ check("the page's worked example: A, B, C cluster and D, E, F are noise; heights
       cl.dbscan(X, 0.8, 3) == [0, 0, 0, -1, -1, -1] and [round(m[2], 2) for m in single] == [0.5, 0.5, 0.6, 3.84, 3.91]
       and abs(cl.agglomerative(X, "ward")[2][2] - math.sqrt(4 / 3) * math.hypot(0.25, 0.6)) < 1e-9 and cl.cut(single, 6, 3) == [0, 0, 0, 1, 1, 2])
 
+print("\nconvolutional neural network")
+cn = load("cnn")
+ok_conv = ok_grad = True
+for _ in range(30):
+    n, k = rng.randint(3, 8), rng.randint(1, 3)
+    s, p = rng.randint(1, 2), rng.randint(0, 1)
+    if k > n:
+        continue
+    x = [[rng.uniform(-2, 2) for _ in range(n)] for _ in range(n)]
+    w = [[rng.uniform(-2, 2) for _ in range(k)] for _ in range(k)]
+    out = cn.conv2d(x, w, s, p)
+    # Independent: pad explicitly, then slide.
+    P = [[0.0] * (n + 2 * p) for _ in range(n + 2 * p)]
+    for r in range(n):
+        for c in range(n):
+            P[r + p][c + p] = x[r][c]
+    m = (n + 2 * p - k) // s + 1
+    ok_conv &= len(out) == m == cn.out_size(n, k, s, p)
+    ok_conv &= all(abs(out[i][j] - sum(w[a][b] * P[i * s + a][j * s + b] for a in range(k) for b in range(k))) < 1e-9 for i in range(m) for j in range(m))
+net = cn.TinyCNN(8, filters=3, classes=3, seed=4)
+net.kb = [0.1, -0.1, 0.05]  # away from ReLU's corner, where finite differences aren't derivatives
+img = [[rng.uniform(0, 1) for _ in range(8)] for _ in range(8)]
+loss, dk, dkb, dW, db = net.gradients(img, 1)
+lossof = lambda: -math.log(net.forward(img)[3][1])
+h = 1e-6
+for f, a, b in [(0, 0, 0), (1, 1, 2), (2, 2, 1)]:
+    net.k[f][a][b] += h; up = lossof(); net.k[f][a][b] -= 2 * h; down = lossof(); net.k[f][a][b] += h
+    ok_grad &= abs((up - down) / (2 * h) - dk[f][a][b]) < 1e-6
+for f in range(3):
+    net.kb[f] += h; up = lossof(); net.kb[f] -= 2 * h; down = lossof(); net.kb[f] += h
+    ok_grad &= abs((up - down) / (2 * h) - dkb[f]) < 1e-6
+for c, q in [(0, 5), (2, 20)]:
+    net.W[c][q] += h; up = lossof(); net.W[c][q] -= 2 * h; down = lossof(); net.W[c][q] += h
+    ok_grad &= abs((up - down) / (2 * h) - dW[c][q]) < 1e-6
+check("conv2d matches an explicit pad-and-slide for random sizes, strides and padding (30 cases)", ok_conv)
+check("TinyCNN's backpropagated gradients match finite differences for kernels, biases and the dense layer", ok_grad)
+fmap = cn.conv2d([[0, 1, 1, 0], [0, 1, 1, 0], [0, 1, 1, 1], [0, 0, 1, 1]], [[1, 0, -1], [2, 0, -2], [1, 0, -1]])
+check("the page's worked example: map [[-4, 3], [-4, 0]], pooled 3, sizes 14/16/8, kernel gradient [[0.5, 7], [1, -0.5]]",
+      fmap == [[-4, 3], [-4, 0]] and cn.max_pool(cn.relu(fmap)) == [[3]] and (cn.out_size(16, 3), cn.out_size(16, 3, 1, 1), cn.out_size(16, 3, 2, 1)) == (14, 16, 8)
+      and cn.conv2d([[1, 2, 0], [0, 1, 3], [2, 1, 1]], [[0.5, -1], [0, 2]]) == [[0.5, 7], [1, -0.5]])
+bar = lambda v, at: [[1.0 if (c if v else r) == at else 0.0 for c in range(8)] for r in range(8)]
+bars = cn.TinyCNN(8, filters=2, classes=2, seed=1).train([(bar(v, at), int(v)) for v in (True, False) for at in range(1, 7)], epochs=30, lr=0.1)
+check("TinyCNN learns vertical vs horizontal bars at every position", all(bars.predict(bar(v, at)) == int(v) for v in (True, False) for at in range(1, 7)))
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

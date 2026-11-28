@@ -45,6 +45,7 @@ import { buildCvSteps } from "../ml/overfitting";
 import { buildKnnSteps, PLAY } from "../ml/knn";
 import { buildPcaSteps } from "../ml/pca";
 import { buildSvmTrainSteps, SOFT } from "../ml/svm";
+import { buildConvSteps, KERNELS as CNN_KERNELS, STEP_INPUT } from "../ml/cnn";
 import { buildAggloSteps, buildDbscanSteps, DATASETS as CLUSTER_DATA, LINKAGES, STEP_DATA, STEP_EPS, STEP_MIN_PTS, TREE_POINTS } from "../ml/clustering";
 import { buildHnswSteps } from "../ml/vectorSearch";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
@@ -84,6 +85,8 @@ import {
   svmGuideStepFor,
   clusteringGuide,
   clusteringGuideStepFor,
+  cnnGuide,
+  cnnGuideStepFor,
   vectorSearchGuide,
   vectorSearchGuideStepFor,
   evaluationMetricsGuide,
@@ -399,6 +402,14 @@ const cases: [string, GuideCase][] = [
         ...LINKAGES.map((l) => run(buildAggloSteps(TREE_POINTS, l), clusteringGuideStepFor)),
       ],
       finalStages: ["labels", "cut"],
+    },
+  ],
+  [
+    "convolutional neural network",
+    {
+      guide: cnnGuide,
+      runs: [1, 2].flatMap((stride) => [0, 1].map((pad) => run(buildConvSteps(STEP_INPUT, CNN_KERNELS.vertical.grid, stride, pad), cnnGuideStepFor))),
+      finalStages: ["done"],
     },
   ],
   [

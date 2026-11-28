@@ -34,6 +34,7 @@ import {
   Minimize2,
   SeparatorVertical,
   Shapes,
+  Aperture,
   Radar,
   Plug,
   Cpu,
@@ -185,6 +186,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "DBSCAN & Hierarchical Clustering", seoTitle: "DBSCAN and Hierarchical Clustering Visualizer: Density, Noise, Dendrograms and Linkage", description: "Find clusters of any shape. Watch DBSCAN grow clusters from dense points and flag noise, pick ε from the k-distance plot, build a dendrogram merge by merge, cut it, and compare linkages.", icon: <Shapes />, key: "clustering", group: "classic", level: "Medium" },
     { title: "Principal Component Analysis", seoTitle: "PCA Visualizer: Principal Components, Explained Variance and Eigenvectors", description: "Find the directions your data spreads along. Spin a line to the best fit, watch power iteration find it, see why scaling matters and rebuild digits from a few components.", icon: <Minimize2 />, key: "pca", group: "classic", level: "Medium" },
     { title: "Neural Network", seoTitle: "Neural Network Training Visualizer", description: "Train a neural network interactively. Explore forward propagation, backpropagation and weight updates to see how a model learns from data.", icon: <Brain />, key: "neuralNetwork", group: "deep", level: "Hard" },
+    { title: "Convolutional Neural Network", seoTitle: "CNN Visualizer: Convolution, Kernels, Pooling and a CNN Trained Live", description: "Slide a kernel over a handwritten digit and see edges light up. Step through stride and padding, pool a feature map, then train a tiny CNN in your browser and watch its filters learn.", icon: <Aperture />, key: "cnn", group: "deep", level: "Medium" },
     { title: "Tokenization", seoTitle: "Tokenization Visualizer: How BPE Turns Text into Tokens", description: "Train a byte-pair-encoding tokenizer merge by merge, then encode your own text into token ids. See why rare words split and why other languages cost more tokens.", icon: <SplitSquareHorizontal />, key: "tokenization", group: "deep", level: "Easy" },
     { title: "Embeddings", seoTitle: "Embeddings Explained: Word Vectors and Cosine Similarity, Visualized", description: "See how words become vectors and why similar meanings sit close together. Explore nearest-neighbour search, cosine similarity, word arithmetic and real MiniLM embeddings on a map.", icon: <ChartScatter />, key: "embeddings", group: "deep", level: "Easy" },
     { title: "Self-Attention", seoTitle: "Self-Attention Visualizer: Query, Key and Value", description: "Explore transformer self-attention with interactive query, key and value matrices. Follow attention scores and see how tokens combine information.", icon: <ScanEye />, key: "attention", group: "deep", level: "Medium" },
@@ -211,7 +213,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

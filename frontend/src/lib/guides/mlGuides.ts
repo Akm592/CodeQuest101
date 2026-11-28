@@ -7,6 +7,7 @@
 import type { AttentionStep } from "../ml/attention";
 import type { BpeStep } from "../ml/bpe";
 import type { AggloStep, DbscanStep } from "../ml/clustering";
+import type { ConvStep } from "../ml/cnn";
 import type { TreeStep } from "../ml/decisionTree";
 import type { EmbedStep } from "../ml/embeddings";
 import type { Gd1dStep } from "../ml/gd1d";
@@ -28,6 +29,7 @@ import type { SamplingStep } from "../ml/sampling";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import clusteringPy from "./python/clustering.py?raw";
+import cnnPy from "./python/cnn.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
 import embeddingsPy from "./python/embeddings.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
@@ -1011,6 +1013,51 @@ export const clusteringGuide: AlgorithmGuide = {
 
 export const clusteringGuideStepFor = (s: DbscanStep | AggloStep) =>
   s.phase === "done" ? ("queue" in s ? "labels" : "cut") : s.phase;
+
+export const cnnGuide: AlgorithmGuide = {
+  title: "Convolutional Neural Network",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A convolutional layer slides a small grid of weights, a kernel, across the picture. At each position it multiplies the pixels under it by its weights and adds them up, writing one number of the output: a feature map that is large wherever the kernel's pattern appears. Libraries compute cross-correlation (no kernel flip) and call it convolution.",
+    "Two ideas make it work on pictures. Locality: each output looks only at a small neighbourhood. Weight sharing: the same kernel is used at every position, so a pattern is found wherever it is (moving the input moves the feature map: equivariance), and a layer needs only k·k·channels weights per kernel, whatever the picture's size.",
+    "A CNN stacks conv → ReLU → pooling blocks. Pooling (usually 2×2 max) shrinks each map, so deeper layers see more of the picture and combine edges into parts and parts into objects. A dense layer at the end turns the features into class scores. Training learns every kernel by backpropagation; a kernel's gradient is the input convolved with the output's gradient.",
+  ],
+  whenToUse: [
+    "Anything on a grid: photos, medical scans, satellite images, audio spectrograms, game boards; and 1-D kernels for signals and text.",
+    "Small to medium image datasets, or fine-tuning a pretrained CNN (ResNet, EfficientNet), where CNNs' built-in assumptions still beat Vision Transformers.",
+    "Interview favourites: “output size for this kernel, stride and padding?”, “how many parameters in this layer?”, “why weight sharing?”, “what does pooling do?”, “equivariance vs invariance”, “receptive field of stacked layers”, “1×1 convolutions?”.",
+  ],
+  stages: [
+    { id: "start", title: "Size the output", detail: "Pad the input with p rings of zeros if asked. A k×k kernel moving s pixels at a time fits ⌊(n + 2p − k) / s⌋ + 1 times across.", pseudo: "m = (n + 2p - k) // s + 1" },
+    { id: "slide", title: "Multiply and add", detail: "For each output cell, take the k×k window under the kernel, multiply pixel by weight and sum, plus the bias. The same weights are used at every position.", pseudo: "out[i][j] = b + Σ_a Σ_b w[a][b] · x[i·s + a][j·s + b]" },
+    { id: "done", title: "Feature map, then ReLU and pool", detail: "The finished map shows where the pattern is. ReLU keeps the positive matches; 2×2 max pooling halves each side. Stack more blocks, then a dense layer and softmax.", pseudo: "h = max_pool(relu(conv(x, w)))" },
+  ],
+  legend: [
+    { tone: "current", label: "Positive values" },
+    { tone: "compare", label: "Negative values" },
+    { tone: "swap", label: "The kernel's current window" },
+  ],
+  complexity: {
+    time: "O(H · W · k² · C_in · C_out) per conv layer",
+    space: "O(k² · C_in · C_out) weights; O(H · W · C_out) activations",
+    why: "Every output position of every output channel does k² · C_in multiply-adds. The weights don't depend on the picture's size, but the arithmetic and the stored activations do, which is why CNNs need GPUs and why pooling and stride matter.",
+  },
+  pitfalls: [
+    "Getting the output size wrong: use ⌊(n + 2p − k) / s⌋ + 1, and remember the channel dimension (a 3×3 kernel on RGB has 27 weights).",
+    "Expecting rotation or scale invariance: convolution only handles shifts. Augment the training data with rotations, crops and flips.",
+    "Training from scratch on a small dataset: start from a pretrained network and fine-tune instead.",
+    "Forgetting that pooling only gives local tolerance: a big shift still changes the pooled maps.",
+  ],
+  tryThis: [
+    "Type your own kernel whose weights add up to 0 and see that blank and solid areas both vanish.",
+    "Step through with stride 2 and padding 1, and check the output size formula against the grid.",
+    "Move the digit by 1 pixel and compare the unchanged cells before and after pooling, then move it 3.",
+    "Train the tiny CNN and watch its random kernels change into patterns that pick out strokes; note the gap between training and test accuracy.",
+  ],
+  python: cnnPy,
+};
+
+export const cnnGuideStepFor = (s: ConvStep) => s.phase;
 
 export const vectorSearchGuide: AlgorithmGuide = {
   title: "Vector Search (HNSW)",
