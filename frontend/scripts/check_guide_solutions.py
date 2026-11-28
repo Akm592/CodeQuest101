@@ -558,6 +558,176 @@ check("causal mask: no weight on later words, and later words can't change earli
 check("every output row has mean 0 and variance 1 after Add & Norm", ok_norm)
 check("each head equals softmax(q·k/√d_k)-weighted values, computed pair by pair", ok_head)
 
+print("\nembeddings")
+emb = load("embeddings")
+ok_cos = ok_near = True
+for _ in range(80):
+    d = rng.randint(2, 8)
+    a = [rng.uniform(-2, 2) for _ in range(d)]
+    b = [rng.uniform(-2, 2) for _ in range(d)]
+    if not any(a) or not any(b):
+        continue
+    s = emb.cosine(a, b)
+    k = rng.uniform(0.1, 5)
+    ok_cos &= -1 - 1e-12 <= s <= 1 + 1e-12 and abs(emb.cosine([x * k for x in a], b) - s) < 1e-9 and abs(emb.cosine(a, a) - 1) < 1e-9
+    # Independent: cosine via the law of cosines on the triangle a, b, a - b.
+    la, lb = math.dist(a, [0] * d), math.dist(b, [0] * d)
+    ok_cos &= abs((la * la + lb * lb - math.dist(a, b) ** 2) / (2 * la * lb) - s) < 1e-9
+    table = {f"w{i}": [rng.uniform(-1, 1) for _ in range(d)] for i in range(8)}
+    q = [rng.uniform(-1, 1) for _ in range(d)]
+    best = max(table, key=lambda w: (emb.cosine(q, table[w]), [-ord(ch) for ch in w]))
+    ok_near &= emb.nearest(q, table, k=1)[0][0] == best
+check("cosine is in [-1, 1], ignores length, and matches the law of cosines (80 random pairs)", ok_cos)
+check("nearest() returns the most similar word", ok_near)
+t = {"king": [1, 1, 0, 1, 0, 0], "queen": [1, 0, 1, 1, 0, 0], "man": [0, 1, 0, 1, 0, 0], "woman": [0, 0, 1, 1, 0, 0]}
+check("king - man + woman = queen on the toy table", emb.analogy("king", "man", "woman", t)[0] == "queen")
+
+print("\nlogistic regression")
+lg = load("logistic_regression")
+check("sigmoid(0) = 0.5, symmetric, and finite at ±1000", lg.sigmoid(0) == 0.5 and all(abs(lg.sigmoid(z) + lg.sigmoid(-z) - 1) < 1e-12 for z in (0.3, 2, 9)) and lg.sigmoid(1000) == 1 and lg.sigmoid(-1000) == 0)
+ok_grad = True
+for _ in range(20):
+    d = rng.randint(1, 4)
+    X = [[rng.uniform(-2, 2) for _ in range(d)] for _ in range(12)]
+    y = [rng.randint(0, 1) for _ in range(12)]
+    # One step of fit() from zero equals -lr * gradient; compare with finite differences of log_loss.
+    w1, b1 = lg.fit(X, y, lr=1.0, epochs=1)
+    h = 1e-6
+    for j in range(d):
+        up = [v + (h if k == j else 0) for k, v in enumerate([0.0] * d)]
+        dn = [v - (h if k == j else 0) for k, v in enumerate([0.0] * d)]
+        ok_grad &= abs(-w1[j] - (lg.log_loss(up, 0.0, X, y) - lg.log_loss(dn, 0.0, X, y)) / (2 * h)) < 1e-6
+    ok_grad &= abs(-b1 - (lg.log_loss([0.0] * d, h, X, y) - lg.log_loss([0.0] * d, -h, X, y)) / (2 * h)) < 1e-6
+check("fit() steps along minus the log-loss gradient (finite differences, 20 random sets)", ok_grad)
+hours = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5.5, 3.5, 4.5, 5, 6, 6.5, 7, 8, 9]
+passed = [0] * 8 + [1] * 8
+w, b = lg.fit([[h] for h in hours], passed, lr=0.5, epochs=5000)
+# At the minimum (with an intercept) the predicted probabilities add up to the number of passes.
+check("trained on the page's students: probabilities sum to the passes, 50% at 4.26 h", abs(sum(lg.predict_proba(w, b, [h]) for h in hours) - 8) < 1e-3 and abs(-b / w[0] - 4.26) < 0.01)
+
+print("\noverfitting")
+of = load("overfitting")
+ok_ridge = ok_folds = True
+for _ in range(15):
+    n = rng.randint(8, 20)
+    xs = [rng.random() for _ in range(n)]
+    ys = [rng.uniform(-1, 1) for _ in range(n)]
+    deg = rng.randint(1, 5)
+    lam = rng.choice([0.0, 0.01, 0.5])
+    w = of.fit_ridge(xs, ys, deg, lam)
+    # Independent: the gradient of sum (f - y)^2 + lam * sum_{k>=1} w_k^2 is zero at the answer.
+    for k in range(deg + 1):
+        g = sum(2 * (of.predict(w, x) - y) * of.features(x, deg)[k] for x, y in zip(xs, ys)) + (2 * lam * w[k] if k else 0)
+        ok_ridge &= abs(g) < 1e-7
+check("fit_ridge zeroes the gradient of its own loss (15 random sets)", ok_ridge)
+pts = [(i + 0.3) / 12 for i in range(12)]
+exact = [1 - 2 * x + 0.5 * x ** 3 for x in pts]
+check("recovers an exact cubic, and a bigger lambda only shrinks the weights", of.mse(of.fit_ridge(pts, exact, 3), pts, exact) < 1e-18 and sum(v * v for v in of.fit_ridge(pts, exact, 6, 1.0)[1:]) < sum(v * v for v in of.fit_ridge(pts, exact, 6, 0.01)[1:]))
+r = random.Random(1)
+xs = [(i + r.random()) / 20 for i in range(20)]
+ys = [math.cos(1.5 * math.pi * x) + r.gauss(0, 0.2) for x in xs]
+cv = {d: of.k_fold_cv(xs, ys, d) for d in range(1, 13)}
+check("cross-validation prefers a low degree and punishes degree 12 (training error says the opposite)", min(cv, key=cv.get) <= 5 and cv[12] > 10 * min(cv.values()) and of.mse(of.fit_ridge(xs, ys, 12), xs, ys) < of.mse(of.fit_ridge(xs, ys, 3), xs, ys))
+
+print("\nknn")
+kn = load("knn")
+ok_knn = ok_w = True
+for _ in range(40):
+    n = rng.randint(3, 25)
+    X = [[rng.uniform(0, 10), rng.uniform(0, 10)] for _ in range(n)]
+    y = [rng.randint(0, 2) for _ in range(n)]
+    q = [rng.uniform(0, 10), rng.uniform(0, 10)]
+    k = rng.randint(1, n)
+    # Independent brute force: count labels within the k smallest distances, ties to the nearest tied label.
+    d = sorted((math.dist(p, q), i) for i, p in enumerate(X))[:k]
+    counts = {}
+    for _, i in d:
+        counts[y[i]] = counts.get(y[i], 0) + 1
+    best = max(counts.values())
+    expect = next(y[i] for _, i in d if counts[y[i]] == best)
+    ok_knn &= kn.knn_predict(X, y, q, k=k) == expect
+    ok_knn &= kn.knn_predict(X, y, X[0], k=1) == y[min(range(n), key=lambda i: (math.dist(X[i], X[0]), i))]
+    ok_w &= abs(kn.manhattan(X[0], q) - (abs(X[0][0] - q[0]) + abs(X[0][1] - q[1]))) < 1e-12
+check("knn_predict matches a brute-force vote (40 random sets, k from 1 to n)", ok_knn)
+check("manhattan distance is the sum of the axis gaps", ok_w)
+Z, means, stds = kn.standardize([[25, 90000], [62, 41000], [30, 40000], [58, 88000]])
+check("standardize gives every column mean 0 and variance 1", all(abs(sum(c) / len(c)) < 1e-12 and abs(sum(v * v for v in c) / len(c) - 1) < 1e-12 for c in zip(*Z)))
+check("the page's worked example: amber by plain vote, teal by distance-weighted vote", kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3) == "amber" and kn.knn_predict([[3.5, 4.5], [6, 5], [4, 7], [2, 6], [7, 8]], ["teal", "amber", "amber", "teal", "amber"], [4, 5], k=3, weighted=True) == "teal")
+
+print("\npca")
+pc = load("pca")
+ok_eig = ok_orth = ok_back = ok_std = True
+for _ in range(25):
+    n, d = rng.randint(6, 30), rng.randint(2, 5)
+    mix = [[rng.gauss(0, 1) for _ in range(d)] for _ in range(d)]
+    X = [[sum(mix[i][j] * rng.gauss(0, d - j) for j in range(d)) for i in range(d)] for _ in range(n)]
+    mu, scale, comps, var, ratio = pc.pca(X, d)
+    C = pc.covariance(X)
+    # Independent: each component satisfies C v = lambda v, they are orthonormal, sorted, and the ratios add to 1.
+    for lam, v in zip(var, comps):
+        ok_eig &= max(abs(a - lam * b) for a, b in zip(pc.mat_vec(C, v), v)) < 1e-6 * max(1, abs(var[0]))
+    for i in range(d):
+        for j in range(d):
+            ok_orth &= abs(sum(a * b for a, b in zip(comps[i], comps[j])) - (i == j)) < 1e-6
+    ok_eig &= all(var[i] >= var[i + 1] - 1e-9 for i in range(d - 1)) and abs(sum(ratio) - 1) < 1e-9
+    # Keeping every component rebuilds each point exactly.
+    for x in X[:3]:
+        ok_back &= max(abs(a - b) for a, b in zip(pc.reconstruct(pc.project(x, mu, scale, comps), mu, scale, comps), x)) < 1e-6
+    # Standardised: the variances are the eigenvalues of the correlation matrix, which add up to d.
+    _, _, _, svar, _ = pc.pca(X, d, standardize=True)
+    ok_std &= abs(sum(svar) - d) < 1e-6
+check("components are orthonormal eigenvectors of the covariance, sorted by variance (25 random sets)", ok_eig and ok_orth)
+check("all components rebuild the data exactly; standardised variances add up to the number of features", ok_back and ok_std)
+X = [[2, 2], [3, 5], [5, 4], [6, 7]]
+mu, scale, comps, var, ratio = pc.pca(X, 1)
+a, b, c = 10 / 3, 3, 13 / 3
+lam = (a + c) / 2 + math.sqrt(((a - c) / 2) ** 2 + b * b)
+back = pc.reconstruct(pc.project(X[0], mu, scale, comps), mu, scale, comps)
+check("the page's worked example: lambda 6.8747 from the 2x2 formula, PC1 (0.646, 0.763), 89.7%, (2, 2) rebuilt as (1.93, 2.06)", abs(var[0] - lam) < 1e-9 and abs(comps[0][0] - 0.6464) < 1e-4 and abs(comps[0][1] - 0.7630) < 1e-4 and abs(ratio[0] - 0.897) < 1e-3 and [round(t, 2) for t in back] == [1.93, 2.06])
+
+print("\nsvm")
+sv = load("svm")
+ok_fit = ok_kern = True
+for _ in range(12):
+    # Two random separable groups: shift one group away along a random direction.
+    t = rng.uniform(0, 2 * math.pi)
+    gap = rng.uniform(1.5, 3)
+    X, y = [], []
+    for label in (-1, 1):
+        for _ in range(rng.randint(4, 10)):
+            u = [rng.uniform(-2, 2), rng.uniform(-2, 2)]
+            off = (gap / 2 + 2.9 + rng.uniform(0, 1)) * label
+            X.append([u[0] + off * math.cos(t), u[1] + off * math.sin(t)])
+            y.append(label)
+    w, b = sv.fit_linear_svm(X, y, lam=0.001, epochs=6000)
+    # Independent: the widest separating street over 3600 directions.
+    best = 0
+    for k in range(3600):
+        a = k * math.pi / 1800
+        lo = min(math.cos(a) * p[0] + math.sin(a) * p[1] for p, l in zip(X, y) if l > 0)
+        hi = max(math.cos(a) * p[0] + math.sin(a) * p[1] for p, l in zip(X, y) if l < 0)
+        best = max(best, lo - hi)
+    # The exact solver must find the widest street; gradient descent must separate the
+    # groups and come close to the optimal value of its own loss.
+    alpha, b0 = sv.fit_svm_smo(X, y, C=1e4)
+    ws = [sum(a * l * p[j] for a, l, p in zip(alpha, y, X)) for j in range(2)]
+    ok_fit &= abs(sv.margin_width(ws) - best) < 2e-3 * best
+    lam = 0.02
+    a2, bb = sv.fit_svm_smo(X, y, C=1 / (len(X) * lam))
+    w2 = [sum(a * l * p[j] for a, l, p in zip(a2, y, X)) for j in range(2)]
+    ok_fit &= all(sv.predict(w, b, p) == l for p, l in zip(X, y))
+    wg, bg = sv.fit_linear_svm(X, y, lam=lam, epochs=6000)
+    ok_fit &= sv.hinge_loss(wg, bg, X, y, lam) <= sv.hinge_loss(w2, bb, X, y, lam) + 0.01
+    u, v = [rng.uniform(-3, 3) for _ in range(2)], [rng.uniform(-3, 3) for _ in range(2)]
+    phi = lambda z: [1, math.sqrt(2) * z[0], math.sqrt(2) * z[1], z[0] ** 2, z[1] ** 2, math.sqrt(2) * z[0] * z[1]]
+    ok_kern &= abs(sv.poly_kernel(u, v) - sum(a * c for a, c in zip(phi(u), phi(v)))) < 1e-9
+    ok_kern &= abs(sv.rbf_kernel(u, u) - 1) < 1e-12 and 0 < sv.rbf_kernel(u, v) <= 1 and abs(sv.rbf_kernel(u, v) - sv.rbf_kernel(v, u)) < 1e-12
+check("SMO finds the widest street exactly; gradient descent separates and gets within 0.01 of the optimal loss (12 sets)", ok_fit)
+check("the polynomial kernel equals a dot product of explicit features; RBF is a similarity in (0, 1]", ok_kern)
+w, b = sv.fit_linear_svm([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], lam=0.001, epochs=20000)
+alpha, b = sv.fit_svm_smo([[1, 2], [2, 1], [3, 4], [4, 3]], [-1, -1, 1, 1], C=1e4)
+check("the page's worked example: w = (0.5, 0.5), b = -2.5, alpha (0.25, 0, 0.25, 0), and (2, 4) is amber", all(abs(a - 0.5) < 0.02 for a in w) and abs(b + 2.5) < 1e-6 and max(abs(a - e) for a, e in zip(alpha, [0.25, 0, 0.25, 0])) < 1e-6 and sv.predict(w, -2.5, [2, 4]) == 1)
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

@@ -32,6 +32,7 @@ import { trieGuide, trieGuideStepFor } from "./trieGuide";
 import type { AlgorithmGuide } from "./types";
 import { buildAttentionSteps, SENTENCES, tokenize } from "../ml/attention";
 import { buildBpeSteps, CORPORA, type CorpusKey } from "../ml/bpe";
+import { buildNeighbourSteps, TOY } from "../ml/embeddings";
 import { buildTreeSteps, makeTreeData, TREE_BOUNDS, TREE_DATASETS, type TreeDatasetKey } from "../ml/decisionTree";
 import { GD_DEFAULT_LR, KMEANS_DEFAULT, kMeansPoints, LR_DEFAULT, MLP_DEFAULT, SAMPLING_DEFAULT } from "../ml/demos";
 import { buildGd1dSteps } from "../ml/gd1d";
@@ -39,6 +40,11 @@ import { buildBoostSteps, fitBoost, waveData } from "../ml/gradientBoosting";
 import { buildGdSteps, SURFACES } from "../ml/gradientDescent";
 import { buildKMeansSteps } from "../ml/kMeans";
 import { buildLrSteps, samplePoints } from "../ml/linearRegression";
+import { buildTrainSteps, makePoints } from "../ml/logistic";
+import { buildCvSteps } from "../ml/overfitting";
+import { buildKnnSteps, PLAY } from "../ml/knn";
+import { buildPcaSteps } from "../ml/pca";
+import { buildSvmTrainSteps, SOFT } from "../ml/svm";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
@@ -62,6 +68,18 @@ import {
   linearRegressionGuide,
   lrGuideStepFor,
   mlpGuideStepFor,
+  embeddingsGuide,
+  embeddingsGuideStepFor,
+  logisticRegressionGuide,
+  logisticRegressionGuideStepFor,
+  overfittingGuide,
+  overfittingGuideStepFor,
+  knnGuide,
+  knnGuideStepFor,
+  pcaGuide,
+  pcaGuideStepFor,
+  svmGuide,
+  svmGuideStepFor,
   evaluationMetricsGuide,
   tokenizationGuide,
   tokenizationGuideStepFor,
@@ -307,6 +325,54 @@ const cases: [string, GuideCase][] = [
       guide: transformerGuide,
       runs: [false, true].flatMap((causal) => [false, true].map((positions) => run(buildLayerSteps(["the", "cat", "sat", "on", "the", "mat"], makeWeights(), { causal, positions }), transformerGuideStepFor))),
       finalStages: ["addnorm2"],
+    },
+  ],
+  [
+    "embeddings",
+    {
+      guide: embeddingsGuide,
+      runs: TOY.map((t) => run(buildNeighbourSteps(t.word), embeddingsGuideStepFor)),
+      finalStages: ["rank"],
+    },
+  ],
+  [
+    "logistic regression",
+    {
+      guide: logisticRegressionGuide,
+      runs: (["overlap", "separable", "ring"] as const).flatMap((k) => [false, true].map((sq) => run(buildTrainSteps(makePoints(k), sq), logisticRegressionGuideStepFor))),
+      finalStages: ["done"],
+    },
+  ],
+  [
+    "overfitting",
+    {
+      guide: overfittingGuide,
+      runs: [run(buildCvSteps(), overfittingGuideStepFor)],
+      finalStages: ["pick"],
+    },
+  ],
+  [
+    "knn",
+    {
+      guide: knnGuide,
+      runs: ([1, 5, 9] as const).flatMap((k) => (["euclidean", "manhattan"] as const).map((m) => run(buildKnnSteps([4.6, 5.2], PLAY, k, m, k === 9), knnGuideStepFor))),
+      finalStages: ["vote"],
+    },
+  ],
+  [
+    "pca",
+    {
+      guide: pcaGuide,
+      runs: [run(buildPcaSteps(), pcaGuideStepFor), run(buildPcaSteps(undefined, [0, 1]), pcaGuideStepFor)],
+      finalStages: ["project"],
+    },
+  ],
+  [
+    "svm",
+    {
+      guide: svmGuide,
+      runs: [run(buildSvmTrainSteps(), svmGuideStepFor), run(buildSvmTrainSteps(SOFT), svmGuideStepFor)],
+      finalStages: ["done"],
     },
   ],
   [

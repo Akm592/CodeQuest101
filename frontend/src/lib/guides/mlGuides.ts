@@ -7,11 +7,17 @@
 import type { AttentionStep } from "../ml/attention";
 import type { BpeStep } from "../ml/bpe";
 import type { TreeStep } from "../ml/decisionTree";
+import type { EmbedStep } from "../ml/embeddings";
 import type { Gd1dStep } from "../ml/gd1d";
 import type { GdStep } from "../ml/gradientDescent";
 import type { BoostStep } from "../ml/gradientBoosting";
 import type { KMeansStep } from "../ml/kMeans";
 import type { LrStep } from "../ml/linearRegression";
+import type { TrainStep as LogisticStep } from "../ml/logistic";
+import type { CvStep } from "../ml/overfitting";
+import type { KnnStep } from "../ml/knn";
+import type { PcaStep } from "../ml/pca";
+import type { SvmTrainStep } from "../ml/svm";
 import type { MetricStep } from "../ml/metrics";
 import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
@@ -20,11 +26,17 @@ import type { SamplingStep } from "../ml/sampling";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
+import embeddingsPy from "./python/embeddings.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
 import gradientBoostingPy from "./python/gradient_boosting.py?raw";
 import gradientDescentPy from "./python/gradient_descent.py?raw";
 import kMeansPy from "./python/k_means.py?raw";
 import linearRegressionPy from "./python/linear_regression.py?raw";
+import logisticRegressionPy from "./python/logistic_regression.py?raw";
+import overfittingPy from "./python/overfitting.py?raw";
+import knnPy from "./python/knn.py?raw";
+import pcaPy from "./python/pca.py?raw";
+import svmPy from "./python/svm.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
@@ -656,3 +668,289 @@ export const transformerGuide: AlgorithmGuide = {
 };
 
 export const transformerGuideStepFor = (s: LayerStep) => s.phase;
+
+export const embeddingsGuide: AlgorithmGuide = {
+  title: "Embeddings",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "An embedding is a list of numbers that stands for a word, a sentence, an image or anything else. A model keeps an embedding table with one row per token; looking up a token's id gives its vector, and everything the model does starts from there.",
+    "Training arranges the vectors so that things used in similar ways end up pointing in similar directions. Closeness is usually measured with cosine similarity, which compares directions and ignores length.",
+    "Because similar meanings sit close together, embeddings turn “find things like this” into geometry: embed the query, embed the candidates, and rank by similarity. That is how semantic search, recommendations, clustering and RAG retrieval work.",
+  ],
+  whenToUse: [
+    "Search by meaning rather than exact words, and the retrieval step of RAG.",
+    "Recommendations, deduplication, clustering and grouping similar items.",
+    "Interview favourites: “what is an embedding?”, “cosine similarity vs dot product?”, “why do embeddings capture meaning?”, “how would you build semantic search?”.",
+  ],
+  stages: [
+    { id: "lookup", title: "Look up the vector", detail: "Turn the word (or sentence) into its vector: a table row for a word, a model's output for a sentence.", pseudo: "q = E[word]" },
+    { id: "compare", title: "Compare with every candidate", detail: "Cosine similarity: dot product divided by both lengths. 1 means the same direction, 0 unrelated.", pseudo: "s = q·v / (|q| |v|)" },
+    { id: "rank", title: "Rank by similarity", detail: "Sort by score and keep the top few. Real systems use an approximate nearest-neighbour index to do this fast over millions of vectors.", pseudo: "top_k = sorted(s)[:k]" },
+  ],
+  legend: [
+    { tone: "visited", label: "Royalty" },
+    { tone: "pointer", label: "People" },
+    { tone: "found", label: "Animals" },
+    { tone: "compare", label: "Food" },
+  ],
+  complexity: {
+    time: "O(n · d) for a brute-force search",
+    space: "O(n · d)",
+    why: "Comparing a query with n vectors of d numbers each costs n · d multiplications. Vector databases use approximate indexes (such as HNSW) to search millions of vectors without comparing every one.",
+  },
+  pitfalls: [
+    "Comparing vectors from different models: each model has its own space, so the numbers only mean something next to vectors from the same model.",
+    "Reading a high score as “answers the question”: similar topic is not the same as containing the answer.",
+    "Trusting word arithmetic too far: king − man + woman ≈ queen is a famous example, but in real embeddings it works for some relationships much better than others.",
+    "Embeddings learn from their training text, including its biases, which then show up in search and recommendations.",
+  ],
+  tryThis: [
+    "Step through “dog”: watch “cat” and “puppy” score high and the food words score 0.",
+    "In the cosine explorer, make one arrow twice as long: the cosine doesn't change.",
+    "Try each analogy, then compare the result vector with the answer's row in the table.",
+    "On the real map, pick “Related does not mean answered”: its closest passages are about the right topic but don't answer it.",
+  ],
+  python: embeddingsPy,
+};
+
+export const embeddingsGuideStepFor = (s: EmbedStep) => s.phase;
+
+export const logisticRegressionGuide: AlgorithmGuide = {
+  title: "Logistic Regression",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Logistic regression answers yes-or-no questions with a probability. It computes the same weighted score as linear regression, z = w·x + b, then passes it through the sigmoid σ(z) = 1 / (1 + e^(−z)), which squashes any number into the range 0 to 1.",
+    "The score z is the log-odds: each weight says how much one unit of that feature adds to the log of the odds, so e^w is how much it multiplies the odds by. Where z = 0 the probability is exactly 0.5, and those points form the decision boundary: a straight line, or a flat plane with more features.",
+    "Training minimises the log-loss: −ln of the probability the model gave to what actually happened. Its gradient is simply the error (p − y) times the input, so gradient descent nudges the boundary toward the points it gets wrong.",
+  ],
+  whenToUse: [
+    "Yes/no predictions where you want a probability: spam or not, will a customer churn, will someone click, is a transaction fraud.",
+    "As the first model to try on any classification problem: fast, hard to overfit with few features, and its weights can be read and explained.",
+    "Interview favourites: “why not use linear regression for classification?”, “why log-loss and not squared error?”, “what do the coefficients mean?”, “how is it related to a neural network?”.",
+  ],
+  stages: [
+    { id: "init", title: "Start with zero weights", detail: "With every weight at 0, z = 0 everywhere and every prediction is 0.5. The log-loss is ln 2 ≈ 0.693.", pseudo: "w, b = 0, 0" },
+    { id: "predict", title: "Predict a probability for each point", detail: "Weighted sum, then the sigmoid. Features are standardised first so gradient descent treats them evenly.", pseudo: "p = sigmoid(X @ w + b)" },
+    { id: "gradient", title: "Compute the gradient", detail: "Average the error (p − y) times each feature. Points the model gets wrong contribute the most.", pseudo: "dw = mean((p - y) * x);  db = mean(p - y)" },
+    { id: "update", title: "Step and repeat", detail: "Move the weights against the gradient. Each epoch tilts and shifts the boundary a little.", pseudo: "w -= lr * dw;  b -= lr * db" },
+    { id: "done", title: "Stop when the loss levels off", detail: "On overlapping data the boundary settles. On perfectly separable data the weights keep growing: add regularisation to stop that.", pseudo: "until loss stops falling" },
+  ],
+  legend: [
+    { tone: "current", label: "Class 1" },
+    { tone: "compare", label: "Class 0" },
+    { tone: "swap", label: "Misclassified" },
+  ],
+  complexity: {
+    time: "O(epochs × n × d)",
+    space: "O(n × d)",
+    why: "Every epoch computes one score per point (d multiplications each) and the same again for the gradient. Predicting a new point costs just O(d). Libraries usually use faster second-order solvers (such as L-BFGS or Newton's method) instead of plain gradient descent.",
+  },
+  pitfalls: [
+    "It's a classifier, despite the name. “Regression” refers to the score it fits, the log-odds.",
+    "The boundary is straight. If the classes curl around each other, add features (x², x·y, …) or use a model that can bend, such as a tree or a neural network.",
+    "On perfectly separable data the weights grow without limit and the probabilities become overconfident. Regularisation (an L2 penalty, the default in scikit-learn) fixes it.",
+    "0.5 is only the default threshold. When one mistake costs more than the other, pick the threshold from precision and recall instead.",
+    "Unscaled features make gradient descent slow and make weights hard to compare. Standardise them first.",
+  ],
+  tryThis: [
+    "Add the keen students to the first plot: the straight line flattens and misclassifies two students, the sigmoid barely moves.",
+    "Fit the sigmoid by hand with the sliders, then press “Best fit” and compare the losses.",
+    "In the loss chart, drag p toward 0 and watch log-loss shoot up while squared error stops at 1.",
+    "Train on the ring with a straight line, then switch on x² + y² and train again.",
+    "Train on the separable data and watch the loss keep falling after every point is already right.",
+  ],
+  python: logisticRegressionPy,
+};
+
+export const logisticRegressionGuideStepFor = (s: LogisticStep) => s.phase;
+
+export const overfittingGuide: AlgorithmGuide = {
+  title: "Overfitting & Regularisation",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A model overfits when it learns the noise in its training data instead of the pattern behind it. Its training error looks excellent and its error on new data is poor. Underfitting is the opposite: the model is too simple to capture the pattern, so both errors are high.",
+    "Training error always falls as a model gets more flexible, so it can't tell you when to stop. Hold out data the model never trains on (a validation set, or k-fold cross-validation) and choose the model whose validation error is lowest. Keep a separate test set for the final, honest score.",
+    "The cures: more data; a simpler model; regularisation, which adds a penalty on weight size to the loss (L2 shrinks every weight, L1 sets many to zero); and, for neural networks, early stopping, dropout and data augmentation.",
+  ],
+  whenToUse: [
+    "Whenever you train any model: check training against validation error to tell underfitting (both high) from overfitting (a big gap).",
+    "Choosing settings such as polynomial degree, tree depth or the regularisation strength λ, by cross-validation.",
+    "Interview favourites: “what is the bias–variance trade-off?”, “how do you detect overfitting?”, “L1 vs L2?”, “why do we need a test set as well as a validation set?”.",
+  ],
+  stages: [
+    { id: "split", title: "Split into folds", detail: "Shuffle the data and deal it into k equal folds (here 5). Each fold will be held out once.", pseudo: "folds = shuffle(data).split(k)" },
+    { id: "fold", title: "Train on k − 1, score on the one left out", detail: "For each candidate setting and each fold: fit on the other folds, measure error on the held-out fold, which the fit never saw.", pseudo: "for f in folds: fit(data - f); score(f)" },
+    { id: "average", title: "Average the fold scores", detail: "One number per candidate, using every point for validation exactly once. Big differences between folds mean high variance.", pseudo: "cv_error = mean(scores)" },
+    { id: "pick", title: "Pick the best and retrain on everything", detail: "Choose the setting with the lowest average error, then fit it once on all the data. Report the final score on a separate test set.", pseudo: "best = argmin(cv_error); fit(all data)" },
+  ],
+  legend: [
+    { tone: "current", label: "Training data" },
+    { tone: "compare", label: "Validation data / average fit" },
+    { tone: "visited", label: "Fitted curve" },
+  ],
+  complexity: {
+    time: "O(k × candidates × cost of one fit)",
+    space: "O(n)",
+    why: "k-fold cross-validation fits the model k times for every setting it tries, so it is k times as expensive as a single validation split. Ridge itself costs the same as ordinary least squares; lasso needs an iterative solver.",
+  },
+  pitfalls: [
+    "Choosing by training error: the most flexible model always wins, and it is usually the worst on new data.",
+    "Data leakage: scaling, feature selection or anything else fitted on all the data before splitting quietly lets validation data influence training. Fit those steps inside each fold.",
+    "Reusing the test set to make choices. Once it has guided a decision, it is no longer an honest estimate.",
+    "Shuffling time series or grouped data (several rows per patient) into random folds: the model sees the future or the same patient on both sides. Split by time or by group.",
+    "Penalising unscaled features: the penalty hits features with small units hardest. Standardise first, and don't penalise the intercept.",
+  ],
+  tryThis: [
+    "Slide the degree from 0 to 14 with validation points shown, and watch the two errors part ways.",
+    "Compare degree 1 and degree 12 in the bias–variance section: one is consistently wrong, the other is wrong in a new way every time.",
+    "Give the degree-12 model 200 points: the swings disappear without changing the model at all.",
+    "Raise L2 strength from 0 until validation error bottoms out, then keep going until it underfits. Repeat with L1 and count the zero weights.",
+    "Step through cross-validation and notice how much degree 12's fold scores disagree.",
+  ],
+  python: overfittingPy,
+};
+
+export const overfittingGuideStepFor = (s: CvStep) => s.phase;
+
+export const knnGuide: AlgorithmGuide = {
+  title: "K-Nearest Neighbours",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "K-nearest neighbours (KNN) classifies a new point by finding the k training points closest to it and taking a vote. There is no training step: the model is the stored data, which is why it's called a lazy learner.",
+    "Everything rests on the distance. Euclidean (straight line) is the usual choice, Manhattan (along the axes) another. Because distance mixes all the features, they must be on comparable scales: standardise them first.",
+    "k controls the trade-off. k = 1 memorises the training data, noise included (overfitting); a very large k ignores local structure and predicts the biggest class (underfitting). Choose k by cross-validation. Votes can also be weighted by 1 / distance so closer neighbours count for more.",
+  ],
+  whenToUse: [
+    "Small to medium datasets with few features, where similar inputs really do have similar labels.",
+    "Recommendations and search over embeddings (“find the items most like this one”), and as a fast baseline before training anything.",
+    "Interview favourites: “how do you pick k?”, “why must features be scaled?”, “what is the curse of dimensionality?”, “what does KNN cost at prediction time?”.",
+  ],
+  stages: [
+    { id: "query", title: "Take the new point", detail: "KNN does nothing until asked: a new, unlabelled point arrives.", pseudo: "q = new point" },
+    { id: "measure", title: "Measure every distance", detail: "Distance from the new point to each training point, with the chosen metric.", pseudo: "d[i] = dist(q, X[i])" },
+    { id: "sort", title: "Sort by distance", detail: "Rank the training points from nearest to farthest. (A heap or a search index avoids a full sort.)", pseudo: "order = argsort(d)" },
+    { id: "neighbour", title: "Take the k nearest", detail: "Keep the first k. The neighbourhood is a circle (Euclidean) or a diamond (Manhattan) reaching the k-th point.", pseudo: "nn = order[:k]" },
+    { id: "vote", title: "Vote", detail: "Majority class among the neighbours, optionally weighted by 1 / distance. Break ties by the nearest tied point.", pseudo: "return mode(y[nn])" },
+  ],
+  legend: [
+    { tone: "current", label: "Teal class" },
+    { tone: "visited", label: "Violet class" },
+    { tone: "compare", label: "Amber class" },
+  ],
+  complexity: {
+    time: "O(n · d) per prediction",
+    space: "O(n · d)",
+    why: "Training is free, but every prediction measures the distance to all n stored points of d features each, so the whole dataset is kept in memory. KD-trees and ball trees speed up low-dimensional search; approximate indexes like HNSW scale to millions of high-dimensional vectors.",
+  },
+  pitfalls: [
+    "Forgetting to scale: features in big units (income, metres) drown out the rest.",
+    "k = 1 or very small k on noisy data: every mislabelled point carves out its own region.",
+    "Too many features: in high dimensions all distances look alike, so neighbours stop being meaningful. Reduce dimensions or use learned embeddings.",
+    "Imbalanced classes: with a large k the majority class wins most votes. Weight by distance, or by class.",
+    "Slow predictions on big datasets: use an index, or a model that learns a compact rule.",
+  ],
+  tryThis: [
+    "Set k = 1 with the map on and find the islands made by single mislabelled points, then raise k and watch them disappear.",
+    "Switch Euclidean to Manhattan and watch the neighbourhood turn from a circle into a diamond.",
+    "Move the new point onto a boundary and compare equal votes with 1 / distance votes.",
+    "Click an older buyer in the scaling plot with raw units, then standardise and compare their neighbours' ages.",
+    "Step the dimensions from 2 to 1000 and watch the histogram squeeze toward 1.",
+  ],
+  python: knnPy,
+};
+
+export const knnGuideStepFor = (s: KnnStep) => s.phase;
+
+export const pcaGuide: AlgorithmGuide = {
+  title: "Principal Component Analysis",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Principal component analysis (PCA) finds new axes for your data: the direction along which the points spread out most (PC1), then the most-spread direction at right angles to it (PC2), and so on. Keep the first few and you have fewer features that still hold most of the variation.",
+    "The components are the eigenvectors of the covariance matrix, and each eigenvalue is the variance along its component. Its share of the total is the explained variance. Picking the line of most spread is the same as picking the line that loses least when you project onto it.",
+    "Centre the data first, and standardise it when the features are in different units, or the feature with the biggest numbers takes over. PCA is linear and unsupervised: it finds flat directions of variance and never looks at labels.",
+  ],
+  whenToUse: [
+    "Plotting data with many features (embeddings, gene expression, survey answers) in 2-D or 3-D to see its shape.",
+    "Shrinking features before another model: faster training, less noise, and less of the curse of dimensionality for distance-based methods such as KNN.",
+    "Interview favourites: “what are the principal components?”, “why centre and scale?”, “how many components do you keep?”, “how does PCA relate to SVD?”, “when would PCA fail?”.",
+  ],
+  stages: [
+    { id: "centre", title: "Centre the data", detail: "Subtract each feature's mean (and divide by its standard deviation, if standardising) so the components pass through the middle of the cloud.", pseudo: "Z = (X - mean) / std" },
+    { id: "covariance", title: "Build the covariance matrix", detail: "A d × d matrix: each feature's variance on the diagonal, how pairs of features move together off it.", pseudo: "C = Zᵀ Z / (n - 1)" },
+    { id: "iterate", title: "Power iteration", detail: "Start from any vector and repeatedly multiply by C and rescale. It turns toward the eigenvector with the largest eigenvalue.", pseudo: "v = C v / |C v|  until it stops moving" },
+    { id: "component", title: "Record the component", detail: "The settled vector is a principal component; vᵀCv is the variance along it. Deflate C (remove that direction) and iterate again for the next one.", pseudo: "λ = vᵀ C v;  C = C - λ v vᵀ" },
+    { id: "project", title: "Project", detail: "Each point's new coordinates are its dot products with the kept components. Rebuild an approximation as mean + Σ score × component.", pseudo: "scores = Z · [pc1 … pck]" },
+  ],
+  legend: [
+    { tone: "compare", label: "Power iteration's arrow, and projected points" },
+    { tone: "current", label: "PC1" },
+    { tone: "visited", label: "PC2" },
+  ],
+  complexity: {
+    time: "O(n · d² + d³)",
+    space: "O(d²)",
+    why: "Building the covariance matrix costs n · d², and a full eigendecomposition d³. Power iteration for the top k components costs about k · d² per iteration. Libraries use the SVD of the centred data, O(n · d · min(n, d)), or randomised SVD to get just the top k fast.",
+  },
+  pitfalls: [
+    "Forgetting to standardise features in different units: the one with the biggest numbers becomes PC1.",
+    "Forgetting to centre: the first “component” then just points at the mean.",
+    "Assuming high variance means useful for prediction: PCA ignores the labels, and a small-variance direction can be the one that separates the classes.",
+    "Expecting it to unroll curved data: PCA only finds flat directions. Use t-SNE, UMAP or an autoencoder.",
+    "Fitting PCA on all the data before splitting: fit it on the training set only, then apply it to the test set.",
+  ],
+  tryThis: [
+    "Spin the line slowly and watch the kept and lost spreads always add up to the same total.",
+    "Step through power iteration and see how few multiplications it takes to swing from straight across to PC1.",
+    "Switch the school scores between raw units and standardised, and watch PC1's weights change.",
+    "Rebuild a digit from 0, 1, 3, 10 and 40 components. When can you first tell which digit it is?",
+  ],
+  python: pcaPy,
+};
+
+export const pcaGuideStepFor = (s: PcaStep) => s.phase;
+
+export const svmGuide: AlgorithmGuide = {
+  title: "Support Vector Machine",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A support vector machine (SVM) separates two classes with the line (or plane) that leaves the widest empty street, the margin, between them. The decision is the sign of f(x) = w·x + b; the street's edges are f = ±1 and its width is 2 / |w|, so maximising the margin means minimising |w|.",
+    "Only the points on the edge of the street, the support vectors, decide where it goes: w is a weighted sum of them, and every other point has weight zero. Real data overlaps, so a soft margin allows violations at a cost: minimise ½|w|² + C·Σ max(0, 1 − y·f(x)), the hinge loss. Small C gives a wide, tolerant street; big C a narrow, strict one.",
+    "The kernel trick: the solution only uses dot products between points, so replacing them with a kernel K(u, v), such as the polynomial (u·v + 1)ᵈ or the RBF exp(−γ|u − v|²), fits a straight street in a bigger feature space, which is a curved boundary in the original one.",
+  ],
+  whenToUse: [
+    "Small to medium datasets with many features, such as text classification, where a clean margin generalises well.",
+    "Non-linear boundaries with an RBF kernel when you have thousands, not millions, of rows.",
+    "Interview favourites: “what is a support vector?”, “what do C and γ do?”, “explain the kernel trick”, “hinge loss vs logistic loss”, “why scale the features?”.",
+  ],
+  stages: [
+    { id: "init", title: "Start", detail: "w = 0 and b = 0: every point is inside the (infinitely wide) street, so every point has a hinge loss of 1.", pseudo: "w = 0; b = 0" },
+    { id: "score", title: "Find the violators", detail: "Score each point with y·f(x). Those below 1 are inside the street or on the wrong side; only they contribute to the gradient.", pseudo: "V = { i : yᵢ (w·xᵢ + b) < 1 }" },
+    { id: "update", title: "Step down the loss", detail: "Shrink w a little (widening the street) and move w, b toward pushing the violators out.", pseudo: "w -= lr (λ w − mean over V of yᵢ xᵢ);  b += lr · mean over V of yᵢ" },
+    { id: "done", title: "Support vectors decide", detail: "At the optimum, the points on or inside the street are the support vectors. Exact solvers such as SMO solve the dual problem, which also allows kernels.", pseudo: "predict(x) = sign(w·x + b)" },
+  ],
+  legend: [
+    { tone: "current", label: "Teal class (−1)" },
+    { tone: "compare", label: "Amber class (+1)" },
+    { tone: "swap", label: "Points pushing on the line" },
+  ],
+  complexity: {
+    time: "O(n · d) per epoch (linear); O(n² to n³) for kernel SVMs",
+    space: "O(d) linear; O(n²) kernel matrix",
+    why: "A linear SVM trained by (sub-)gradient descent touches each point once per epoch. A kernel SVM compares pairs of points, so training grows between quadratically and cubically with n; prediction costs one kernel evaluation per support vector.",
+  },
+  pitfalls: [
+    "Not scaling features: the margin is a distance, so the feature with the biggest units dominates.",
+    "Setting C or γ too high: a narrow street or islands around single points, which memorise the training data.",
+    "Reading f(x) as a probability: it is a distance-like score. Use Platt scaling (probability=True in scikit-learn) if you need probabilities.",
+    "Using a kernel SVM on a huge dataset: the n² kernel matrix is too slow and too big. Use LinearSVC, SGD, or a tree ensemble.",
+  ],
+  tryThis: [
+    "Turn your own street until it matches the widest one, then switch to the SVM's street and compare.",
+    "Remove a point that isn't ringed: nothing moves. Remove a ringed one: the street jumps.",
+    "Slide C from 0.01 to 100 and watch the street narrow and the support vectors drop.",
+    "Pick the RBF kernel and push γ to the top: almost every point becomes a support vector.",
+  ],
+  python: svmPy,
+};
+
+export const svmGuideStepFor = (s: SvmTrainStep) => s.phase;

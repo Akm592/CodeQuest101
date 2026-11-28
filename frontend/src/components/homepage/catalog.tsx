@@ -27,6 +27,13 @@ import {
   Brain,
   Code2,
   Blocks,
+  ChartScatter,
+  ChartSpline,
+  Scale,
+  LocateFixed,
+  Minimize2,
+  SeparatorVertical,
+  Plug,
   Cpu,
   Crown,
   Database,
@@ -144,6 +151,11 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
   machineLearning: [
     { title: "Gradient Descent", seoTitle: "Gradient Descent Visualizer: Learning Rate and Optimizers", description: "Explore gradient descent with interactive learning rates, loss contours and optimizer comparisons. See how SGD, momentum and Adam move toward a minimum.", icon: <TrendingDown />, key: "gradientDescent", level: "Easy" },
     { title: "Linear Regression", seoTitle: "Linear Regression Visualizer", description: "Fit a line interactively and explore linear regression. See how predictions, residuals and loss change as the model learns from data.", icon: <LineChart />, key: "linearRegression", level: "Easy" },
+    { title: "Logistic Regression", seoTitle: "Logistic Regression Visualizer: Sigmoid, Log-Loss and Decision Boundaries", description: "See why a straight line fails for yes/no answers and how the sigmoid fixes it. Fit a curve by hand, compare log-loss with squared error, train a decision boundary and read the weights as odds.", icon: <ChartSpline />, key: "logisticRegression", level: "Easy" },
+    { title: "Overfitting & Regularisation", seoTitle: "Overfitting and Regularisation Visualized: Bias–Variance, L1/L2 and Cross-Validation", description: "Watch a model memorise noise, then fix it. Compare training and validation error, see bias and variance, add data, apply L1 and L2 penalties and run k-fold cross-validation step by step.", icon: <Scale />, key: "overfitting", level: "Medium" },
+    { title: "K-Nearest Neighbours", seoTitle: "K-Nearest Neighbours (KNN) Visualizer: Distance, k and the Curse of Dimensionality", description: "Classify a point by asking its nearest neighbours. Move it around, change k and the distance, see why features must be scaled and why distances break down in high dimensions.", icon: <LocateFixed />, key: "knn", level: "Easy" },
+    { title: "Principal Component Analysis", seoTitle: "PCA Visualizer: Principal Components, Explained Variance and Eigenvectors", description: "Find the directions your data spreads along. Spin a line to the best fit, watch power iteration find it, see why scaling matters and rebuild digits from a few components.", icon: <Minimize2 />, key: "pca", level: "Medium" },
+    { title: "Support Vector Machine", seoTitle: "SVM Visualizer: Margins, Support Vectors, C and the Kernel Trick", description: "Find the widest street between two classes. Turn it yourself, remove points to see which ones matter, soften the margin with C and bend it with polynomial and RBF kernels.", icon: <SeparatorVertical />, key: "svm", level: "Medium" },
     { title: "K-Means Clustering", seoTitle: "K-Means Clustering Visualizer", description: "Explore K-means clustering with interactive points and centroids. Follow cluster assignments and centroid updates to see how unlabeled data forms groups.", icon: <Boxes />, key: "kMeans", level: "Easy" },
     { title: "Decision Tree", seoTitle: "Decision Tree Visualizer", description: "Explore decision tree splits, Gini impurity and overfitting interactively. See how feature thresholds divide data and build a classifier.", icon: <GitFork />, key: "decisionTree", level: "Medium" },
     { title: "Naive Bayes", seoTitle: "Naive Bayes Visualizer", description: "Explore a Naive Bayes spam classifier interactively. See how word likelihoods and prior probabilities combine to classify a message.", icon: <MailCheck />, key: "naiveBayes", level: "Easy" },
@@ -152,12 +164,14 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Evaluation Metrics", seoTitle: "Evaluation Metrics Visualizer: Confusion Matrix, Precision, Recall and ROC", description: "Move a threshold and watch a confusion matrix fill. Explore precision, recall, F1, ROC curves, AUC and the accuracy trap on imbalanced data.", icon: <Target />, key: "evaluationMetrics", level: "Easy" },
     { title: "Neural Network", seoTitle: "Neural Network Training Visualizer", description: "Train a neural network interactively. Explore forward propagation, backpropagation and weight updates to see how a model learns from data.", icon: <Brain />, key: "neuralNetwork", level: "Hard" },
     { title: "Tokenization", seoTitle: "Tokenization Visualizer: How BPE Turns Text into Tokens", description: "Train a byte-pair-encoding tokenizer merge by merge, then encode your own text into token ids. See why rare words split and why other languages cost more tokens.", icon: <SplitSquareHorizontal />, key: "tokenization", level: "Easy" },
+    { title: "Embeddings", seoTitle: "Embeddings Explained: Word Vectors and Cosine Similarity, Visualized", description: "See how words become vectors and why similar meanings sit close together. Explore nearest-neighbour search, cosine similarity, word arithmetic and real MiniLM embeddings on a map.", icon: <ChartScatter />, key: "embeddings", level: "Easy" },
     { title: "Self-Attention", seoTitle: "Self-Attention Visualizer: Query, Key and Value", description: "Explore transformer self-attention with interactive query, key and value matrices. Follow attention scores and see how tokens combine information.", icon: <ScanEye />, key: "attention", level: "Medium" },
     { title: "Next-Token Sampling", seoTitle: "LLM Sampling Visualizer: Temperature, Top-K and Top-P", description: "Explore LLM token sampling with interactive temperature, top-k and top-p controls. Follow logits, softmax probabilities, filtering and the final token draw.", icon: <MessageSquareText />, key: "sampling", level: "Medium" },
     { title: "The Transformer", seoTitle: "Transformer Visualizer: Attention Is All You Need, Step by Step", description: "Follow one sentence through a real Transformer layer: embeddings, positional encoding, multi-head attention, Add & Norm and feed-forward. Explore masking, the full encoder–decoder and the 2017 paper's numbers.", icon: <Blocks />, key: "transformer", level: "Hard" },
     { title: "RAG: Retrieval-Augmented Generation", seoTitle: "RAG Visualizer: Embeddings, Similarity Search and the Full Pipeline", description: "Learn RAG step by step with real embeddings and visual similarity search. Explore chunking, retrieval, prompts and cited answers in an offline teaching playground.", icon: <Workflow />, key: "rag", level: "Medium" },
     { title: "Advanced RAG", seoTitle: "Advanced RAG: Interactive Chapter Studio", description: "Build a deeper understanding of RAG in eight compact chapters. Explore text preparation, dense and sparse retrieval, hybrid search, reranking, query strategies, GraphRAG and evidence evaluation.", icon: <Waypoints />, key: "advancedRag", level: "Hard" },
     { title: "AI Agents & Tool Calling", seoTitle: "AI Agents and Tool Calling: Interactive Chapter Studio", description: "Follow tool calls, explore agent memory and retries, and configure a simulated agent in an interactive visual builder.", icon: <Workflow />, key: "aiAgents", level: "Medium" },
+    { title: "MCP: Model Context Protocol", seoTitle: "What Is MCP? The Model Context Protocol Explained", description: "A short, direct guide to MCP: what it is, the host, client and server roles, tools, resources and prompts, one tool call message by message, and the protocol's safety principles.", icon: <Plug />, key: "mcp", level: "Easy" },
   ],
 };
 
@@ -174,7 +188,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "transformer" | "rag" | "advancedRag" | "aiAgents";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

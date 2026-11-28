@@ -65,13 +65,20 @@ const SamplingVisualizer = lazy(() => import("./components/ml/SamplingVisualizer
 const RagVisualizer = lazy(() => import("./components/ml/RagVisualizer"));
 const AiAgentsCourse = lazy(() => import("./components/ml/aiAgents/AiAgentsCourse"));
 const AdvancedRagCourse = lazy(() => import("./components/ml/advancedRag/AdvancedRagCourse"));
+const LogisticRegressionVisualizer = lazy(() => import("./components/ml/LogisticRegressionVisualizer"));
+const OverfittingVisualizer = lazy(() => import("./components/ml/OverfittingVisualizer"));
+const KnnVisualizer = lazy(() => import("./components/ml/KnnVisualizer"));
+const PcaVisualizer = lazy(() => import("./components/ml/PcaVisualizer"));
+const SvmVisualizer = lazy(() => import("./components/ml/SvmVisualizer"));
 const DecisionTreeVisualizer = lazy(() => import("./components/ml/DecisionTreeVisualizer"));
 const NaiveBayesVisualizer = lazy(() => import("./components/ml/NaiveBayesVisualizer"));
 const RandomForestVisualizer = lazy(() => import("./components/ml/RandomForestVisualizer"));
 const GradientBoostingVisualizer = lazy(() => import("./components/ml/GradientBoostingVisualizer"));
 const EvaluationMetricsVisualizer = lazy(() => import("./components/ml/EvaluationMetricsVisualizer"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
+const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
+const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
 const GraphTraversalVisualizer = lazy(() => import("./components/GraphTraversalVisualizer"));
 const HeapDataStructure = lazy(() => import("./components/Datastructures/Heaps/heapDataStructure"));
 const DynamicProgrammingVisualizer = lazy(() => import("./components/DynamicProgrammingVisualizer"));
@@ -116,13 +123,20 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },
   aiAgents: { kind: "own", Component: AiAgentsCourse, nested: true },
   advancedRag: { kind: "own", Component: AdvancedRagCourse, nested: true },
+  logisticRegression: { kind: "page", title: "Logistic Regression", Component: LogisticRegressionVisualizer },
+  overfitting: { kind: "page", title: "Overfitting & Regularisation", Component: OverfittingVisualizer },
+  knn: { kind: "page", title: "K-Nearest Neighbours", Component: KnnVisualizer },
+  pca: { kind: "page", title: "Principal Component Analysis", Component: PcaVisualizer },
+  svm: { kind: "page", title: "Support Vector Machine", Component: SvmVisualizer },
   decisionTree: { kind: "page", title: "Decision Tree", Component: DecisionTreeVisualizer },
   naiveBayes: { kind: "page", title: "Naive Bayes", Component: NaiveBayesVisualizer },
   randomForest: { kind: "page", title: "Random Forest", Component: RandomForestVisualizer },
   gradientBoosting: { kind: "page", title: "Gradient Boosting", Component: GradientBoostingVisualizer },
   evaluationMetrics: { kind: "page", title: "Evaluation Metrics", Component: EvaluationMetricsVisualizer },
   tokenization: { kind: "page", title: "Tokenization", Component: TokenizationVisualizer },
+  embeddings: { kind: "page", title: "Embeddings", Component: EmbeddingsVisualizer },
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },
+  mcp: { kind: "page", title: "MCP: Model Context Protocol", Component: McpVisualizer },
   graph: { kind: "page", title: "Graph Algorithms", Component: GraphTraversalVisualizer },
   heap: { kind: "page", title: "Heap Data Structure", Component: HeapDataStructure },
 
