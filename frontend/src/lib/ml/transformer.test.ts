@@ -118,10 +118,10 @@ describe("one layer", () => {
 describe("the paper's numbers", () => {
   it("counts parameters per layer from the formulas", () => {
     const base = parameterCount(PAPER_MODELS[0]);
-    expect(base.attention).toBe(4 * 512 * 512 + 4 * 512);
+    expect(base.attention).toBe(4 * 512 * 512);
     expect(base.ffn).toBe(2 * 512 * 2048 + 2048 + 512);
-    expect(base.encoderLayer).toBe(3_152_384);
-    expect(base.decoderLayer).toBe(4_204_032);
+    expect(base.encoderLayer).toBe(3_150_336);
+    expect(base.decoderLayer).toBe(4_199_936);
   });
 
   it("lands close to the 65M and 213M the paper reports", () => {

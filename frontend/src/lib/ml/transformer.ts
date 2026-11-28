@@ -93,7 +93,7 @@ export const VOCAB = ["the", "cat", "sat", "on", "mat", "dog", "chased", "ball",
 export function makeWeights(seed = 3): LayerWeights {
   const rng = seededRng(seed);
   const embedding = new Map<string, number[]>();
-  // Embeddings start small (≈ 1/√d_model), which is why the paper multiplies them by √d_model.
+  // Embeddings start small (≈ 1/√d_model), and the paper multiplies them by √d_model (§3.4, which gives no reason; a common explanation is to match their scale to the positional encoding).
   for (const w of VOCAB) embedding.set(w, randomMatrix(1, D_MODEL, rng, 1 / Math.sqrt(D_MODEL))[0]);
   const proj = () => randomMatrix(D_MODEL, D_K, rng, 1 / Math.sqrt(D_MODEL));
   return {
@@ -198,7 +198,7 @@ export const PAPER_MODELS: ModelSize[] = [
 /** Weights and biases in each part, counted from the formulas above. */
 export function parameterCount(m: ModelSize) {
   const d = m.dModel;
-  const attention = 4 * d * d + 4 * d; // W_Q, W_K, W_V, W_O (all heads together) and their biases
+  const attention = 4 * d * d; // W_Q, W_K, W_V, W_O, all heads together; the paper's attention has no biases
   const ffn = d * m.dFf + m.dFf + m.dFf * d + d;
   const norm = 2 * d; // γ and β
   const encoderLayer = attention + ffn + 2 * norm;
@@ -248,7 +248,7 @@ export function buildLayerSteps(tokens: readonly string[], w: LayerWeights, opts
       "position",
       opts.positions
         ? `Attention has no idea of word order, so add a positional encoding: a fixed pattern of sines and cosines, different for every position. Same shape, ${shape(n, D_MODEL)}.`
-        : "Positional encoding is switched off. Without it, attention treats the sentence as a bag of words: shuffle the words and each one's output is unchanged, just reordered.",
+        : "Positional encoding is switched off. Without it, attention treats the sentence as a bag of words: shuffle the words and each one's output is unchanged, just reordered (with the causal mask on, each word still sees which words came before it, but not their order).",
     ),
     mk("qkv", `Each of the ${HEADS} heads multiplies the input by its own W_Q, W_K and W_V (${D_MODEL} × ${D_K} each), giving queries, keys and values of shape ${shape(n, D_K)}. Head ${head + 1} is shown.`),
     mk(

@@ -155,7 +155,7 @@ const TransformerVisualizer: React.FC = () => {
       <section aria-labelledby="tf-pos-title" className="space-y-4">
         <SectionTitle id="tf-pos-title" kicker="Order matters" title="Why positional encoding?">
           <p>
-            Attention compares every word with every other, but nothing in that comparison says which word came first. Shuffle the words and each
+            Attention compares every word with every other, but nothing in that comparison says which word came first. Shuffle the words and (in the encoder, where no mask applies) each
             word's output stays the same, just in a different row. The paper's fix is to add a fixed pattern of sines and cosines to each word's
             embedding: every position gets its own fingerprint.
           </p>
@@ -246,7 +246,7 @@ const TransformerVisualizer: React.FC = () => {
                   ["d_ff (feed-forward width)", "2048", "4096", String(D_FF)],
                   ["parameters, counted", fmtM(parameterCount(PAPER_MODELS[0]).total), fmtM(parameterCount(PAPER_MODELS[1]).total), "–"],
                   ["parameters, paper", "65M", "213M", "–"],
-                  ["BLEU, English→German", "27.3", "28.4", "–"],
+                  ["BLEU, English→German (newstest2014, Table 2)", "27.3", "28.4", "–"],
                 ].map(([k, ...v]) => (
                   <tr key={k} className="border-t border-white/[0.06]">
                     <td className="py-1.5 pr-2 font-sans text-xs text-muted-foreground">{k}</td>

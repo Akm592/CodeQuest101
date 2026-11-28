@@ -28,7 +28,7 @@ export type CorpusKey = "classic" | "animals";
 export const CORPORA: Record<CorpusKey, { label: string; blurb: string; defaultMerges: number; words: WordCount[] }> = {
   classic: {
     label: "low · lower · newest · widest",
-    blurb: "The example from the BPE paper: four words with counts. Watch “est” form first, because it's shared by the two commonest words.",
+    blurb: "The four words and counts from the BPE paper's example (the paper also marks word ends, which this page leaves out). Watch “est” form first, because it's shared by the two commonest words.",
     defaultMerges: 8,
     words: [
       { word: "low", count: 5 },

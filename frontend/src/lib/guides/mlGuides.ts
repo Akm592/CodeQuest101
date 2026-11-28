@@ -594,7 +594,7 @@ export const tokenizationGuide: AlgorithmGuide = {
   ],
   tryThis: [
     "On the animals text, step until “cats” splits into “cat” + “s”, then push the merges past 13 and watch it become one token.",
-    "Type a word the tokenizer never saw, like “newer” or “slowest”, and see it built from learned pieces.",
+    "Type a word the tokenizer never saw, like “weathers” or “gardens”, and see it built from learned pieces (“weather” + “s”).",
     "Type an accented word like “café” and see the [UNK] a letters-only tokenizer is forced to use.",
     "Raise the merges in the language comparison and see English shrink much faster than German.",
   ],
@@ -647,7 +647,7 @@ export const transformerGuide: AlgorithmGuide = {
     "Assuming the attention pattern is an explanation: the weights show where information was read from, not why the model decided something.",
   ],
   tryThis: [
-    "Switch positional encoding off and compare the two “the” rows: they become identical, because nothing tells them apart.",
+    "Switch positional encoding off (and the causal mask too) and compare the two “the” rows: they become identical, because nothing tells them apart. With the mask on they still differ, since each sees a different set of earlier words.",
     "Switch the causal mask on and watch the top-right half of the score table turn to −∞.",
     "Compare head 1 and head 2 at the softmax step: same input, different learned projections, different attention patterns.",
     "In the architecture diagram, select encoder–decoder attention to see where translation actually happens.",
