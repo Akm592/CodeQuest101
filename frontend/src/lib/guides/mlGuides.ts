@@ -6,6 +6,7 @@
 
 import type { AttentionStep } from "../ml/attention";
 import type { BpeStep } from "../ml/bpe";
+import type { AggloStep, DbscanStep } from "../ml/clustering";
 import type { TreeStep } from "../ml/decisionTree";
 import type { EmbedStep } from "../ml/embeddings";
 import type { Gd1dStep } from "../ml/gd1d";
@@ -26,6 +27,7 @@ import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
+import clusteringPy from "./python/clustering.py?raw";
 import decisionTreePy from "./python/decision_tree.py?raw";
 import embeddingsPy from "./python/embeddings.py?raw";
 import evaluationMetricsPy from "./python/evaluation_metrics.py?raw";
@@ -956,6 +958,59 @@ export const svmGuide: AlgorithmGuide = {
 };
 
 export const svmGuideStepFor = (s: SvmTrainStep) => s.phase;
+
+export const clusteringGuide: AlgorithmGuide = {
+  title: "DBSCAN & Hierarchical Clustering",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "K-Means assumes round clusters and needs k up front. Two other families avoid both. DBSCAN (density-based spatial clustering of applications with noise) defines a cluster as a dense region: a point with at least minPts points within distance ε (itself included) is a core point; core points within ε of each other share a cluster; a non-core point within ε of a core point joins as a border point; everything else is noise. It finds clusters of any shape and decides how many there are.",
+    "Hierarchical (agglomerative) clustering starts with every point as its own cluster and repeatedly merges the two closest clusters until one is left. The record of merges is a tree, the dendrogram, with each merge drawn at its distance. Cutting the tree at a height (or at k clusters) gives a flat clustering, so one run serves every k.",
+    "The linkage decides what “closest clusters” means: single (closest pair of points) follows chains and curves but is fooled by noise bridges; complete (farthest pair) and average make compact groups; Ward merges the pair that adds least to the within-cluster squared error, giving K-Means-like round clusters.",
+  ],
+  whenToUse: [
+    "DBSCAN: clusters of odd shapes, data with outliers to flag (fraud, sensor glitches, GPS stop detection), and when you don't know how many clusters there are.",
+    "Hierarchical: small to medium data where the nested structure itself matters (taxonomies, gene expression, customer segments at several levels), or when you want to choose k by looking at the dendrogram.",
+    "Interview favourites: “what do ε and minPts do?”, “core vs border vs noise?”, “how do you pick ε?” (the k-distance elbow), “where does DBSCAN fail?” (uneven density), “single vs complete vs Ward linkage?”, “how do you read a dendrogram?”.",
+  ],
+  stages: [
+    { id: "start", title: "Start: nothing grouped", detail: "DBSCAN starts with every point unvisited. Hierarchical clustering starts with every point as a cluster of one.", pseudo: "label = [UNVISITED] * n   |   clusters = [{p} for p in X]" },
+    { id: "seed", title: "Find a core point", detail: "Take the next unvisited point and count the points within ε. With at least minPts, it is core: start a new cluster and queue its neighbours.", pseudo: "if |N_ε(p)| ≥ minPts: c += 1; label[p] = c; queue = N_ε(p)" },
+    { id: "expand", title: "Grow the cluster", detail: "Pop a queued point and give it the cluster. If it is core too, queue its unclaimed neighbours, so the cluster spreads through every dense path.", pseudo: "q = queue.pop(); label[q] = c; if |N_ε(q)| ≥ minPts: queue += N_ε(q)" },
+    { id: "noise", title: "Mark noise", detail: "A point with too few neighbours that no cluster has claimed is noise, for now. A later cluster can still claim it as a border point.", pseudo: "else: label[p] = NOISE" },
+    { id: "labels", title: "Clusters and noise", detail: "Every point is a core or border point of some cluster, or noise. The number of clusters came out of the data.", pseudo: "return label" },
+    { id: "merge", title: "Merge the closest pair", detail: "Find the two clusters with the smallest linkage distance and merge them; record the merge and its height for the dendrogram.", pseudo: "A, B = argmin d(A, B); merge(A, B); record(A, B, d)" },
+    { id: "cut", title: "Cut the dendrogram", detail: "Once one cluster is left the tree is complete. A horizontal cut at height h keeps the merges below h; the branches it crosses are the clusters.", pseudo: "labels = cut(tree, h)  # or keep k clusters" },
+  ],
+  legend: [
+    { tone: "current", label: "A cluster (each cluster gets its own colour)" },
+    { tone: "idle", label: "Noise, or a point not yet visited" },
+    { tone: "compare", label: "Queued to be expanded" },
+    { tone: "swap", label: "The dendrogram's cut line" },
+  ],
+  complexity: {
+    time: "DBSCAN O(n log n) with a spatial index, O(n²) without; agglomerative O(n²) to O(n³)",
+    space: "DBSCAN O(n); agglomerative O(n²)",
+    why: "DBSCAN does one ε-range query per point; a KD-tree or ball tree makes each about log n in low dimensions. Agglomerative clustering keeps the n × n distance matrix and does n − 1 merges, each scanning for the closest pair: O(n³) naively, O(n²) with SLINK (single) or a priority queue per cluster.",
+  },
+  pitfalls: [
+    "Unscaled features: ε is one distance in every direction, so standardise first, exactly as for KNN.",
+    "Uneven density: one ε can't fit a tight cluster and a sparse one at once. Use HDBSCAN (or OPTICS), which tries every ε.",
+    "High dimensions: distances bunch together, so the ε-neighbourhoods stop meaning anything. Reduce dimensions first (PCA or UMAP).",
+    "Single linkage and noise: one stray chain of points can join two clusters. Prefer average or Ward on noisy data.",
+    "Hierarchical clustering on big data: the distance matrix for 100,000 points holds 5 billion pairs, about 40 GB. Sample, or use DBSCAN / mini-batch K-Means.",
+  ],
+  tryThis: [
+    "Compare K-Means and DBSCAN on Moons and Rings, then on Uneven density, where the winner changes.",
+    "Step through DBSCAN and watch a noise point turn into a border point when a cluster reaches it.",
+    "Drag ε along the k-distance curve: put it just under the elbow, then far above and far below.",
+    "Grow the dendrogram with single and then Ward linkage, and cut both at 3 clusters.",
+    "In Linkage matters, turn the scattered noise off and on and watch single linkage go from perfect to useless.",
+  ],
+  python: clusteringPy,
+};
+
+export const clusteringGuideStepFor = (s: DbscanStep | AggloStep) =>
+  s.phase === "done" ? ("queue" in s ? "labels" : "cut") : s.phase;
 
 export const vectorSearchGuide: AlgorithmGuide = {
   title: "Vector Search (HNSW)",

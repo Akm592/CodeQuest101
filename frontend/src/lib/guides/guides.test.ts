@@ -45,6 +45,7 @@ import { buildCvSteps } from "../ml/overfitting";
 import { buildKnnSteps, PLAY } from "../ml/knn";
 import { buildPcaSteps } from "../ml/pca";
 import { buildSvmTrainSteps, SOFT } from "../ml/svm";
+import { buildAggloSteps, buildDbscanSteps, DATASETS as CLUSTER_DATA, LINKAGES, STEP_DATA, STEP_EPS, STEP_MIN_PTS, TREE_POINTS } from "../ml/clustering";
 import { buildHnswSteps } from "../ml/vectorSearch";
 import { buildMetricSteps, EMAILS } from "../ml/metrics";
 import { buildMlpSteps, makeDataset } from "../ml/mlp";
@@ -81,6 +82,8 @@ import {
   pcaGuideStepFor,
   svmGuide,
   svmGuideStepFor,
+  clusteringGuide,
+  clusteringGuideStepFor,
   vectorSearchGuide,
   vectorSearchGuideStepFor,
   evaluationMetricsGuide,
@@ -384,6 +387,18 @@ const cases: [string, GuideCase][] = [
       guide: vectorSearchGuide,
       runs: ([1, 4, 10] as const).flatMap((ef) => [[6.2, 3.1], [1.5, 8.5]].map((q) => run(buildHnswSteps(q, 3, ef), vectorSearchGuideStepFor))),
       finalStages: ["done"],
+    },
+  ],
+  [
+    "dbscan and hierarchical clustering",
+    {
+      guide: clusteringGuide,
+      runs: [
+        run(buildDbscanSteps(STEP_DATA.points, STEP_EPS, STEP_MIN_PTS), clusteringGuideStepFor),
+        ...Object.values(CLUSTER_DATA).map((d) => run(buildDbscanSteps(d.points, d.eps, d.minPts), clusteringGuideStepFor)),
+        ...LINKAGES.map((l) => run(buildAggloSteps(TREE_POINTS, l), clusteringGuideStepFor)),
+      ],
+      finalStages: ["labels", "cut"],
     },
   ],
   [

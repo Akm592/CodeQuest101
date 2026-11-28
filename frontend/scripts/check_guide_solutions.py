@@ -760,6 +760,71 @@ for x in X:
 rec = [sum(vs.recall(index.search(q, 10, ef), vs.brute_force(X, q, 10)) for q in Qs) / len(Qs) for ef in (10, 40, 160)]
 check("raising ef raises recall: " + ", ".join(f"{r:.2f}" for r in rec), rec[0] <= rec[1] <= rec[2] and rec[2] > 0.95)
 
+print("\ndbscan and hierarchical clustering")
+cl = load("clustering")
+ok_db = ok_tree = ok_mst = True
+for _ in range(15):
+    X = [[rng.uniform(0, 10), rng.uniform(0, 10)] for _ in range(rng.randint(10, 40))]
+    eps, min_pts = rng.uniform(0.6, 2), rng.randint(2, 5)
+    labels = cl.dbscan(X, eps, min_pts)
+    # Independent: core points from the definition, clusters as connected components of core points.
+    near = [[j for j in range(len(X)) if math.dist(X[i], X[j]) <= eps] for i in range(len(X))]
+    core = [len(nb) >= min_pts for nb in near]
+    comp = list(range(len(X)))
+    def root(i):
+        while comp[i] != i:
+            i = comp[i]
+        return i
+    for i in range(len(X)):
+        for j in near[i]:
+            if core[i] and core[j]:
+                comp[root(i)] = root(j)
+    cores = [i for i in range(len(X)) if core[i]]
+    ok_db &= all((labels[i] == labels[j]) == (root(i) == root(j)) for i in cores for j in cores)
+    for i in range(len(X)):
+        if not core[i]:
+            reach = {labels[j] for j in near[i] if core[j]}
+            ok_db &= (labels[i] == -1) if not reach else (labels[i] in reach)
+    # Agglomerative: heights match a brute force that recomputes each linkage from the members.
+    P = X[:14]
+    for linkage in ("single", "complete", "average", "ward"):
+        merges = cl.agglomerative(P, linkage)
+        groups = [[i] for i in range(len(P))]
+        def link(A, B):
+            if linkage == "ward":
+                ca = [sum(P[i][k] for i in A) / len(A) for k in range(2)]
+                cb = [sum(P[i][k] for i in B) / len(B) for k in range(2)]
+                return math.sqrt(2 * len(A) * len(B) / (len(A) + len(B))) * math.dist(ca, cb)
+            ds = [math.dist(P[i], P[j]) for i in A for j in B]
+            return {"single": min(ds), "complete": max(ds), "average": sum(ds) / len(ds)}[linkage]
+        for _, _, h, size in merges:
+            best = min((link(A, B), x, y) for x, A in enumerate(groups) for y, B in enumerate(groups) if x < y)
+            ok_tree &= abs(best[0] - h) < 1e-9 and len(groups[best[1]]) + len(groups[best[2]]) == size
+            groups = [g for k, g in enumerate(groups) if k not in best[1:]] + [groups[best[1]] + groups[best[2]]]
+        for k in range(1, len(P) + 1):
+            ok_tree &= len(set(cl.cut(merges, len(P), k))) == k
+    # Single linkage heights are the minimum spanning tree's edge weights (Kruskal).
+    edges = sorted((math.dist(P[i], P[j]), i, j) for i in range(len(P)) for j in range(i + 1, len(P)))
+    forest = list(range(len(P)))
+    def top(i):
+        while forest[i] != i:
+            i = forest[i]
+        return i
+    mst = []
+    for w, i, j in edges:
+        if top(i) != top(j):
+            forest[top(i)] = top(j)
+            mst.append(w)
+    ok_mst &= all(abs(a - b[2]) < 1e-9 for a, b in zip(mst, cl.agglomerative(P, "single")))
+check("DBSCAN matches the definition: core components, border points next to a core point, the rest noise (15 sets)", ok_db)
+check("agglomerative heights match a brute-force recomputation for all four linkages, and every cut gives k clusters", ok_tree)
+check("single-linkage heights equal the minimum spanning tree's edges", ok_mst)
+X = [[1, 1], [1.5, 1], [1, 1.6], [4, 4], [4.5, 4], [7, 1]]
+single = cl.agglomerative(X, "single")
+check("the page's worked example: A, B, C cluster and D, E, F are noise; heights 0.5, 0.5, 0.6, 3.84, 3.91; Ward 0.7506; cut at 2 gives 3 clusters",
+      cl.dbscan(X, 0.8, 3) == [0, 0, 0, -1, -1, -1] and [round(m[2], 2) for m in single] == [0.5, 0.5, 0.6, 3.84, 3.91]
+      and abs(cl.agglomerative(X, "ward")[2][2] - math.sqrt(4 / 3) * math.hypot(0.25, 0.6)) < 1e-9 and cl.cut(single, 6, 3) == [0, 0, 0, 1, 1, 2])
+
 print("\nrandom forest")
 rf = load("random_forest")
 forest = rf.RandomForest(n_trees=200, seed=3).fit([[i, 0] for i in range(80)], ["a"] * 80)

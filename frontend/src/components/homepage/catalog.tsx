@@ -33,6 +33,7 @@ import {
   LocateFixed,
   Minimize2,
   SeparatorVertical,
+  Shapes,
   Radar,
   Plug,
   Cpu,
@@ -158,6 +159,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Principal Component Analysis", seoTitle: "PCA Visualizer: Principal Components, Explained Variance and Eigenvectors", description: "Find the directions your data spreads along. Spin a line to the best fit, watch power iteration find it, see why scaling matters and rebuild digits from a few components.", icon: <Minimize2 />, key: "pca", level: "Medium" },
     { title: "Support Vector Machine", seoTitle: "SVM Visualizer: Margins, Support Vectors, C and the Kernel Trick", description: "Find the widest street between two classes. Turn it yourself, remove points to see which ones matter, soften the margin with C and bend it with polynomial and RBF kernels.", icon: <SeparatorVertical />, key: "svm", level: "Medium" },
     { title: "K-Means Clustering", seoTitle: "K-Means Clustering Visualizer", description: "Explore K-means clustering with interactive points and centroids. Follow cluster assignments and centroid updates to see how unlabeled data forms groups.", icon: <Boxes />, key: "kMeans", level: "Easy" },
+    { title: "DBSCAN & Hierarchical Clustering", seoTitle: "DBSCAN and Hierarchical Clustering Visualizer: Density, Noise, Dendrograms and Linkage", description: "Find clusters of any shape. Watch DBSCAN grow clusters from dense points and flag noise, pick ε from the k-distance plot, build a dendrogram merge by merge, cut it, and compare linkages.", icon: <Shapes />, key: "clustering", level: "Medium" },
     { title: "Decision Tree", seoTitle: "Decision Tree Visualizer", description: "Explore decision tree splits, Gini impurity and overfitting interactively. See how feature thresholds divide data and build a classifier.", icon: <GitFork />, key: "decisionTree", level: "Medium" },
     { title: "Naive Bayes", seoTitle: "Naive Bayes Visualizer", description: "Explore a Naive Bayes spam classifier interactively. See how word likelihoods and prior probabilities combine to classify a message.", icon: <MailCheck />, key: "naiveBayes", level: "Easy" },
     { title: "Random Forest", seoTitle: "Random Forest Visualizer", description: "Explore random forests through interactive decision trees, bootstrap samples and out-of-bag evaluation. See how individual trees vote on a prediction.", icon: <Trees />, key: "randomForest", level: "Medium" },
@@ -190,7 +192,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "attention" | "sampling" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,
