@@ -4,9 +4,10 @@ import { Input } from '../ui/input';
 import { ArrowLeft, ArrowRight, Filter, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-import { allVisualizations, categories, visualizations } from './catalog';
+import { allVisualizations, categories, groupVisualizations, type Visualization, visualizations } from './catalog';
 
 const MotionLink = motion.create(Link);
+const GRID = "grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export const VisualizationSection: React.FC = () => {
   // The open category and the search live in the URL (?category=…&q=…), not
@@ -44,6 +45,45 @@ export const VisualizationSection: React.FC = () => {
   }, [searchQuery, selectedCategory]);
 
   const isSearching = searchQuery.length > 0;
+  // Inside a category (not while searching), show its sub-groups as headed sections.
+  const grouped = useMemo(
+    () => (isSearching ? { loose: filteredVisualizations, groups: [] } : groupVisualizations(filteredVisualizations)),
+    [isSearching, filteredVisualizations],
+  );
+
+  // Card titles sit one level below whatever heading is above them.
+  const cardFor = (Title: "h3" | "h4") => (viz: Visualization, idx: number) => (
+    <MotionLink
+      key={viz.key}
+      initial={false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: idx * 0.05 }}
+      to={`/visualize/${viz.key}`}
+      className="glass glass-hover group flex cursor-pointer flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <div className="rounded-xl border border-white/10 bg-white/[0.06] p-3 text-primary">
+            {React.cloneElement(viz.icon as React.ReactElement, { className: 'w-5 h-5' })}
+          </div>
+          <div className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${
+            viz.level === "Easy" ? "bg-viz-found/10 text-viz-found" :
+            viz.level === "Medium" ? "bg-viz-compare/10 text-viz-compare" :
+            "bg-destructive/10 text-destructive"
+          }`}>
+            {viz.level}
+          </div>
+        </div>
+
+        <Title className="mb-2 text-lg font-semibold text-foreground">
+          {viz.title}
+        </Title>
+        <p className="text-sm text-muted-foreground group-hover:text-foreground line-clamp-2">
+          {viz.description}
+        </p>
+      </div>
+    </MotionLink>
+  );
 
   return (
     <section id="visualizations" className="relative py-24 scroll-mt-20">
@@ -134,40 +174,26 @@ export const VisualizationSection: React.FC = () => {
               </div>
 
               {filteredVisualizations.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                  {filteredVisualizations.map((viz, idx) => (
-                    <MotionLink
-                      key={viz.key}
-                      initial={false}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.05 }}
-                      to={`/visualize/${viz.key}`}
-                      className="glass glass-hover group flex cursor-pointer flex-col justify-between rounded-2xl p-6 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-4">
-                          <div className="rounded-xl border border-white/10 bg-white/[0.06] p-3 text-primary">
-                            {React.cloneElement(viz.icon as React.ReactElement, { className: 'w-5 h-5' })}
-                          </div>
-                          <div className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${
-                            viz.level === "Easy" ? "bg-viz-found/10 text-viz-found" :
-                            viz.level === "Medium" ? "bg-viz-compare/10 text-viz-compare" :
-                            "bg-destructive/10 text-destructive"
-                          }`}>
-                            {viz.level}
-                          </div>
+                grouped.groups.length > 0 ? (
+                  <div className="space-y-10">
+                    {grouped.loose.length > 0 && <div className={GRID}>{grouped.loose.map(cardFor("h3"))}</div>}
+                    {grouped.groups.map((g) => (
+                      <section key={g.key} aria-labelledby={`grid-group-${g.key}`} className="space-y-4">
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left">
+                          <h3 id={`grid-group-${g.key}`} className="text-xl font-semibold tracking-tight text-foreground">
+                            {g.title}
+                          </h3>
+                          <p className="text-sm text-muted-foreground">
+                            {g.blurb} · {g.items.length} {g.items.length === 1 ? "page" : "pages"}
+                          </p>
                         </div>
-
-                        <h3 className="mb-2 text-lg font-semibold text-foreground">
-                          {viz.title}
-                        </h3>
-                        <p className="text-sm text-muted-foreground group-hover:text-foreground line-clamp-2">
-                          {viz.description}
-                        </p>
-                      </div>
-                    </MotionLink>
-                  ))}
-                </div>
+                        <div className={GRID}>{g.items.map(cardFor("h4"))}</div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={GRID}>{filteredVisualizations.map(cardFor("h3"))}</div>
+                )
               ) : (
                 <div className="glass rounded-3xl py-20 text-center">
                    <Filter className="h-12 w-12 text-muted-foreground mx-auto mb-4" />

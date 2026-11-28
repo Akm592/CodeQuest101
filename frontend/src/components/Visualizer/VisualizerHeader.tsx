@@ -48,6 +48,8 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
       <button
         type="button"
         onClick={onBack}
+        // The "Back" text is hidden on phones, so name the button for screen readers.
+        aria-label="Back"
         className="inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground sm:px-3"
       >
         <ArrowLeft className="h-4 w-4" />

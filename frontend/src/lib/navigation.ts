@@ -7,7 +7,7 @@
 // that and made the browser's back button bounce into the visualizer again.
 //
 // When there is nothing of ours to go back to (a new tab, a shared link), it
-// goes to the page's own category in the directory, replacing the entry so
+// goes to the page's own group (or category) in the directory, replacing the entry so
 // the browser's back button doesn't return to the page just left.
 
 import type { CategoryKey, VisualizationKey } from "../components/homepage/catalog";
@@ -18,7 +18,11 @@ export const canGoBack = () => {
   return typeof idx === "number" && idx > 0;
 };
 
-export function directoryFor(key: VisualizationKey, lists: Record<CategoryKey, { key: string }[]>): string {
-  const category = (Object.keys(lists) as CategoryKey[]).find((c) => lists[c].some((v) => v.key === key));
-  return category ? `/visualizations#directory-${category}` : "/visualizations";
+/** The directory section for a page: its group's heading when it has one, else its category's. */
+export function directoryFor(key: VisualizationKey, lists: Record<CategoryKey, { key: string; group?: string }[]>): string {
+  for (const category of Object.keys(lists) as CategoryKey[]) {
+    const viz = lists[category].find((v) => v.key === key);
+    if (viz) return `/visualizations#directory-${category}${viz.group ? `-${viz.group}` : ""}`;
+  }
+  return "/visualizations";
 }
