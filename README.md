@@ -20,6 +20,33 @@ Try it at **[codequest101.vercel.app](https://codequest101.vercel.app/)**. The
 tutor works without an account. Signing in saves your chat history; guests get
 an ephemeral session and a usage limit.
 
+## Where it's going
+
+Some concepts are easier to understand when you can see what changes at each
+step. CodeQuest's goal is to become an **open visualization layer that AI
+assistants can call**. A learner could ask their assistant how Dijkstra's
+algorithm works and get an interactive example that shows which node the
+algorithm visits next and how it updates the distances.
+
+The AI tutor already uses `POST /chat/visualize` to turn a worked example into
+a scene, a step-by-step trace that shows the executing line and variable values.
+The endpoint returns `feasible: false` with an explanation when it can't produce
+a faithful trace. The roadmap builds on that scene format.
+
+- [ ] **MCP server** — Expose scene generation through the Model Context Protocol
+  so Claude and other MCP clients can request a scene and receive it with a
+  shareable viewer link.
+- [ ] **Standalone viewer** — Add a `/view` route where learners can open a
+  shared scene and step through it outside the tutor chat.
+- [ ] **Agent skill** — Publish instructions that help assistants decide when a
+  visualization would help, call the MCP tool, and share the result.
+- [ ] **Beyond algorithms** — Add scenes for operating system scheduling,
+  networking, and system design, such as tracing a request through a distributed
+  system.
+
+Want to help build any of these? See [Contributing](#contributing) or [open an
+issue](https://github.com/Akm592/CodeQuest101/issues).
+
 ## Repository layout
 
 | Folder | What it is | Deployed on |
