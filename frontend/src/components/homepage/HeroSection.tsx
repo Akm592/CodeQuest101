@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { NEETCODE_PATH } from '../../lib/learningPath';
 import { catalogStats } from './catalog';
+import { HeroDemo } from './HeroDemo';
 
 // No glow blobs and no gradient text: the page's ambient light (index.css)
 // sits behind everything, and the hierarchy comes from weight and tone. The
@@ -19,7 +20,7 @@ export const HeroSection: React.FC = () => {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="glass-pill mb-8 inline-flex items-center gap-2 px-4 py-1.5 text-sm text-muted-foreground"
+            className="rise glass-pill mb-8 inline-flex items-center gap-2 px-4 py-1.5 text-sm text-muted-foreground"
           >
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
             Free · No account needed to start
@@ -29,7 +30,8 @@ export const HeroSection: React.FC = () => {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
-            className="mb-6 text-4xl font-bold leading-[1.05] tracking-tight text-foreground sm:text-5xl lg:text-6xl"
+            style={{ "--d": "0.08s" } as React.CSSProperties}
+            className="rise mb-6 text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-[3.25rem]"
           >
             Algorithm and data structure visualizer
             <br />
@@ -40,7 +42,8 @@ export const HeroSection: React.FC = () => {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.2 }}
-            className="mx-auto mb-10 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl"
+            style={{ "--d": "0.18s" } as React.CSSProperties}
+            className="rise mx-auto mb-10 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl"
           >
             Watch sorting, searching, data structures, coding interview patterns and machine learning run step by step, then ask the AI tutor when a step doesn't click.
           </motion.p>
@@ -49,7 +52,8 @@ export const HeroSection: React.FC = () => {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.3 }}
-            className="flex flex-col items-center justify-center gap-3 sm:flex-row"
+            style={{ "--d": "0.28s" } as React.CSSProperties}
+            className="rise flex flex-col items-center justify-center gap-3 sm:flex-row"
           >
             <Link
               to="/visualizations"
@@ -67,12 +71,15 @@ export const HeroSection: React.FC = () => {
             </Link>
           </motion.div>
 
+          <HeroDemo />
+
           {/* Counted from the catalogue below, not asserted. See ./catalog.tsx. */}
           <motion.dl
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.45 }}
-            className="glass mx-auto mt-16 grid max-w-4xl grid-cols-2 divide-white/10 rounded-3xl sm:grid-cols-3 md:grid-cols-5 md:divide-x"
+            style={{ "--d": "0.7s" } as React.CSSProperties}
+            className="rise glass mx-auto mt-6 grid max-w-4xl grid-cols-2 divide-white/10 rounded-3xl sm:grid-cols-3 md:grid-cols-5 md:divide-x"
           >
             {catalogStats.map((stat) => (
               <div key={stat.label} className="flex flex-col-reverse items-center px-4 py-5">

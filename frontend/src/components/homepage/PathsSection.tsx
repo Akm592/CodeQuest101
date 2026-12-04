@@ -3,6 +3,7 @@ import { ArrowRight, Route } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { NEETCODE_PATH } from '../../lib/learningPath';
+import { trackPointer } from '../../lib/spotlight';
 import { allVisualizations, categories, visualizations } from './catalog';
 
 // Where to start. Titles and category blurbs come from the catalogue; the
@@ -17,7 +18,7 @@ export const PathsSection: React.FC = () => {
   return (
     <section aria-labelledby="start-here" className="relative py-20">
       <div className="container mx-auto px-4">
-        <h2 id="start-here" className="mb-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+        <h2 id="start-here" className="scroll-reveal mb-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           Pick where to start
         </h2>
         <p className="mb-10 max-w-2xl text-lg text-muted-foreground">
@@ -26,10 +27,11 @@ export const PathsSection: React.FC = () => {
 
         <ul className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {categories.map((category) => (
-            <li key={category.key}>
+            <li key={category.key} className="scroll-reveal">
               <Link
                 to={`/visualizations#directory-${category.key}`}
-                className="glass glass-edge glass-hover flex h-full flex-col rounded-2xl p-6 hover:-translate-y-0.5"
+                className="glass glass-edge glass-hover spotlight flex h-full flex-col rounded-2xl p-6 hover:-translate-y-0.5"
+                onPointerMove={trackPointer}
               >
                 <span className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-primary/30 bg-primary/10">
                   {category.icon}
@@ -47,7 +49,8 @@ export const PathsSection: React.FC = () => {
 
         <Link
           to={NEETCODE_PATH}
-          className="glass glass-edge glass-hover mb-16 flex items-center justify-between gap-4 rounded-2xl p-6 hover:-translate-y-0.5"
+          className="glass glass-edge glass-hover spotlight scroll-reveal mb-16 flex items-center justify-between gap-4 rounded-2xl p-6 hover:-translate-y-0.5"
+          onPointerMove={trackPointer}
         >
           <span className="flex items-center gap-4">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10">
@@ -66,10 +69,11 @@ export const PathsSection: React.FC = () => {
         <h3 className="mb-5 text-xl font-semibold text-foreground">Popular visualizers</h3>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {featured.map((viz) => (
-            <li key={viz.key}>
+            <li key={viz.key} className="scroll-reveal">
               <Link
                 to={`/visualize/${viz.key}`}
-                className="glass glass-hover block h-full rounded-2xl p-5 hover:-translate-y-0.5"
+                className="glass glass-hover spotlight block h-full rounded-2xl p-5 hover:-translate-y-0.5"
+                onPointerMove={trackPointer}
               >
                 <span className="mb-2 block text-base font-semibold text-foreground">{viz.title}</span>
                 <span className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{viz.description}</span>

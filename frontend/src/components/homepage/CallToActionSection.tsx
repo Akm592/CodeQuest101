@@ -6,7 +6,7 @@ export const CallToActionSection: React.FC = () => {
   return (
     <section className="py-24 relative overflow-hidden">
 
-      <div className="container mx-auto px-4 relative z-10 text-center">
+      <div className="scroll-reveal container mx-auto px-4 relative z-10 text-center">
         <motion.div
           initial={false}
           whileInView={{ opacity: 1, scale: 1 }}

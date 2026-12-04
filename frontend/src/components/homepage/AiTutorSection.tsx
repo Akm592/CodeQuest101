@@ -19,7 +19,7 @@ function optimizeAlgorithm(code) {
   return (
     <section className="relative overflow-hidden py-24">
 
-      <div className="container mx-auto px-4 flex flex-col lg:flex-row items-center gap-16">
+      <div className="scroll-reveal container mx-auto px-4 flex flex-col lg:flex-row items-center gap-16">
 
         {/* Text Content */}
         <div className="lg:w-1/2 z-10">

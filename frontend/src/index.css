@@ -208,6 +208,56 @@
   }
 }
 
+/* Landing-page motion. Everything here is opt-in by class, decorative, and
+   switched off for people who ask for reduced motion. Content is fully visible
+   without it (prerendered HTML, no-JS, older browsers): each effect only
+   animates *towards* the normal, visible state.
+     .rise           staggered entrance on load; set --d for the delay
+     .scroll-reveal  fades and lifts in as it scrolls into view (CSS scroll
+                     timelines; browsers without them just show it)
+     .spotlight      a soft light that follows the pointer across a card */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+  .rise {
+    animation: rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--d, 0s);
+  }
+
+  @supports (animation-timeline: view()) {
+    @keyframes reveal {
+      from { opacity: 0; transform: translateY(28px) scale(0.985); }
+      to   { opacity: 1; transform: none; }
+    }
+    .scroll-reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+
+  @keyframes demo-pulse {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
+  .live-dot { animation: demo-pulse 1.6s ease-in-out infinite; }
+}
+
+.spotlight { position: relative; overflow: hidden; }
+.spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 250ms;
+  background: radial-gradient(18rem circle at var(--mx, 50%) var(--my, 50%), hsl(var(--primary) / 0.16), transparent 70%);
+}
+.spotlight:hover::after { opacity: 1; }
+
 /* Custom scrollbar, from tokens rather than hardcoded slate hexes. */
 ::-webkit-scrollbar {
   width: 8px;
