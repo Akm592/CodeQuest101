@@ -2,6 +2,7 @@ import React from "react";
 
 import { HeroSection } from '../components/homepage/HeroSection';
 import { AiTutorSection } from '../components/homepage/AiTutorSection';
+import { Marquee } from '../components/homepage/Marquee';
 import { PathsSection } from '../components/homepage/PathsSection';
 import { AboutSection } from '../components/homepage/AboutSection';
 import { CallToActionSection } from '../components/homepage/CallToActionSection';
@@ -20,6 +21,7 @@ const HomePage: React.FC = () => {
 
       <main className="w-full flex-grow">
         <HeroSection />
+        <Marquee />
         <PathsSection />
         <AiTutorSection />
         <AboutSection />

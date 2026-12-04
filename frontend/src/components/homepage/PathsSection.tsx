@@ -1,96 +1,112 @@
 import React from 'react';
-import { ArrowRight, Route } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { NEETCODE_PATH } from '../../lib/learningPath';
+import { NEETCODE_PATH, PATH_STAGES } from '../../lib/learningPath';
 import { trackPointer } from '../../lib/spotlight';
-import { allVisualizations, categories, visualizations } from './catalog';
+import { allVisualizations, categories, type CategoryKey, visualizations } from './catalog';
+import { BarsArt, NodesArt, ScatterArt, WindowArt } from './MiniArt';
 
-// Where to start. Titles and category blurbs come from the catalogue; the
-// counts are measured from it. The featured cards show each visualizer's own
-// catalogue description, unedited.
+// Where to start, as a bento of unequal tiles, each with its own little
+// picture of what that area feels like. Titles and blurbs come from the
+// catalogue; counts are measured from it.
 
-const FEATURED_PER_CATEGORY = 2;
+const ART: Record<CategoryKey, React.FC> = {
+  algorithms: BarsArt,
+  dataStructures: NodesArt,
+  interviewPatterns: WindowArt,
+  machineLearning: ScatterArt,
+};
+
+// Column spans on a 6-column grid: wide, narrow / narrow, wide.
+const SPAN: Record<CategoryKey, string> = {
+  algorithms: 'lg:col-span-4',
+  dataStructures: 'lg:col-span-2',
+  interviewPatterns: 'lg:col-span-2',
+  machineLearning: 'lg:col-span-4',
+};
 
 export const PathsSection: React.FC = () => {
-  const featured = categories.flatMap((category) => visualizations[category.key].slice(0, FEATURED_PER_CATEGORY));
-
   return (
     <section aria-labelledby="start-here" className="relative py-20">
       <div className="container mx-auto px-4">
-        <h2 id="start-here" className="scroll-reveal mb-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+        <p className="scroll-reveal mb-3 font-mono text-xs uppercase tracking-[0.2em] text-primary">01 / Explore</p>
+        <h2 id="start-here" className="scroll-reveal mb-3 text-4xl font-extrabold tracking-[-0.03em] text-foreground sm:text-5xl">
           Pick where to start
         </h2>
-        <p className="mb-10 max-w-2xl text-lg text-muted-foreground">
+        <p className="scroll-reveal mb-10 max-w-2xl text-lg text-muted-foreground">
           {allVisualizations.length} free visualizers in four areas. Choose a topic and step through it.
         </p>
 
-        <ul className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {categories.map((category) => (
-            <li key={category.key} className="scroll-reveal">
-              <Link
-                to={`/visualizations#directory-${category.key}`}
-                className="glass glass-edge glass-hover spotlight flex h-full flex-col rounded-2xl p-6 hover:-translate-y-0.5"
-                onPointerMove={trackPointer}
-              >
-                <span className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-primary/30 bg-primary/10">
-                  {category.icon}
-                </span>
-                <span className="text-lg font-semibold text-foreground">{category.title}</span>
-                <span className="mb-4 text-sm text-muted-foreground">{category.description}</span>
-                <span className="mt-auto flex items-center justify-between text-sm font-medium text-primary">
-                  {visualizations[category.key].length} visualizers
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </span>
-              </Link>
-            </li>
-          ))}
+        <ul className="grid gap-4 lg:grid-cols-6">
+          {categories.map((category, index) => {
+            const Art = ART[category.key];
+            return (
+              <li key={category.key} className={`scroll-reveal min-w-0 ${SPAN[category.key]}`}>
+                <Link
+                  to={`/visualizations#directory-${category.key}`}
+                  onPointerMove={trackPointer}
+                  className="glass glass-edge glass-hover spotlight group flex h-full min-h-[17rem] flex-col rounded-3xl p-6 sm:p-7"
+                >
+                  <div className="mb-auto flex items-start justify-between gap-4">
+                    <div>
+                      <span className="font-mono text-xs text-primary">0{index + 1}</span>
+                      <h3 className="mt-1 text-2xl font-bold tracking-tight text-foreground">{category.title}</h3>
+                      <p className="mt-1 max-w-xs text-sm text-muted-foreground">{category.description}</p>
+                    </div>
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 text-primary transition-transform group-hover:-rotate-45">
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                  <div className="my-6 flex min-h-24 min-w-0 items-end overflow-hidden">
+                    <Art />
+                  </div>
+                  <span className="font-mono text-sm text-primary">{visualizations[category.key].length} visualizers</span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
 
         <Link
           to={NEETCODE_PATH}
-          className="glass glass-edge glass-hover spotlight scroll-reveal mb-16 flex items-center justify-between gap-4 rounded-2xl p-6 hover:-translate-y-0.5"
           onPointerMove={trackPointer}
+          className="glass glass-edge glass-hover spotlight scroll-reveal group mt-4 block rounded-3xl p-6 sm:p-7"
         >
-          <span className="flex items-center gap-4">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10">
-              <Route className="h-6 w-6 text-primary" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <span className="font-mono text-xs text-primary">Learning path</span>
+              <h3 className="mt-1 text-2xl font-bold tracking-tight text-foreground">NeetCode 150, in a guided order</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                All {visualizations.interviewPatterns.length} interview patterns, one stage at a time.
+              </p>
+            </div>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 text-primary transition-transform group-hover:-rotate-45">
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span>
-              <span className="block text-lg font-semibold text-foreground">NeetCode 150 learning path</span>
-              <span className="text-sm text-muted-foreground">
-                All {visualizations.interviewPatterns.length} interview patterns, in a guided order.
+          </div>
+
+          <div className="mt-7 flex items-center gap-4 sm:gap-6" aria-hidden="true">
+            {PATH_STAGES.map((stage, s) => (
+              <div key={stage.id} className="flex items-center gap-1 sm:gap-1.5">
+                {stage.keys.map((key, k) => (
+                  <span
+                    key={key}
+                    className="live-dot h-2.5 w-2.5 rounded-full bg-primary sm:h-3 sm:w-3"
+                    style={{ animationDelay: `${(s * 5 + k) * 0.12}s` }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 hidden gap-6 font-mono text-xs text-muted-foreground sm:flex">
+            {PATH_STAGES.map((stage, s) => (
+              <span key={stage.id}>
+                {s + 1} · {stage.title}
               </span>
-            </span>
-          </span>
-          <ArrowRight className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            ))}
+          </div>
         </Link>
-
-        <h3 className="mb-5 text-xl font-semibold text-foreground">Popular visualizers</h3>
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {featured.map((viz) => (
-            <li key={viz.key} className="scroll-reveal">
-              <Link
-                to={`/visualize/${viz.key}`}
-                className="glass glass-hover spotlight block h-full rounded-2xl p-5 hover:-translate-y-0.5"
-                onPointerMove={trackPointer}
-              >
-                <span className="mb-2 block text-base font-semibold text-foreground">{viz.title}</span>
-                <span className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{viz.description}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-8">
-          <Link
-            to="/visualizations"
-            className="glass-pill glass-hover inline-flex h-11 items-center gap-2 px-6 text-sm font-semibold text-primary"
-          >
-            See all {allVisualizations.length} visualizers
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
       </div>
     </section>
   );
