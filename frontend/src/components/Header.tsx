@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { Menu, X, User, LogOut } from "lucide-react";
-import { Link, useNavigate, useLocation, type To } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { NEETCODE_PATH } from "../lib/learningPath";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -10,11 +11,9 @@ const Header = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // "Visualizations" used to point at "/", which put the user at the top of
-  // the home page rather than at the grid it names. ScrollToHash does the
-  // scrolling; React Router only puts the fragment in the URL.
-  const navLinks: { name: string; to: To; match: string }[] = [
-    { name: "Visualizations", to: { pathname: "/", hash: "visualizations" }, match: "/" },
+  const navLinks: { name: string; to: string; match: string }[] = [
+    { name: "Visualizations", to: "/visualizations", match: "/visualiz" },
+    { name: "Learning paths", to: NEETCODE_PATH, match: "/learn" },
     { name: "AI Chatbot", to: "/chat", match: "/chat" },
     { name: "About", to: "/about", match: "/about" },
   ];
@@ -40,13 +39,7 @@ const Header = () => {
     }
   };
 
-  // "Visualizations" is a section of the home page, so it is active only when
-  // scrolled to by link. It used to light up on every visit to the home page,
-  // as if the hero were the visualizations.
-  const isActiveLink = (match: string) =>
-    match === "/"
-      ? location.pathname === "/" && location.hash === "#visualizations"
-      : location.pathname.startsWith(match);
+  const isActiveLink = (match: string) => location.pathname.startsWith(match);
 
   return (
     <header

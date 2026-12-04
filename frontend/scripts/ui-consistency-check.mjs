@@ -43,7 +43,7 @@ const VISUALIZERS = [
   'gradientDescent', 'linearRegression', 'logisticRegression', 'overfitting', 'knn', 'pca', 'svm', 'kMeans', 'clustering', 'cnn', 'attention', 'sampling', 'decisionTree', 'naiveBayes', 'randomForest', 'gradientBoosting', 'evaluationMetrics', 'tokenization', 'embeddings', 'vectorSearch', 'transformer', 'mcp', 'rag',
 ];
 
-const PAGES = ['/', '/chat', '/login', '/about', '/no-such-page',
+const PAGES = ['/', '/chat', '/login', '/about', '/learn/neetcode-150', '/no-such-page',
   ...VISUALIZERS.map((v) => `/visualize/${v}`)];
 
 const failures = [];
@@ -181,11 +181,12 @@ const openCard = async (href) => {
   await page.waitForURL(`**${href}`);
   await page.waitForTimeout(900);
 };
-currentPath = '/';
-await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle' });
-await page.locator('#visualizations').scrollIntoViewIfNeeded();
-await page.click('#visualizations button:has-text("Machine Learning")');
-await page.waitForTimeout(500);
+currentPath = '/visualizations';
+// Start from a neutral page so the history entry before the list is not a
+// visualizer left over from the previous check: a real "bounce" would still
+// land on /visualize/knn, but an unrelated earlier page must not look like one.
+await page.goto(`${ORIGIN}/about`, { waitUntil: 'networkidle' });
+await page.goto(`${ORIGIN}/visualizations`, { waitUntil: 'networkidle' });
 await page.locator('a[href="/visualize/knn"]').scrollIntoViewIfNeeded();
 const before = await where();
 await openCard('/visualize/knn');

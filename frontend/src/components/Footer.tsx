@@ -7,6 +7,7 @@
 
 import { Link } from "react-router-dom";
 import { Github, Linkedin } from "lucide-react";
+import { NEETCODE_PATH } from "../lib/learningPath";
 
 const REPO_URL = "https://github.com/Akm592/CodeQuest101";
 
@@ -54,16 +55,13 @@ const Footer = () => {
             <h4 className="mb-6 font-semibold text-foreground">Platform</h4>
             <ul className="space-y-3 text-sm">
               <li>
-                <Link
-                  to={{ pathname: "/", hash: "visualizations" }}
-                  className="transition-colors hover:text-primary"
-                >
-                  Visualizations
+                <Link to="/visualizations" className="transition-colors hover:text-primary">
+                  All visualizers
                 </Link>
               </li>
               <li>
-                <Link to="/visualizations" className="transition-colors hover:text-primary">
-                  All visualizers
+                <Link to={NEETCODE_PATH} className="transition-colors hover:text-primary">
+                  NeetCode 150 path
                 </Link>
               </li>
               <li>

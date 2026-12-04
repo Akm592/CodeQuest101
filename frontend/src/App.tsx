@@ -18,6 +18,8 @@ import About from "./components/About";
 import ScrollToHash from "./components/ScrollToHash";
 import Seo from "./components/Seo";
 import VisualizationDirectory from "./components/VisualizationDirectory";
+import LearningPath from "./components/LearningPath";
+import { NEETCODE_PATH } from "./lib/learningPath";
 import VisualizerPage from "./components/Visualizer/VisualizerPage";
 import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
 import { canGoBack, directoryFor } from "./lib/navigation";
@@ -240,6 +242,7 @@ function App() {
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/about" element={<About />} />
               <Route path="/visualizations" element={<VisualizationDirectory />} />
+              <Route path={NEETCODE_PATH} element={<LearningPath />} />
 
               {/* Visualization Routes */}
               <Route path="/visualize/*" element={<VisualizeWrapper />} />

@@ -1,6 +1,7 @@
 import { allVisualizations } from "../components/homepage/catalog";
 import { ADVANCED_CHAPTERS } from "./advancedRag/curriculum";
 import { AGENT_CHAPTERS } from "./aiAgents/curriculum";
+import { NEETCODE_PATH } from "./learningPath";
 
 export const SITE_URL = "https://codequest101.vercel.app";
 
@@ -22,6 +23,12 @@ export const publicPages: SeoPage[] = [
     path: "/visualizations",
     title: "Browse Algorithm, DSA & ML Visualizers | CodeQuest101",
     description: "Browse free visualizers for sorting, binary search, linked lists, trees, graphs, interview patterns and machine learning. Explore each topic step by step.",
+    index: true,
+  },
+  {
+    path: NEETCODE_PATH,
+    title: "NeetCode 150 Visualized: Coding Interview Patterns | CodeQuest101",
+    description: "Learn the NeetCode 150 coding interview patterns one at a time, from arrays and hashing to bit manipulation, with animated step-by-step visualizations and Python solutions.",
     index: true,
   },
   {
