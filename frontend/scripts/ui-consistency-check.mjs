@@ -43,7 +43,7 @@ const VISUALIZERS = [
   'gradientDescent', 'linearRegression', 'logisticRegression', 'overfitting', 'knn', 'pca', 'svm', 'kMeans', 'clustering', 'cnn', 'attention', 'sampling', 'decisionTree', 'naiveBayes', 'randomForest', 'gradientBoosting', 'evaluationMetrics', 'pVsNp', 'tokenization', 'embeddings', 'vectorSearch', 'transformer', 'mcp', 'rag',
 ];
 
-const PAGES = ['/', '/chat', '/login', '/about', '/learn/neetcode-150', '/no-such-page',
+const PAGES = ['/', '/chat', '/login', '/about', '/learn/neetcode-150', '/articles', '/articles/is-rsa-built-on-an-np-hard-problem', '/no-such-page',
   ...VISUALIZERS.map((v) => `/visualize/${v}`)];
 
 const failures = [];

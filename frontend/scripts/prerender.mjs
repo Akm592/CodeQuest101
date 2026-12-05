@@ -30,6 +30,13 @@ for (const page of publicPages.filter((page) => /^\/visualize\/[^/]+$/.test(page
   assert(directory.includes(`href="${page.path}"`), `Directory missing ${page.path}`);
 }
 
+const articleIndex = await readFile('dist/articles.html', 'utf8');
+for (const page of publicPages.filter((page) => page.article)) {
+  assert(articleIndex.includes(`href="${page.path}"`), `Articles index missing ${page.path}`);
+  const body = await readFile(`dist${page.path}.html`, 'utf8');
+  assert(body.includes('article:published_time'), `${page.path}: missing article metadata`);
+}
+
 for (const root of ['/visualize/advancedRag', '/visualize/aiAgents']) {
   const overview = await readFile(`dist${root}.html`, 'utf8');
   for (const page of publicPages.filter((page) => page.path.startsWith(`${root}/`))) {

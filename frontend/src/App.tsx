@@ -82,6 +82,8 @@ const RandomForestVisualizer = lazy(() => import("./components/ml/RandomForestVi
 const GradientBoostingVisualizer = lazy(() => import("./components/ml/GradientBoostingVisualizer"));
 const EvaluationMetricsVisualizer = lazy(() => import("./components/ml/EvaluationMetricsVisualizer"));
 const PvsNpVisualizer = lazy(() => import("./components/ml/PvsNpVisualizer"));
+const ArticlesIndex = lazy(() => import("./components/articles/ArticlesIndex"));
+const ArticlePage = lazy(() => import("./components/articles/ArticlePage"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
@@ -245,6 +247,8 @@ function App() {
               <Route path="/about" element={<About />} />
               <Route path="/visualizations" element={<VisualizationDirectory />} />
               <Route path={NEETCODE_PATH} element={<LearningPath />} />
+              <Route path="/articles" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading articles…</p>}><ArticlesIndex /></Suspense>} />
+              <Route path="/articles/:slug" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading article…</p>}><ArticlePage /></Suspense>} />
 
               {/* Visualization Routes */}
               <Route path="/visualize/*" element={<VisualizeWrapper />} />

@@ -15,6 +15,7 @@ const Header = () => {
     { name: "Visualizations", to: "/visualizations", match: "/visualiz" },
     { name: "Learning paths", to: NEETCODE_PATH, match: "/learn" },
     { name: "AI Chatbot", to: "/chat", match: "/chat" },
+    { name: "Articles", to: "/articles", match: "/articles" },
     { name: "About", to: "/about", match: "/about" },
   ];
 

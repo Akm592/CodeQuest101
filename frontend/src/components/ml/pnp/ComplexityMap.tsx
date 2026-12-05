@@ -139,9 +139,9 @@ const MapSvg: React.FC<{ stage: number; world: World }> = ({ stage, world }) => 
   );
 };
 
-const ComplexityMap: React.FC = () => {
-  const [stage, setStage] = React.useState(0);
-  const [world, setWorld] = React.useState<World>("differ");
+const ComplexityMap: React.FC<{ initialStage?: number; initialWorld?: World }> = ({ initialStage = 0, initialWorld = "differ" }) => {
+  const [stage, setStage] = React.useState(initialStage);
+  const [world, setWorld] = React.useState<World>(initialWorld);
   const s = STAGES[stage];
 
   return (

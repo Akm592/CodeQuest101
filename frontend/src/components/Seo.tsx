@@ -16,7 +16,8 @@ export default function Seo() {
       <meta property="og:title" content={page.title} />
       <meta property="og:description" content={page.description} />
       <meta property="og:url" content={url} />
-      <meta property="og:type" content="website" />
+      <meta property="og:type" content={page.article ? "article" : "website"} />
+      {page.article && <meta property="article:published_time" content={page.article.published} />}
       <meta property="og:site_name" content="CodeQuest101" />
       <meta name="twitter:card" content="summary" />
       <meta name="twitter:title" content={page.title} />

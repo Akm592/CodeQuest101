@@ -1,5 +1,6 @@
 import { allVisualizations } from "../components/homepage/catalog";
 import { ADVANCED_CHAPTERS } from "./advancedRag/curriculum";
+import { ARTICLES, articlePath } from "./articles";
 import { AGENT_CHAPTERS } from "./aiAgents/curriculum";
 import { NEETCODE_PATH } from "./learningPath";
 
@@ -10,6 +11,8 @@ export interface SeoPage {
   title: string;
   description: string;
   index: boolean;
+  /** Set for articles, so social cards say "article" and carry the date. */
+  article?: { published: string };
 }
 
 export const publicPages: SeoPage[] = [
@@ -37,6 +40,19 @@ export const publicPages: SeoPage[] = [
     description: "Meet the developer behind CodeQuest101, a free learning platform for interactive algorithm, data structure and machine learning visualizations.",
     index: true,
   },
+  {
+    path: "/articles",
+    title: "Articles: Algorithms, Complexity and Cryptography Explained | CodeQuest101",
+    description: "Short explainers on the ideas behind the visualizers, such as P vs NP and RSA, each with interactive pieces to try as you read.",
+    index: true,
+  },
+  ...ARTICLES.map((article) => ({
+    path: articlePath(article.slug),
+    title: `${article.title} | CodeQuest101`,
+    description: article.description,
+    index: true,
+    article: { published: article.published },
+  })),
   ...allVisualizations.map((viz) => ({
     path: `/visualize/${viz.key}`,
     title: `${viz.seoTitle ?? `${viz.title} Visualizer`} | CodeQuest101`,
