@@ -127,13 +127,13 @@ export const Architecture: React.FC = () => {
               type="button"
               onClick={() => setSel(id)}
               aria-pressed={sel === id}
-              className={cn("glass-pill px-2.5 py-1 text-xs transition-colors", sel === id ? "bg-white/[0.14] text-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("glass-pill px-2.5 py-1 text-xs transition-colors", sel === id ? "bg-ink/[0.14] text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               {PARTS[id].title}
             </button>
           ))}
         </div>
-        <div className="rounded-xl border border-white/[0.06] bg-black/20 p-4" aria-live="polite">
+        <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-4" aria-live="polite">
           <h3 className="mb-1.5 font-semibold text-foreground">{PARTS[sel].title}</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{PARTS[sel].body}</p>
         </div>

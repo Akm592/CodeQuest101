@@ -28,7 +28,7 @@ export const LoginPage = () => {
   // Display a loading indicator while auth state is resolving
   if (isLoading) {
       return (
-        <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-gray-950 to-black text-muted-foreground w-screen">
+        <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-background to-background text-muted-foreground w-screen">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       );
@@ -67,7 +67,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-gray-950 to-black p-4 w-screen text-muted-foreground">
+    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-background to-background p-4 w-screen text-muted-foreground">
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-1 pb-6">
           <CardTitle className="text-2xl md:text-3xl font-bold text-center text-foreground">
@@ -79,7 +79,7 @@ export const LoginPage = () => {
         </CardHeader>
         <CardContent className="space-y-6">
           {error && (
-            <div className="p-3 text-sm text-destructive bg-red-900/30 border border-destructive/30 rounded-md flex items-start gap-2">
+            <div className="p-3 text-sm text-destructive bg-red-100 dark:bg-red-900/30 border border-destructive/30 rounded-md flex items-start gap-2">
               <AlertCircle size={18} className="mt-0.5 shrink-0 text-destructive" />
               <span>{error}</span>
             </div>
@@ -152,7 +152,7 @@ export const LoginPage = () => {
               <div className="w-full border-t border-border"></div>
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-gray-900 text-muted-foreground">
+              <span className="px-2 bg-card text-muted-foreground">
                 Or continue with
               </span>
             </div>

@@ -24,7 +24,7 @@ const Footer = () => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-white/5 pb-8 pt-16 text-muted-foreground">
+    <footer className="border-t border-ink/5 pb-8 pt-16 text-muted-foreground">
       <div className="container mx-auto px-4">
         <div className="mb-12 grid grid-cols-1 gap-12 sm:grid-cols-2 md:grid-cols-3">
           {/* Brand */}
@@ -43,7 +43,7 @@ const Footer = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="rounded-lg bg-white/5 p-2 transition-colors hover:bg-primary/10 hover:text-primary"
+                  className="rounded-lg bg-ink/5 p-2 transition-colors hover:bg-primary/10 hover:text-primary"
                 >
                   <Icon className="h-5 w-5" />
                 </a>
@@ -109,7 +109,7 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="border-t border-white/5 pt-8 text-center text-sm">
+        <div className="border-t border-ink/5 pt-8 text-center text-sm">
           <p>© {currentYear} CodeQuest101. All rights reserved.</p>
         </div>
       </div>

@@ -97,7 +97,7 @@ const OptimizerRace: React.FC = () => {
                 aria-pressed={shown.has(key)}
                 className={cn(
                   "flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
-                  shown.has(key) ? "border-white/15 bg-white/[0.06]" : "border-white/[0.04] opacity-50",
+                  shown.has(key) ? "border-ink/15 bg-ink/[0.06]" : "border-ink/[0.04] opacity-50",
                 )}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLORS[key] }} />
@@ -145,7 +145,7 @@ const OptimizerRace: React.FC = () => {
               {OPT_INFO[key].label}
             </h3>
             <p className="text-sm leading-relaxed text-muted-foreground">{OPT_INFO[key].idea}</p>
-            <div className="space-y-0.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[12px] text-foreground/90">
+            <div className="space-y-0.5 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[12px] text-foreground/90">
               {OPT_INFO[key].rule.map((line) => (
                 <p key={line} className="whitespace-nowrap">
                   {line}
@@ -162,7 +162,7 @@ const OptimizerRace: React.FC = () => {
             overfit. Adam's built-in version adds the shrink to the slope, so it goes through Adam's averaging and per-weight rescaling like everything
             else. AdamW keeps it separate and applies it straight to the weights, which works more like true weight decay.
           </p>
-          <div className="space-y-0.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[12px] text-foreground/90">
+          <div className="space-y-0.5 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[12px] text-foreground/90">
             <p className="whitespace-nowrap">x ← x − lr · λ · x   (shrink first)</p>
             <p className="whitespace-nowrap">then the usual Adam step</p>
           </div>

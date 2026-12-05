@@ -193,7 +193,7 @@ const TokenizationVisualizer: React.FC = () => {
                       <span className={cn("font-mono", i === 0 ? "text-viz-compare" : "text-foreground")}>
                         {p.pair[0]} + {p.pair[1]}
                       </span>
-                      <span className="h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
+                      <span className="h-2.5 overflow-hidden rounded-full bg-ink/[0.06]">
                         <span className={cn("block h-full rounded-full", i === 0 ? "bg-viz-compare" : "bg-viz-idle")} style={{ width: `${(p.count / pairTable[0].count) * 100}%` }} />
                       </span>
                       <span className="text-right font-mono tabular-nums text-muted-foreground">{p.count}</span>
@@ -252,7 +252,7 @@ const TokenizationVisualizer: React.FC = () => {
                   key={i}
                   type="button"
                   onClick={() => setTraceWord(p.word)}
-                  className={cn("flex gap-0.5 rounded-lg p-1 transition-colors", traceWord === p.word ? "bg-white/[0.08]" : "hover:bg-white/[0.04]")}
+                  className={cn("flex gap-0.5 rounded-lg p-1 transition-colors", traceWord === p.word ? "bg-ink/[0.08]" : "hover:bg-ink/[0.04]")}
                   aria-label={`${p.word}: ${p.tokens.map((t) => t.text).join(" ")}`}
                 >
                   {p.tokens.map((t, j) => (
@@ -262,7 +262,7 @@ const TokenizationVisualizer: React.FC = () => {
               ))}
             </div>
             <LabeledSlider id="tok-enc-merges" label="Merges learned from the paragraph" value={encMerges} min={0} max={maxMerges} onChange={setEncMerges} />
-            <details className="rounded-xl border border-white/[0.06] bg-black/20 p-3 text-xs text-muted-foreground">
+            <details className="rounded-xl border border-ink/[0.06] bg-well/20 p-3 text-xs text-muted-foreground">
               <summary className="cursor-pointer text-foreground">The training paragraph</summary>
               <p className="mt-2 leading-relaxed">{ENGLISH_TEXT}</p>
             </details>
@@ -273,7 +273,7 @@ const TokenizationVisualizer: React.FC = () => {
               <Stat label="Tokens" value={tokenCount} tone={C.teal} />
             </dl>
             <p className="text-xs text-muted-foreground">{tokenCount ? `${(charCount / tokenCount).toFixed(1)} characters per token.` : ""}</p>
-            <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-black/20 p-3 font-mono text-xs">
+            <div className="space-y-1.5 rounded-xl border border-ink/[0.06] bg-well/20 p-3 font-mono text-xs">
               {traced && traceWord ? (
                 <>
                   <p className="text-foreground">{traceWord.split("").join(" ")}</p>

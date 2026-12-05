@@ -3,7 +3,8 @@ import { motion } from "framer-motion";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import SyntaxHighlighter from 'react-syntax-highlighter';
-import { atomOneDark } from 'react-syntax-highlighter/dist/esm/styles/hljs';
+import { atomOneDark, atomOneLight } from 'react-syntax-highlighter/dist/esm/styles/hljs';
+import { useTheme } from '../../lib/theme';
 import { Copy, Check, Play, Sparkles, RotateCcw } from "lucide-react";
 import VisualizationModal from "../Visualizer/VisualizationModal";
 import ScenePlayer, { type SceneSource } from "../visualizer-player/ScenePlayer";
@@ -48,6 +49,7 @@ const SuggestionChips: React.FC<{
  * message shared one flag.
  */
 const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, code }) => {
+  const theme = useTheme();
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
     navigator.clipboard
@@ -60,8 +62,8 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
   };
 
   return (
-    <div className="relative group my-3 sm:my-4 text-xs sm:text-sm rounded-xl overflow-hidden border border-white/10 shadow-lg bg-background w-full">
-      <div className="flex items-center justify-between px-3 sm:px-4 py-2 bg-white/5 border-b border-white/5">
+    <div className="relative group my-3 sm:my-4 text-xs sm:text-sm rounded-xl overflow-hidden border border-ink/10 shadow-lg bg-background w-full">
+      <div className="flex items-center justify-between px-3 sm:px-4 py-2 bg-ink/5 border-b border-ink/5">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
           {language}
         </span>
@@ -69,7 +71,7 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
           onClick={handleCopy}
           className={`flex items-center gap-1.5 justify-center px-2 py-1.5 rounded-md text-xs transition-all duration-200 flex-shrink-0 ml-2 ${copied
             ? 'bg-viz-found/20 text-viz-found'
-            : 'bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground'
+            : 'bg-ink/5 text-muted-foreground hover:bg-ink/10 hover:text-foreground'
             }`}
           aria-label={copied ? "Copied" : "Copy code"}
         >
@@ -79,7 +81,7 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
       </div>
       <div className="relative overflow-x-auto">
         <SyntaxHighlighter
-          style={atomOneDark}
+          style={theme === 'dark' ? atomOneDark : atomOneLight}
           language={language}
           PreTag="div"
           customStyle={{
@@ -140,7 +142,7 @@ const AnswerActions: React.FC<{
       .catch(() => {});
   };
   const button =
-    "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground";
+    "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground";
   return (
     <div className="flex items-center gap-1">
       {text && (
@@ -245,8 +247,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
     code: ({ node, className, children, ...props }) => (
       <code
         className={`rounded px-1.5 py-0.5 font-mono text-[0.875em] [box-decoration-break:clone] ${isUserMessage
-          ? 'bg-black/15 text-current'
-          : 'bg-white/[0.08] text-foreground'
+          ? 'bg-well/15 text-current'
+          : 'bg-ink/[0.08] text-foreground'
           } ${className ?? ""}`}
         {...props}
       >
@@ -309,7 +311,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       </div>
     ),
     thead: ({ node, ...props }) => (
-      <thead className="bg-white/[0.04]" {...props} />
+      <thead className="bg-ink/[0.04]" {...props} />
     ),
     // Left-aligned like the cells under them, and not shouted in capitals.
     th: ({ node, ...props }) => (

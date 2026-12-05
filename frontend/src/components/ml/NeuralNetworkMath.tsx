@@ -265,7 +265,7 @@ const NeuralNetworkMath: React.FC = () => {
         </Step>
       </ol>
 
-      <p className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-4 text-sm leading-relaxed text-muted-foreground">
+      <p className="rounded-xl border border-ink/[0.06] bg-ink/[0.03] p-4 text-sm leading-relaxed text-muted-foreground">
         <span className="font-medium text-foreground">How the trainer above differs:</span> it does exactly these steps, but for all 120 points at
         once. It averages their blames before each update (full-batch gradient descent), and it can use other activations in the hidden layer,
         in which case step 7 uses that activation's slope instead of 1 − tanh².

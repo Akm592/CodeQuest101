@@ -58,7 +58,7 @@ export const HeroSection: React.FC = () => {
           </div>
 
           <dl
-            className="rise mt-12 grid max-w-xl grid-cols-2 gap-y-6 border-t border-white/10 pt-6 sm:grid-cols-4"
+            className="rise mt-12 grid max-w-xl grid-cols-2 gap-y-6 border-t border-ink/10 pt-6 sm:grid-cols-4"
             style={delay('0.45s')}
           >
             {catalogStats

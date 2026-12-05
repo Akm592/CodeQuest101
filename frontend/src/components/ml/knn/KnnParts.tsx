@@ -8,6 +8,7 @@ import { classify, CLASS_NAMES, type KnnStep, type LabeledPoint, type Metric, ty
 import { C } from "../colors";
 import { Plot } from "../shared";
 import { CLASS_COLOR } from "./knnColors";
+import { useTheme } from "../../../lib/theme";
 
 const CLASS_VAR = ["--viz-current", "--viz-visited", "--viz-compare"];
 
@@ -16,6 +17,7 @@ const GRID = 96;
 /** The decision map: every pixel classified, painted on a small canvas and drawn smoothed as an image. */
 function useDecisionImage(data: LabeledPoint[], k: number, metric: Metric, weighted: boolean, on: boolean) {
   const [img, setImg] = React.useState<string | null>(null);
+  const theme = useTheme();
   React.useEffect(() => {
     if (!on) {
       setImg(null);
@@ -39,7 +41,7 @@ function useDecisionImage(data: LabeledPoint[], k: number, metric: Metric, weigh
         ctx.fillRect(i, j, 1, 1);
       }
     setImg(canvas.toDataURL());
-  }, [data, k, metric, weighted, on]);
+  }, [data, k, metric, weighted, on, theme]);
   return img;
 }
 
@@ -122,7 +124,7 @@ export const VoteBars: React.FC<{ tally: number[]; winner?: number; weighted: bo
           <span style={{ color: CLASS_COLOR[c] }} className={c === winner ? "font-semibold" : ""}>
             {CLASS_NAMES[c]}
           </span>
-          <span className="h-3 overflow-hidden rounded-full bg-white/[0.06]">
+          <span className="h-3 overflow-hidden rounded-full bg-ink/[0.06]">
             <span className="block h-full rounded-full transition-all duration-300" style={{ width: `${(t / max) * 100}%`, background: CLASS_COLOR[c], opacity: c === winner ? 1 : 0.6 }} />
           </span>
           <span className="text-right font-mono tabular-nums text-foreground">{weighted ? t.toFixed(2) : t}</span>

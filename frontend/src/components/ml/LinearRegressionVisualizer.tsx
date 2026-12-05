@@ -125,7 +125,7 @@ const LinearRegressionVisualizer: React.FC = () => {
         </Surface>
 
         <Surface variant="card" radius="2xl" className="flex flex-col gap-3 p-4">
-          <div className="rounded-xl border border-white/[0.06] bg-black/20 px-3 py-3 text-center font-mono text-base text-foreground">
+          <div className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-3 text-center font-mono text-base text-foreground">
             y = <span style={{ color: C.teal }}>{step.slope.toFixed(2)}</span>x +{" "}
             <span style={{ color: C.amber }}>{step.intercept.toFixed(2)}</span>
           </div>

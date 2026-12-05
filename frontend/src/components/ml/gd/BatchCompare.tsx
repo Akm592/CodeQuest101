@@ -87,7 +87,7 @@ const BatchCompare: React.FC = () => {
 
         <Surface variant="card" radius="2xl" className="flex min-w-0 flex-col gap-3 p-4">
           {BATCH_KINDS.map((kind) => (
-            <div key={kind} className="rounded-xl border border-white/[0.06] bg-black/20 p-3">
+            <div key={kind} className="rounded-xl border border-ink/[0.06] bg-well/20 p-3">
               <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS[kind] }} />
                 {BATCH_INFO[kind].label}

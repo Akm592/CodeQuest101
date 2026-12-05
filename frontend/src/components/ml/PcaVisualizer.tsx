@@ -311,7 +311,7 @@ const PcaVisualizer: React.FC = () => {
               <Stat label="Lost (cm²)" value={st.across.toFixed(1)} tone={C.redText} />
             </dl>
             <div className="space-y-1">
-              <div className="flex h-3 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
+              <div className="flex h-3 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
                 <span className="h-full transition-all duration-200" style={{ width: pct(st.along / st.total, 2), background: C.teal }} />
                 <span className="h-full transition-all duration-200" style={{ width: pct(st.across / st.total, 2), background: C.red }} />
               </div>

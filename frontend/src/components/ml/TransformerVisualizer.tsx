@@ -108,7 +108,7 @@ const TransformerVisualizer: React.FC = () => {
               <StagePanel step={step} />
             </div>
           </div>
-          <div className="grid gap-4 border-t border-white/[0.06] pt-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 border-t border-ink/[0.06] pt-4 sm:grid-cols-2 xl:grid-cols-4">
             <Segmented label="Sentence" value={sentence} onChange={setSentence} disabled={locked} options={SENTENCES.map((s, i) => ({ value: i, label: s }))} />
             <Segmented label="Head shown" value={head} onChange={setHead} disabled={locked} options={Array.from({ length: HEADS }, (_, i) => ({ value: i, label: `Head ${i + 1}` }))} />
             <Segmented
@@ -250,7 +250,7 @@ const TransformerVisualizer: React.FC = () => {
                   ["parameters, paper", "65M", "213M", "–"],
                   ["BLEU, English→German (newstest2014, Table 2)", "27.3", "28.4", "–"],
                 ].map(([k, ...v]) => (
-                  <tr key={k} className="border-t border-white/[0.06]">
+                  <tr key={k} className="border-t border-ink/[0.06]">
                     <td className="py-1.5 pr-2 font-sans text-xs text-muted-foreground">{k}</td>
                     {v.map((x, i) => (
                       <td key={i} className="py-1.5 pr-2 text-foreground">
@@ -270,7 +270,7 @@ const TransformerVisualizer: React.FC = () => {
               ].map(([label, n, tone]) => (
                 <div key={label as string} className="grid grid-cols-[8.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs">
                   <span className="text-muted-foreground">{label}</span>
-                  <span className="h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
+                  <span className="h-2.5 overflow-hidden rounded-full bg-ink/[0.06]">
                     <span className="block h-full rounded-full" style={{ width: `${((n as number) / base.total) * 100}%`, background: tone as string }} />
                   </span>
                   <span className="text-right font-mono text-foreground">{fmtM(n as number)}</span>

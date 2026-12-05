@@ -171,7 +171,7 @@ export const HashMapView: React.FC<RendererProps> = ({ state, highlights }) => {
                 )}
               >
                 <span className="px-2.5 py-2 text-foreground">{key}</span>
-                <span className="border-l border-white/10 bg-black/20 px-2.5 py-2 text-secondary-bright">{value}</span>
+                <span className="border-l border-ink/10 bg-well/20 px-2.5 py-2 text-secondary-bright">{value}</span>
               </div>
             </motion.li>
           ))}
@@ -219,7 +219,7 @@ export const StackView: React.FC<RendererProps> = ({ state, highlights, ids }) =
   const order = items.map((value, i) => ({ value, i })).reverse();
   return (
     <div className="flex items-end gap-3">
-      <div className="flex w-28 flex-col items-stretch gap-1.5 rounded-b-xl border-x-2 border-b-2 border-white/15 p-1.5">
+      <div className="flex w-28 flex-col items-stretch gap-1.5 rounded-b-xl border-x-2 border-b-2 border-ink/15 p-1.5">
         {items.length === 0 && <Empty />}
         <AnimatePresence initial={false}>
           {order.map(({ value, i }) => (
@@ -251,7 +251,7 @@ export const QueueView: React.FC<RendererProps> = ({ state, highlights, ids }) =
     <div className="overflow-x-auto pb-1">
       <div className="flex w-max items-center gap-2">
         <span className="text-[11px] font-semibold text-viz-pointer">front</span>
-        <div className="flex min-h-14 min-w-24 items-center gap-1.5 rounded-xl border-y-2 border-white/15 px-1.5">
+        <div className="flex min-h-14 min-w-24 items-center gap-1.5 rounded-xl border-y-2 border-ink/15 px-1.5">
           {items.length === 0 && <Empty />}
           <AnimatePresence initial={false}>
             {items.map((value, i) => (

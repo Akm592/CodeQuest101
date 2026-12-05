@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  // The app is dark-only. `darkMode: "class"` stays so any leftover `dark:`
-  // variant still resolves, and `index.html` sets the class permanently.
+  // Light and dark themes: `.dark` on <html> selects the dark palette.
+  // index.html sets it before first paint (see src/lib/theme.ts).
   darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
@@ -52,6 +52,11 @@ export default {
           foreground: "hsl(var(--destructive-foreground))",
           bright: "hsl(var(--destructive-bright))",
         },
+        // Theme-aware stand-ins for white/black with alpha: `ink` is white on
+        // dark and slate on light; `well` is black on dark and a soft slate on
+        // light, its alpha scaled by --well-k so wells stay light on white.
+        ink: "hsl(var(--ink) / <alpha-value>)",
+        well: "hsl(var(--well) / calc(<alpha-value> * var(--well-k)))",
         success: "hsl(var(--success))",
         warning: "hsl(var(--warning))",
         border: "hsl(var(--border))",

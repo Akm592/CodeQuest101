@@ -73,7 +73,7 @@ const TspBoard: React.FC = () => {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <Surface variant="card" radius="2xl" className="min-w-0 space-y-3 p-3 sm:p-4">
-        <svg viewBox="0 0 100 100" className="block aspect-square w-full max-w-[34rem] rounded-xl border border-white/[0.06] bg-black/25" role="group" aria-label="Eight towns: click them in the order you want to visit">
+        <svg viewBox="0 0 100 100" className="block aspect-square w-full max-w-[34rem] rounded-xl border border-ink/[0.06] bg-well/25" role="group" aria-label="Eight towns: click them in the order you want to visit">
           {legs.map(([a, b]) => (
             <line
               key={`${a}-${b}`}
@@ -100,7 +100,7 @@ const TspBoard: React.FC = () => {
                 className={busy || visited ? "outline-none" : "cursor-pointer outline-none"}
               >
                 <circle cx={t.x} cy={t.y} r={5.2} fill={visited ? C.teal : C.card} stroke={i === 0 ? C.amber : C.fg} strokeWidth={0.8} />
-                <text x={t.x} y={t.y + 1.8} textAnchor="middle" fontSize={5} fontWeight={700} fill={visited ? "#04181a" : C.fg} style={{ pointerEvents: "none" }}>
+                <text x={t.x} y={t.y + 1.8} textAnchor="middle" fontSize={5} fontWeight={700} fill={visited ? "hsl(var(--primary-foreground))" : C.fg} style={{ pointerEvents: "none" }}>
                   {visited ? at + 1 : t.name}
                 </text>
               </g>
@@ -131,7 +131,7 @@ const TspBoard: React.FC = () => {
           <Stat label="Your route" value={route.length > 1 ? routeLen.toFixed(0) : "–"} tone={verdict?.ok ? C.green : undefined} />
           <Stat label="Towns visited" value={`${route.length} / ${TOWNS.length}`} />
         </dl>
-        <div className="min-h-[5.5rem] rounded-xl border border-white/[0.06] bg-black/20 p-3 text-sm" aria-live="polite">
+        <div className="min-h-[5.5rem] rounded-xl border border-ink/[0.06] bg-well/20 p-3 text-sm" aria-live="polite">
           {verdict ? (
             <>
               <p className="flex items-center gap-2 font-semibold" style={{ color: verdict.ok ? C.green : C.redText }}>
@@ -144,7 +144,7 @@ const TspBoard: React.FC = () => {
             <p className="text-muted-foreground">Build a route. The check runs as you click: one step per leg and one per town.</p>
           )}
         </div>
-        <div className="space-y-2 border-t border-white/[0.06] pt-3">
+        <div className="space-y-2 border-t border-ink/[0.06] pt-3">
           <Btn onClick={busy ? stopSearch : find}>
             <Search className="h-4 w-4" /> {busy ? "Searching…" : "Find the best route for me"}
           </Btn>

@@ -41,7 +41,7 @@ const GrowthRace: React.FC = () => {
                 </span>
                 <span className="font-mono tabular-nums text-foreground">{bigLabel(steps)} steps</span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full bg-white/[0.06]" role="img" aria-label={`${g.label}: ${bigLabel(steps)} steps`}>
+              <div className="h-3 overflow-hidden rounded-full bg-ink/[0.06]" role="img" aria-label={`${g.label}: ${bigLabel(steps)} steps`}>
                 <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${width}%`, background: COLOR[g.key] }} />
               </div>
               <p className="text-xs text-muted-foreground">On a computer doing a billion steps a second: <strong className="text-foreground">{timeLabel(steps)}</strong></p>
@@ -50,7 +50,7 @@ const GrowthRace: React.FC = () => {
         })}
       </ul>
       <p className="text-xs text-muted-foreground">Bars use a log scale (each tick is ×10 more), otherwise only the biggest one would be visible.</p>
-      <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3 text-sm leading-relaxed text-muted-foreground">
+      <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-3 text-sm leading-relaxed text-muted-foreground">
         <strong className="text-foreground">Back to the delivery route:</strong> with {n} towns there are {bigLabel(routes)} different round trips. Checking one takes about {2 * n} steps. Trying them all takes{" "}
         <strong className="text-foreground">{timeLabel(routes)}</strong>.
       </div>

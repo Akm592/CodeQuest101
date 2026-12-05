@@ -176,7 +176,7 @@ const SpiralMatrixAnimation = () => {
 
           {/* Status Display */}
           <div className="text-center space-y-1 pt-4 border-t border-border">
-            <p className="text-xs sm:text-sm text-primary font-mono break-all h-10 overflow-y-auto p-1 bg-black/20 rounded">
+            <p className="text-xs sm:text-sm text-primary font-mono break-all h-10 overflow-y-auto p-1 bg-well/20 rounded">
               {traversalOrder
                 .slice(0, visitedCount)
                 .map(([r, c]) => matrix?.[r]?.[c] ?? "?")

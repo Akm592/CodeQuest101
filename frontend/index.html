@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<!-- The app is dark-only; the class is set here so every route gets it,
-     not just the ones the chatbot happened to run its theme effect on. -->
+<!-- `dark` is the no-JS default. The script below swaps it before first paint
+     for the saved choice or, with none saved, the device setting. Keep it in
+     sync with src/lib/theme.ts. -->
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
@@ -13,8 +14,18 @@
       name="viewport"
       content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
     />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#030712" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("theme");
+          var dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#030712" : "#f5f7fa");
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- index.css has always asked for Inter and nothing ever fetched it, so
          the app rendered in the system fallback. -->

@@ -483,7 +483,7 @@ const LogisticRegressionVisualizer: React.FC = () => {
                     →
                   </span>
                 )}
-                <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3">
+                <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-3">
                   <p className="text-[11px] text-muted-foreground">{title}</p>
                   <p className="font-mono text-xs text-muted-foreground">{rule}</p>
                   <p className="font-mono text-xl font-semibold tabular-nums text-foreground">{value}</p>

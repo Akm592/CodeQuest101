@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import App from './App.tsx'
 import './index.css'
+import { followSystemTheme } from './lib/theme'
+
+followSystemTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

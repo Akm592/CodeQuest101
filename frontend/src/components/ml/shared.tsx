@@ -20,10 +20,10 @@ export const ConceptFigures: React.FC<{ figures: ConceptFigure[]; className?: st
   <section aria-label="The idea in pictures" className={cn("grid gap-3 md:grid-cols-3", className)}>
     {figures.map((f, i) => (
       <Surface key={f.title} as="figure" variant="card" radius="2xl" className="m-0 flex min-w-0 flex-col gap-3 p-4">
-        <div className="overflow-hidden rounded-xl border border-white/[0.06] bg-black/25">{f.art}</div>
+        <div className="overflow-hidden rounded-xl border border-ink/[0.06] bg-well/25">{f.art}</div>
         <figcaption className="space-y-1">
           <p className="flex items-baseline gap-2 text-sm font-semibold text-foreground">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/10 font-mono text-[11px] text-muted-foreground">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink/10 font-mono text-[11px] text-muted-foreground">
               {i + 1}
             </span>
             {f.title}
@@ -216,7 +216,7 @@ export const LossChart: React.FC<{
 
 /** A label/value readout tile. */
 export const Stat: React.FC<{ label: string; value: React.ReactNode; tone?: string }> = ({ label, value, tone }) => (
-  <div className="rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2">
+  <div className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2">
     <dt className="text-[11px] text-muted-foreground">{label}</dt>
     <dd className="font-mono text-sm font-semibold tabular-nums text-foreground" style={tone ? { color: tone } : undefined}>
       {value}
@@ -253,7 +253,7 @@ export function Segmented<T extends string | number>({
             className={cn(
               "min-h-9 rounded-full px-3.5 text-sm transition-colors disabled:opacity-50",
               o.value === value
-                ? "bg-white/[0.14] font-medium text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.15)]"
+                ? "bg-ink/[0.14] font-medium text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.15)]"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

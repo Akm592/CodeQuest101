@@ -32,7 +32,7 @@ export const AboutSection: React.FC = () => {
             <div className="glass flex flex-col items-center gap-8 rounded-3xl p-6 sm:p-10 md:flex-row md:gap-12">
 
               <div className="relative shrink-0">
-                <div className="h-32 w-32 rounded-full p-1 ring-1 ring-white/15 md:h-40 md:w-40">
+                <div className="h-32 w-32 rounded-full p-1 ring-1 ring-ink/15 md:h-40 md:w-40">
                   <img
                     src={creator.image}
                     alt={creator.name}

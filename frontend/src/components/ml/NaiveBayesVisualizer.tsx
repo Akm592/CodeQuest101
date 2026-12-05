@@ -45,7 +45,7 @@ const ChanceBars: React.FC<{ spam: number | null }> = ({ spam }) => (
       return (
         <div key={c} className="grid grid-cols-[5.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm">
           <span className={c === "spam" ? "text-destructive-bright" : "text-viz-current"}>{CLASS_LABEL[c]}</span>
-          <div className="h-3 overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="h-3 overflow-hidden rounded-full bg-ink/[0.06]">
             <div className={cn("h-full rounded-full transition-all duration-300", c === "spam" ? "bg-viz-swap" : "bg-viz-current")} style={{ width: `${(v ?? 0) * 100}%` }} />
           </div>
           <span className="text-right font-mono text-xs tabular-nums text-foreground">{v === null ? "–" : pct(v)}</span>
@@ -156,7 +156,7 @@ const NaiveBayesVisualizer: React.FC = () => {
                     key={i}
                     className={cn(
                       "min-w-[5.5rem] rounded-xl border px-3 py-2 text-center transition-all",
-                      active ? "border-foreground bg-white/[0.08]" : "border-white/10 bg-black/20",
+                      active ? "border-foreground bg-ink/[0.08]" : "border-ink/10 bg-well/20",
                       !used && step && "opacity-45",
                     )}
                   >
@@ -182,7 +182,7 @@ const NaiveBayesVisualizer: React.FC = () => {
               })}
             </div>
 
-            <div className="space-y-2 rounded-xl border border-white/[0.06] bg-black/20 p-3">
+            <div className="space-y-2 rounded-xl border border-ink/[0.06] bg-well/20 p-3">
               <p className="text-xs text-muted-foreground">{step ? "Chance so far" : "Final answer (press Step to see how it gets there)"}</p>
               <ChanceBars spam={(step ? soFar : finalP)?.spam ?? null} />
             </div>
@@ -226,7 +226,7 @@ const NaiveBayesVisualizer: React.FC = () => {
                 <p className={cn("mb-1 text-xs font-semibold", c === "spam" ? "text-destructive-bright" : "text-viz-current")}>{c === "spam" ? "Spam (6)" : "Not spam (6)"}</p>
                 <ul className="space-y-1">
                   {TRAINING_EMAILS.filter((e) => e.label === c).map((e) => (
-                    <li key={e.text} className="rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-1 font-mono text-xs text-foreground/90">
+                    <li key={e.text} className="rounded-lg border border-ink/[0.06] bg-well/20 px-2.5 py-1 font-mono text-xs text-foreground/90">
                       {e.text}
                     </li>
                   ))}
@@ -242,7 +242,7 @@ const NaiveBayesVisualizer: React.FC = () => {
             Spam has {model.totals.spam} words in total and normal email {model.totals.ham}; there are {model.vocab.length} different words.
             Each chance is (count + α) ÷ (class total + α × {model.vocab.length}), with α = {alpha}. Sorted from most spammy to least.
           </p>
-          <div className="max-h-80 overflow-auto rounded-xl border border-white/[0.06] bg-black/20">
+          <div className="max-h-80 overflow-auto rounded-xl border border-ink/[0.06] bg-well/20">
             <table className="w-full min-w-[30rem] text-right font-mono text-xs tabular-nums">
               <thead className="sticky top-0 bg-card text-[11px] text-muted-foreground">
                 <tr>
@@ -255,7 +255,7 @@ const NaiveBayesVisualizer: React.FC = () => {
               </thead>
               <tbody>
                 {vocabRows.map((r) => (
-                  <tr key={r.w} className={cn(words.includes(r.w) && "bg-white/[0.06] text-foreground")}>
+                  <tr key={r.w} className={cn(words.includes(r.w) && "bg-ink/[0.06] text-foreground")}>
                     <td className="px-3 py-1 text-left">{r.w}</td>
                     <td className="px-3 py-1">{r.s}</td>
                     <td className="px-3 py-1">{r.h}</td>
@@ -296,7 +296,7 @@ const NaiveBayesVisualizer: React.FC = () => {
             {repeatCurve.map((v, i) => (
               <div key={i} className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 text-xs">
                 <span className={cn("text-muted-foreground", i + 1 === repeat && "text-foreground")}>{i + 1}×</span>
-                <div className="h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-2.5 overflow-hidden rounded-full bg-ink/[0.06]">
                   <div className={cn("h-full rounded-full", i + 1 === repeat ? "bg-viz-swap" : "bg-viz-swap/50")} style={{ width: `${v * 100}%` }} />
                 </div>
                 <span className="text-right font-mono tabular-nums text-foreground">{(v * 100).toFixed(v > 0.999 ? 3 : 1)}%</span>

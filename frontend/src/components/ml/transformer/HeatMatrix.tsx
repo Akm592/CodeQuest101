@@ -69,7 +69,7 @@ export const HeatMatrix: React.FC<Props> = ({ name, m, rows, kind = "signed", va
                 className={cn(
                   "flex items-center justify-center font-mono text-[10px] tabular-nums text-foreground",
                   gap > 0 && "rounded-[3px]",
-                  v === -Infinity && "border border-dashed border-white/15 text-muted-foreground",
+                  v === -Infinity && "border border-dashed border-ink/15 text-muted-foreground",
                   highlightRow !== undefined && highlightRow !== i && "opacity-35",
                 )}
                 style={{ height: cell, background: v === -Infinity ? undefined : color(v), outline: v === -Infinity || gap === 0 ? undefined : "1px solid hsl(var(--border) / 0.5)" }}

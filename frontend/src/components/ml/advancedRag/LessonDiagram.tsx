@@ -5,6 +5,7 @@ import type { AdvancedRun, HnswSearchResult, RankedPassage } from "../../../lib/
 import { cleanAdvancedText } from "../../../lib/advancedRag/engine";
 import { ADV_DOCUMENTS, ADV_GRAPH, ADV_HNSW, ADV_MODEL_INFO, getQueryEmbedding } from "../../../lib/advancedRag/data";
 import { scoreLabel } from "./courseState";
+import { type Theme, useTheme } from "../../../lib/theme";
 import "@xyflow/react/dist/style.css";
 
 type FlowData = {
@@ -27,7 +28,10 @@ const FlowCard = memo(function FlowCard({ id, data }: NodeProps<FlowNode>) {
   </div>;
 });
 const nodeTypes = { card: FlowCard };
-const colors: Record<string, string> = { teal: "#27ded0", amber: "#f6b92b", purple: "#cd94f4", blue: "#91b9ef", gray: "#566276" };
+const PALETTE: Record<Theme, { tones: Record<string, string>; label: string; labelBg: string; dots: string }> = {
+  dark: { tones: { teal: "#27ded0", amber: "#f6b92b", purple: "#cd94f4", blue: "#91b9ef", gray: "#566276" }, label: "#cbd8e9", labelBg: "#0b1525", dots: "#1e3046" },
+  light: { tones: { teal: "#158c83", amber: "#ac7a07", purple: "#7b3fb0", blue: "#2a5fa8", gray: "#8b95a5" }, label: "#314052", labelBg: "#ffffff", dots: "#cbd3de" },
+};
 const rankRows = (rows: RankedPassage[], count = 3) => rows.slice(0, count).map((row) => ({ id: row.chunk.id, label: row.chunk.heading, badge: row.chunk.documentId, detail: scoreLabel(row.method, row.score) }));
 
 interface DiagramProps {
@@ -36,7 +40,8 @@ interface DiagramProps {
 
 // Explicit node geometry also gives React Flow enough information to render edges during SSR.
 // eslint-disable-next-line react-refresh/only-export-components -- The pure graph builder is also verified by diagram invariant tests.
-export function buildLessonDiagram({ lessonId, run, step, selectedId, onSelect, hnsw, trying }: DiagramProps): { nodes: FlowNode[]; edges: Edge[] } {
+export function buildLessonDiagram({ lessonId, run, step, selectedId, onSelect, hnsw, trying }: DiagramProps, theme: Theme = "dark"): { nodes: FlowNode[]; edges: Edge[] } {
+  const { tones: colors, label: labelFill, labelBg } = PALETTE[theme];
   const nodes: FlowNode[] = [];
   const edges: Edge[] = [];
   const add = (id: string, title: string, x: number, y: number, options: { text?: string; eyebrow?: string; rows?: FlowData["rows"]; tone?: string; stage?: number; width?: number; height?: number } = {}) => {
@@ -48,7 +53,7 @@ export function buildLessonDiagram({ lessonId, run, step, selectedId, onSelect, 
       draggable: false, connectable: false, selectable: false, ariaLabel: title });
   };
   const connect = (from: string, to: string, tone = "teal", label?: string) => edges.push({ id: `${from}-${to}`, source: from, target: to, type: "smoothstep", animated: nodes.find((node) => node.id === from)?.data.active && nodes.find((node) => node.id === to)?.data.active,
-    label, labelStyle: { fill: "#cbd8e9", fontSize: 11 }, labelBgStyle: { fill: "#0b1525" }, labelBgPadding: [5, 3],
+    label, labelStyle: { fill: labelFill, fontSize: 11 }, labelBgStyle: { fill: labelBg }, labelBgPadding: [5, 3],
     style: { stroke: colors[tone], strokeWidth: 1.7, opacity: nodes.find((node) => node.id === to)?.data.active ? 1 : 0.2 }, markerEnd: { type: MarkerType.ArrowClosed, color: colors[tone], width: 16, height: 16 } });
 
   if (lessonId === "fusion") {
@@ -132,10 +137,11 @@ export function buildLessonDiagram({ lessonId, run, step, selectedId, onSelect, 
 }
 
 export default function LessonDiagram(props: DiagramProps) {
-  const graph = useMemo(() => buildLessonDiagram(props), [props]);
+  const theme = useTheme();
+  const graph = useMemo(() => buildLessonDiagram(props, theme), [props, theme]);
   return <div className="course-diagram" aria-label="Interactive data flow diagram">
-    <ReactFlow<FlowNode> key={props.lessonId} width={800} height={600} nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.12 }} minZoom={0.3} maxZoom={1.6} nodesDraggable={false} nodesConnectable={false} zoomOnDoubleClick={false} onNodeClick={(_, node) => props.onSelect(node.id)} onEdgeClick={(_, edge) => props.onSelect(edge.id)} proOptions={{ hideAttribution: true }} colorMode="dark">
-      <Background color="#1e3046" gap={28} size={0.7} /><Controls showInteractive={false} />
+    <ReactFlow<FlowNode> key={props.lessonId} width={800} height={600} nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.12 }} minZoom={0.3} maxZoom={1.6} nodesDraggable={false} nodesConnectable={false} zoomOnDoubleClick={false} onNodeClick={(_, node) => props.onSelect(node.id)} onEdgeClick={(_, edge) => props.onSelect(edge.id)} proOptions={{ hideAttribution: true }} colorMode={theme}>
+      <Background color={PALETTE[theme].dots} gap={28} size={0.7} /><Controls showInteractive={false} />
     </ReactFlow>
     <span className="course-diagram-hint"><Sparkles size={13} />Select a passage to inspect its evidence · Pan or zoom the diagram</span>
   </div>;

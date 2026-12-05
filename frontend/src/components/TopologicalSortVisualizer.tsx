@@ -173,7 +173,7 @@ const TopologicalSortVisualizer: React.FC = () => {
                     style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H }}
                   >
                     <span className="truncate">{node}</span>
-                    <span className="ml-1 shrink-0 rounded bg-black/30 px-1 text-[10px] text-viz-pointer">
+                    <span className="ml-1 shrink-0 rounded bg-background/80 dark:bg-well/30 px-1 text-[10px] text-viz-pointer">
                       {topoStep?.inDegree[node] ?? 0}
                     </span>
                   </div>

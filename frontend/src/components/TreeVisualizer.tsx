@@ -276,10 +276,10 @@ const TreeVisualizer: React.FC = () => {
               resetTraversal(); // Reset if type changes mid-traversal
             }}
           >
-             <SelectTrigger className="w-full sm:w-[180px] border-border text-white bg-muted hover:bg-muted/70 focus:ring-blue-500 focus:border-viz-pointer">
+             <SelectTrigger className="w-full sm:w-[180px] border-border text-foreground bg-muted hover:bg-muted/70 focus:ring-blue-500 focus:border-viz-pointer">
                <SelectValue placeholder="Select traversal" />
              </SelectTrigger>
-             <SelectContent className="bg-muted text-white border border-border">
+             <SelectContent className="bg-muted text-foreground border border-border">
               <SelectItem value="in-order">In-order</SelectItem>
               <SelectItem value="pre-order">Pre-order</SelectItem>
               <SelectItem value="post-order">Post-order</SelectItem>
@@ -311,7 +311,7 @@ const TreeVisualizer: React.FC = () => {
         </div>
 
         {/* SVG Visualization Area */}
-         <div className="mt-8 w-full h-[400px] sm:h-[500px] border border-border rounded-2xl shadow-inner bg-black/30 overflow-hidden"> {/* Fixed height, dark bg */}
+         <div className="mt-8 w-full h-[400px] sm:h-[500px] border border-border rounded-2xl shadow-inner bg-well/30 overflow-hidden"> {/* Fixed height, dark bg */}
           <svg
             width="100%"
             height="100%"

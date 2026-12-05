@@ -19,7 +19,7 @@ const PrimePicker: React.FC<{ id: string; label: string; value: number; onChange
       id={id}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="min-h-9 rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-sm text-foreground"
+      className="min-h-9 rounded-xl border border-ink/10 bg-well/30 px-3 font-mono text-sm text-foreground"
     >
       {PRIMES.map((p) => (
         <option key={p} value={p}>
@@ -31,7 +31,7 @@ const PrimePicker: React.FC<{ id: string; label: string; value: number; onChange
 );
 
 const Line: React.FC<{ icon: React.ReactNode; label: string; children: React.ReactNode }> = ({ icon, label, children }) => (
-  <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3">
+  <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-3">
     <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
       {icon} {label}
     </p>
@@ -86,7 +86,7 @@ export default function RsaToy() {
               value={text}
               maxLength={24}
               onChange={(e) => setText(e.target.value)}
-              className="min-h-9 w-full max-w-sm rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-sm uppercase text-foreground"
+              className="min-h-9 w-full max-w-sm rounded-xl border border-ink/10 bg-well/30 px-3 font-mono text-sm uppercase text-foreground"
             />
           </div>
 
@@ -102,7 +102,7 @@ export default function RsaToy() {
             </Line>
           </div>
 
-          <div className="space-y-2 border-t border-white/[0.06] pt-3">
+          <div className="space-y-2 border-t border-ink/[0.06] pt-3">
             <button
               type="button"
               onClick={() => setBroken(true)}

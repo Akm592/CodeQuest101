@@ -98,7 +98,7 @@ const Intro: React.FC = () => (
       </Surface>
       <Surface variant="card" radius="2xl" className="min-w-0 space-y-2 p-4">
         <h3 className="font-semibold text-foreground">The template (Python)</h3>
-        <pre className="overflow-x-auto rounded-xl border border-white/10 bg-white/[0.03] p-3 font-mono text-[12.5px] leading-relaxed text-muted-foreground">
+        <pre className="overflow-x-auto rounded-xl border border-ink/10 bg-ink/[0.03] p-3 font-mono text-[12.5px] leading-relaxed text-muted-foreground">
 {`l = best = 0
 for r in range(len(s)):
     add(s[r])              # grow on the right

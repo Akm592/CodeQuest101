@@ -14,6 +14,7 @@ import * as React from "react";
 
 import { cn } from "../../lib/utils";
 import { Surface } from "../ui/surface";
+import ThemeToggle from "../ThemeToggle";
 
 export interface VisualizerHeaderProps {
   title: string;
@@ -50,7 +51,7 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
         onClick={onBack}
         // The "Back" text is hidden on phones, so name the button for screen readers.
         aria-label="Back"
-        className="inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground sm:px-3"
+        className="inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-ink/5 hover:text-foreground sm:px-3"
       >
         <ArrowLeft className="h-4 w-4" />
         <span className="hidden sm:inline">Back</span>
@@ -70,6 +71,7 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
       >
         Interactive
       </Surface>
+      <ThemeToggle />
     </div>
   </Surface>
 );

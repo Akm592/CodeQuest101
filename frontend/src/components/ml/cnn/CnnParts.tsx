@@ -48,7 +48,7 @@ export const GridView: React.FC<{
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className={`block h-auto w-full select-none rounded-md border border-white/[0.06] bg-black/30 ${onHover ? "cursor-crosshair touch-none" : ""} ${className ?? ""}`}
+      className={`block h-auto w-full select-none rounded-md border border-ink/[0.06] bg-well/30 ${onHover ? "cursor-crosshair touch-none" : ""} ${className ?? ""}`}
       role="img"
       aria-label={label}
       onPointerMove={onHover ? pick : undefined}
@@ -121,7 +121,7 @@ export const KernelEditor: React.FC<{ kernel: Grid; onChange: (k: Grid) => void;
               if (!Number.isFinite(n)) return;
               onChange(kernel.map((rr, i) => rr.map((x, j) => (i === r && j === c ? n : x))));
             }}
-            className="h-11 w-16 rounded-lg border border-white/10 bg-black/30 text-center font-mono text-sm tabular-nums text-foreground focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/25"
+            className="h-11 w-16 rounded-lg border border-ink/10 bg-well/30 text-center font-mono text-sm tabular-nums text-foreground focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/25"
             style={{ color: v > 0 ? C.teal : v < 0 ? C.amber : undefined }}
           />
         )),
@@ -182,7 +182,7 @@ export const ProbBars: React.FC<{ probs: number[]; truth: number }> = ({ probs, 
       {probs.map((p, d) => (
         <li key={d} className="flex items-center gap-2 font-mono text-xs tabular-nums">
           <span className="w-3 text-muted-foreground">{d}</span>
-          <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+          <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
             <span className="block h-full rounded-full" style={{ width: `${(p * 100).toFixed(1)}%`, background: d === best ? (d === truth ? C.green : C.red) : C.muted }} />
           </span>
           <span className="w-10 text-right text-muted-foreground">{Math.round(p * 100)}%</span>

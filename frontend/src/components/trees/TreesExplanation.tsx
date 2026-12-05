@@ -124,7 +124,7 @@ function insertIntoAVL(root, value):
     // Container: Dark background, light text
     <div className="mt-8 p-6 bg-muted text-foreground rounded-lg shadow-md max-w-7xl">
       {/* Heading: Light text */}
-      <h2 className="text-2xl font-bold mb-4 text-white">{treeType.toUpperCase()} Tree</h2>
+      <h2 className="text-2xl font-bold mb-4 text-foreground">{treeType.toUpperCase()} Tree</h2>
       <p className="mb-4">{treeInfo.description}</p>
       {/* Sub-heading: Light text */}
       <h3 className="text-xl font-semibold mb-2 text-foreground">Properties:</h3>
@@ -158,7 +158,7 @@ function insertIntoAVL(root, value):
       {/* Sub-heading: Light text */}
       <h3 className="text-xl font-semibold mb-2 text-foreground">Pseudocode:</h3>
       {/* Code Block: Darker background, appropriate text color */}
-      <pre className="bg-black/30 border border-white/[0.06] p-4 rounded-xl mb-4 text-sm text-viz-found overflow-x-auto">
+      <pre className="bg-well/30 border border-ink/[0.06] p-4 rounded-xl mb-4 text-sm text-viz-found overflow-x-auto">
         <code>{treeInfo.pseudocode}</code>
       </pre>
       {/* Sub-heading: Light text */}
@@ -171,7 +171,7 @@ function insertIntoAVL(root, value):
               href={ref.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-viz-pointer hover:text-blue-300 hover:underline"
+              className="text-viz-pointer hover:text-blue-700 dark:hover:text-blue-300 hover:underline"
             >
               {ref.text}
             </a>

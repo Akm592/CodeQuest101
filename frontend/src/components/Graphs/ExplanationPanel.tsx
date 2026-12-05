@@ -269,10 +269,10 @@ const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
           const { distances, openSet, closedSet, fCosts, hCosts } = state as PathfindingStepState;
           return (
             <div className="text-xs mt-3 space-y-1 text-muted-foreground font-mono">
-                 <p><span className="font-semibold text-blue-300">Open Set:</span> {formatSet(openSet, dataLimit)}</p>
-                 <p><span className="font-semibold text-orange-300">Closed Set:</span> {formatSet(closedSet, dataLimit)}</p>
-                 <p><span className="font-semibold text-green-300">Dist (g):</span> {formatMap(distances, dataLimit, "d=", 'value')}</p>
-                 {algorithm === 'astar' && fCosts && <p><span className="font-semibold text-purple-300">fCosts (g+h):</span> {formatMap(fCosts, dataLimit, "f=", 'value')}</p>}
+                 <p><span className="font-semibold text-blue-700 dark:text-blue-300">Open Set:</span> {formatSet(openSet, dataLimit)}</p>
+                 <p><span className="font-semibold text-orange-700 dark:text-orange-300">Closed Set:</span> {formatSet(closedSet, dataLimit)}</p>
+                 <p><span className="font-semibold text-green-700 dark:text-green-300">Dist (g):</span> {formatMap(distances, dataLimit, "d=", 'value')}</p>
+                 {algorithm === 'astar' && fCosts && <p><span className="font-semibold text-purple-700 dark:text-purple-300">fCosts (g+h):</span> {formatMap(fCosts, dataLimit, "f=", 'value')}</p>}
                  {/* Optionally show hCosts - uncomment if needed */}
                  {algorithm === 'astar' && hCosts && <p><span className="font-semibold text-muted-foreground">hCosts:</span> {formatMap(hCosts, dataLimit, "h=")}</p>}
                  {/* Optionally show Predecessors */}
@@ -291,7 +291,7 @@ const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
             {/* Icon based on algorithm */}
             {(algorithm === 'bfs' || algorithm === 'dfs') && <BrainCircuit className="mr-2 h-5 w-5 text-viz-pointer flex-shrink-0"/>}
             {algorithm === 'dijkstra' && <Sigma className="mr-2 h-5 w-5 text-viz-found flex-shrink-0"/>}
-            {algorithm === 'astar' && <Target className="mr-2 h-5 w-5 text-purple-400 flex-shrink-0"/>}
+            {algorithm === 'astar' && <Target className="mr-2 h-5 w-5 text-purple-700 dark:text-purple-400 flex-shrink-0"/>}
             Explanation
         </div>
          {totalSteps > 0 && <span className="text-xs font-normal text-muted-foreground">{`Step ${displayStepNumber} / ${totalSteps}`}</span>}
@@ -304,14 +304,14 @@ const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
         ) : (
            <div className="w-5 h-5 mr-2 flex-shrink-0"></div> // Placeholder for alignment
         )}
-        <span className={isFinished ? 'text-green-300' : 'text-foreground'}>{getExplanation()}</span>
+        <span className={isFinished ? 'text-green-700 dark:text-green-300' : 'text-foreground'}>{getExplanation()}</span>
       </div>
 
 
        {/* Final Path Display */}
        {path && path.length > 0 && (
            <div className="mb-3 text-sm">
-               <span className="font-medium text-yellow-300">Path Found: </span>
+               <span className="font-medium text-yellow-700 dark:text-yellow-300">Path Found: </span>
                <span className="font-mono text-warning">{path.join(' → ')}</span>
                {/* Show total cost for pathfinding */}
                {isPathfinding && goalNode && (state as PathfindingStepState).distances?.get(goalNode) !== undefined && (state as PathfindingStepState).distances.get(goalNode) !== Infinity &&
@@ -329,14 +329,14 @@ const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
           <h4 className="font-semibold mb-2 text-muted-foreground flex items-center text-sm">
               <List className="mr-2 h-4 w-4"/> Pseudo-code ({algorithm.toUpperCase()})
           </h4>
-          <div className="flex-grow bg-black/30 p-3 rounded-xl border border-white/[0.06] overflow-auto relative">
+          <div className="flex-grow bg-well/30 p-3 rounded-xl border border-ink/[0.06] overflow-auto relative">
               <pre className="text-xs sm:text-sm leading-relaxed font-mono whitespace-pre-wrap">
                 {getPseudoCode(algorithm).map((line, index) => (
                   <div
                     key={index}
                     className={`px-2 py-0.5 rounded transition-colors duration-200 ${
                       index === getActiveLineIndex(currentStep)
-                        ? "bg-blue-900/70 text-blue-100 font-medium" // Brighter highlight
+                        ? "bg-blue-100 text-blue-900 dark:bg-blue-900/70 dark:text-blue-100 font-medium" // Brighter highlight
                         : "text-muted-foreground hover:bg-muted/30" // Subtle hover
                     }`}
                   >

@@ -17,7 +17,7 @@ const Row: React.FC<{ label: string; steps: bigint; color: string }> = ({ label,
       <span className="font-semibold text-foreground">{label}</span>
       <span className="font-mono tabular-nums text-foreground">{bigLabel(steps)} steps</span>
     </div>
-    <div className="h-3 overflow-hidden rounded-full bg-white/[0.06]" role="img" aria-label={`${label}: ${bigLabel(steps)} steps`}>
+    <div className="h-3 overflow-hidden rounded-full bg-ink/[0.06]" role="img" aria-label={`${label}: ${bigLabel(steps)} steps`}>
       <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${Math.max(1.5, (log10Big(steps) / MAX_LOG) * 100)}%`, background: color }} />
     </div>
     <p className="text-xs text-muted-foreground">

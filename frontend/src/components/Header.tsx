@@ -3,6 +3,7 @@ import { Menu, X, User, LogOut } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { NEETCODE_PATH } from "../lib/learningPath";
+import ThemeToggle from "./ThemeToggle";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -53,7 +54,7 @@ const Header = () => {
             to="/"
             className="text-2xl font-bold text-primary hover:opacity-90 transition-opacity flex items-center gap-2"
           >
-            <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/30">
+            <div className="w-8 h-8 rounded-lg bg-primary/10 dark:bg-primary/20 flex items-center justify-center border border-primary/30">
               <span className="text-primary font-mono text-lg">{`{}`}</span>
             </div>
             CodeQuest101
@@ -67,8 +68,8 @@ const Header = () => {
                   key={link.name}
                   to={link.to}
                   className={`px-4 py-1.5 text-sm font-medium rounded-full transition-all duration-300 ${isActiveLink(link.match)
-                      ? "bg-white/[0.12] text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.15)]"
-                      : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                      ? "bg-ink/[0.12] text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.15)]"
+                      : "text-muted-foreground hover:bg-ink/5 hover:text-foreground"
                     }`}
                 >
                   {link.name}
@@ -76,9 +77,11 @@ const Header = () => {
               ))}
             </div>
 
-            <div className="flex items-center space-x-3 pl-2 border-l border-white/10">
+            <ThemeToggle className="mr-2" />
+
+            <div className="flex items-center space-x-3 pl-2 border-l border-ink/10">
               {isLoading ? (
-                <div className="h-9 w-9 animate-pulse rounded-full bg-white/10" />
+                <div className="h-9 w-9 animate-pulse rounded-full bg-ink/10" />
               ) : user ? (
                 <div className="flex items-center gap-3">
                   <div className="glass-pill flex items-center gap-2 px-3 py-1.5">
@@ -121,12 +124,13 @@ const Header = () => {
           </nav>
 
           {/* Mobile menu button */}
-          <div className="md:hidden">
+          <div className="flex items-center md:hidden">
+            <ThemeToggle />
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               aria-label={isMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={isMenuOpen}
-              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/5 hover:text-foreground"
             >
               {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -146,7 +150,7 @@ const Header = () => {
               to={link.to}
               className={`block px-4 py-3 rounded-xl text-base font-medium transition-all ${isActiveLink(link.match)
                   ? "bg-primary/10 text-primary border border-primary/20"
-                  : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                  : "text-muted-foreground hover:bg-ink/5 hover:text-foreground"
                 }`}
               onClick={() => setIsMenuOpen(false)}
             >
@@ -154,7 +158,7 @@ const Header = () => {
             </Link>
           ))}
 
-          <div className="pt-4 mt-4 border-t border-white/10">
+          <div className="pt-4 mt-4 border-t border-ink/10">
             {user ? (
               <button
                 onClick={() => { handleSignOut(); setIsMenuOpen(false); }}
@@ -166,7 +170,7 @@ const Header = () => {
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <Link to="/login" onClick={() => setIsMenuOpen(false)}>
-                  <button className="w-full py-3 rounded-xl text-muted-foreground bg-white/5 hover:bg-white/10 transition-colors">Log In</button>
+                  <button className="w-full py-3 rounded-xl text-muted-foreground bg-ink/5 hover:bg-ink/10 transition-colors">Log In</button>
                 </Link>
                 <Link to="/signup" onClick={() => setIsMenuOpen(false)}>
                   <button className="w-full py-3 rounded-xl text-primary-foreground bg-primary hover:bg-primary/90 font-medium transition-colors">Sign Up</button>

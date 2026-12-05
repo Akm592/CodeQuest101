@@ -140,7 +140,7 @@ export const CoefBars: React.FC<{ coef: number[] }> = ({ coef }) => {
         {coef.map((c, k) => (
           <div key={k} className="flex h-24 flex-col items-center justify-center" title={`w${k} (t^${k}): ${c.toFixed(4)}`}>
             <div className="flex h-12 w-full items-end justify-center">{c > 0 && <span className="w-3/5 rounded-t-sm" style={{ height: h(c), background: k ? C.violet : C.muted }} />}</div>
-            <div className="h-px w-full bg-white/20" />
+            <div className="h-px w-full bg-ink/20" />
             <div className="flex h-12 w-full items-start justify-center">{c < 0 && <span className="w-3/5 rounded-b-sm" style={{ height: h(c), background: k ? C.red : C.muted }} />}</div>
           </div>
         ))}
@@ -215,11 +215,11 @@ export const CvTable: React.FC<{ degrees: number[]; scores: (number | null)[][];
             <tr key={d} style={best === i ? { color: C.green } : undefined}>
               <td className={cn("px-1.5 font-mono", current?.d === i ? "font-semibold text-foreground" : "text-muted-foreground")}>{d}</td>
               {scores[i].map((v, k) => (
-                <td key={k} className={cn("min-w-[3.4rem] rounded bg-black/20 px-1.5 py-1 text-center font-mono tabular-nums", current?.d === i && current.k === k && "ring-1 ring-foreground/60")} style={v !== null && v > 1 ? { color: C.redText } : undefined}>
+                <td key={k} className={cn("min-w-[3.4rem] rounded bg-well/20 px-1.5 py-1 text-center font-mono tabular-nums", current?.d === i && current.k === k && "ring-1 ring-foreground/60")} style={v !== null && v > 1 ? { color: C.redText } : undefined}>
                   {fmt(v)}
                 </td>
               ))}
-              <td className={cn("min-w-[3.6rem] rounded px-1.5 py-1 text-center font-mono font-semibold tabular-nums", best === i ? "bg-white/[0.1]" : "bg-black/30")} style={means[i] !== null && means[i]! > 1 ? { color: C.redText } : best === i ? { color: C.green } : undefined}>{fmt(means[i])}</td>
+              <td className={cn("min-w-[3.6rem] rounded px-1.5 py-1 text-center font-mono font-semibold tabular-nums", best === i ? "bg-ink/[0.1]" : "bg-well/30")} style={means[i] !== null && means[i]! > 1 ? { color: C.redText } : best === i ? { color: C.green } : undefined}>{fmt(means[i])}</td>
             </tr>
           ))}
         </tbody>

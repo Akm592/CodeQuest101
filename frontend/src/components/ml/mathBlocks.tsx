@@ -44,7 +44,7 @@ export const Step: React.FC<{ n: number; title: string; plain: React.ReactNode; 
         <div className="text-sm leading-relaxed text-muted-foreground">{plain}</div>
       </div>
     </div>
-    <div className="space-y-1.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[13px] leading-relaxed text-foreground/90">
+    <div className="space-y-1.5 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[13px] leading-relaxed text-foreground/90">
       {children}
     </div>
   </Surface>

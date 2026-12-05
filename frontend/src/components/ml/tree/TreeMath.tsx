@@ -39,7 +39,7 @@ const TreeMath: React.FC = () => {
         </p>
       </SectionTitle>
 
-      <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-white/[0.06] bg-black/20 p-4">
+      <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-ink/[0.06] bg-well/20 p-4">
         {LABELS.map((lab, i) => (
           <div key={i} className="flex flex-col items-center gap-1">
             <Dot label={lab} />

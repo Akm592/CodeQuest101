@@ -274,7 +274,7 @@ const BinaryTreeTraversalVisualizer = () => {
             <Button
               onClick={resetTraversal}
               disabled={isAnimating && currentStepIndex === -1} // Disable only if animating or already reset
-              className="flex items-center gap-2 border border-border bg-transparent text-muted-foreground hover:bg-white/5 hover:text-foreground font-semibold px-4 py-2 disabled:opacity-60"
+              className="flex items-center gap-2 border border-border bg-transparent text-muted-foreground hover:bg-ink/5 hover:text-foreground font-semibold px-4 py-2 disabled:opacity-60"
             >
               <RotateCcw size={18} />
               <span>Reset</span>
@@ -282,7 +282,7 @@ const BinaryTreeTraversalVisualizer = () => {
           </div>
 
           {/* SVG Visualization Area */}
-          <div className="flex justify-center items-center bg-black/20 rounded border border-border overflow-hidden" style={{ height: `${svgSize.height}px` }}>
+          <div className="flex justify-center items-center bg-well/20 rounded border border-border overflow-hidden" style={{ height: `${svgSize.height}px` }}>
              <svg width={svgSize.width} height={svgSize.height} >
                 <g>
                     {/* Render Lines */}

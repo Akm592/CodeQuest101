@@ -4,7 +4,7 @@
 // blur radii, three border alphas, five background alphas and six corner radii,
 // with no shared source. Four spellings of the same modal scrim; three
 // incompatible "floating header" bars; the same status chip written with
-// `border-white/10`, `border-white/5` and no border at all.
+// `border-ink/10`, `border-ink/5` and no border at all.
 //
 // Everything translucent in the app should come from here. If a new surface is
 // needed, add a variant rather than a new class string at the call site.
@@ -24,13 +24,13 @@ export const surfaceVariants = cva("", {
       /** Content containers: feature cards, forms, explanation blocks. */
       card: "glass",
       /** The scrim behind a modal. */
-      scrim: "bg-black/65 backdrop-blur-sm",
+      scrim: "bg-well/65 backdrop-blur-sm",
       /** The modal itself. */
       overlay: "glass-strong",
       /** Small inline badges and status pills. */
       chip: "glass-pill",
       /** Recessed area a canvas or code block sits in. */
-      well: "bg-black/30 border border-white/[0.06] shadow-[inset_0_1px_2px_rgb(0_0_0/0.4)]",
+      well: "bg-well/30 border border-ink/[0.06] shadow-[inset_0_1px_2px_rgb(0_0_0/0.4)]",
     },
     radius: {
       none: "rounded-none",

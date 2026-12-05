@@ -23,7 +23,7 @@ const ErrorMessage = React.memo(({ error, onRetry }: { error: string; onRetry?: 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -20 }}
-        className="flex items-center justify-center p-4 text-red-400 bg-red-900/20 rounded-lg mx-4 my-2"
+        className="flex items-center justify-center p-4 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/20 rounded-lg mx-4 my-2"
     >
         <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0" />
         <span className="text-sm mr-3">{error}</span>

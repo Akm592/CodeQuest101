@@ -10,6 +10,8 @@ import { Plot } from "../shared";
 import { GROUP_COLOR, TOPIC_COLOR } from "./embeddingColors";
 
 
+/** Text on a filled cell: white on strong fills in light mode, where the fill is dark. */
+const cellText = (v: number) => (Math.abs(v) > 0.5 ? "text-white dark:text-foreground" : "text-foreground");
 const cellBg = (v: number, tone = C.teal) => (v === 0 ? "transparent" : `color-mix(in srgb, ${v > 0 ? tone : C.red} ${Math.round(Math.min(1, Math.abs(v)) * 75)}%, transparent)`);
 
 // ---------------------------------------------------------------------------
@@ -36,12 +38,12 @@ export const LookupTable: React.FC<{ selected: string; onSelect: (w: string) => 
             <tr key={t.word} onClick={() => onSelect(t.word)} className={cn("cursor-pointer transition-opacity", !on && "opacity-60 hover:opacity-100")}>
               <td className="px-1 font-mono text-muted-foreground">{i}</td>
               <td className="px-1">
-                <button type="button" onClick={() => onSelect(t.word)} aria-pressed={on} className={cn("rounded px-1.5 py-0.5 text-left", on ? "bg-white/[0.12] font-semibold text-foreground" : "text-foreground")} style={{ color: on ? undefined : GROUP_COLOR[t.group] }}>
+                <button type="button" onClick={() => onSelect(t.word)} aria-pressed={on} className={cn("rounded px-1.5 py-0.5 text-left", on ? "bg-ink/[0.12] font-semibold text-foreground" : "text-foreground")} style={{ color: on ? undefined : GROUP_COLOR[t.group] }}>
                   {t.word}
                 </button>
               </td>
               {t.v.map((v, j) => (
-                <td key={j} className={cn("min-w-[3.4rem] rounded px-1.5 py-1 text-center font-mono tabular-nums text-foreground", on && "ring-1 ring-foreground/50")} style={{ background: cellBg(v) }}>
+                <td key={j} className={cn("min-w-[3.4rem] rounded px-1.5 py-1 text-center font-mono tabular-nums", cellText(v), on && "ring-1 ring-foreground/50")} style={{ background: cellBg(v) }}>
                   {v.toFixed(1)}
                 </td>
               ))}
@@ -100,7 +102,7 @@ export const NeighbourBars: React.FC<{ items: (Omit<Neighbour, "score"> & { scor
           <span className={cn("truncate", n.word === current ? "font-semibold text-foreground" : "")} style={{ color: n.word === current ? undefined : GROUP_COLOR[g] }}>
             {n.word}
           </span>
-          <span className="h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
+          <span className="h-2.5 overflow-hidden rounded-full bg-ink/[0.06]">
             <span className="block h-full rounded-full transition-all duration-300" style={{ width: `${Math.max(0, n.score ?? 0) * 100}%`, background: GROUP_COLOR[g] }} />
           </span>
           <span className="text-right font-mono tabular-nums text-foreground">{n.score === null ? "?" : n.score.toFixed(2)}</span>
@@ -147,7 +149,7 @@ export const VectorBars: React.FC<{ label: React.ReactNode; v: number[]; tone?: 
     <span className="text-right text-sm text-foreground">{label}</span>
     <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${v.length}, minmax(0, 1fr))` }}>
       {v.map((x, i) => (
-        <span key={i} title={`${DIMS[i]}: ${x.toFixed(2)}`} className="flex h-7 items-center justify-center rounded font-mono text-[11px] tabular-nums text-foreground" style={{ background: cellBg(x, tone), outline: "1px solid hsl(var(--border) / 0.5)" }}>
+        <span key={i} title={`${DIMS[i]}: ${x.toFixed(2)}`} className={cn("flex h-7 items-center justify-center rounded font-mono text-[11px] tabular-nums", cellText(x))} style={{ background: cellBg(x, tone), outline: "1px solid hsl(var(--border) / 0.5)" }}>
           {Math.abs(x) < 0.005 ? "0" : x.toFixed(1)}
         </span>
       ))}

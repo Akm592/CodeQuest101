@@ -477,7 +477,7 @@ const VectorSearchVisualizer: React.FC = () => {
                 .map(({ i, n }) => (
                   <span
                     key={i}
-                    className={`rounded-full border px-2.5 py-1 font-mono text-xs ${i === shown.layer ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground"}`}
+                    className={`rounded-full border px-2.5 py-1 font-mono text-xs ${i === shown.layer ? "border-primary bg-primary/15 text-foreground" : "border-ink/10 text-muted-foreground"}`}
                   >
                     L{i}: {n}
                   </span>
@@ -619,7 +619,7 @@ const VectorSearchVisualizer: React.FC = () => {
               ["0.70 −0.14", 142],
             ].map(([nums, code], i) => (
               <div key={i} className="flex flex-col items-center gap-1">
-                <span className="rounded-lg border border-white/10 bg-black/25 px-2 py-1 text-foreground">{nums}</span>
+                <span className="rounded-lg border border-ink/10 bg-well/25 px-2 py-1 text-foreground">{nums}</span>
                 <span className="text-muted-foreground">↓</span>
                 <span className="rounded-lg px-2 py-1 font-semibold" style={{ background: "hsl(var(--viz-compare) / 0.2)", color: C.amber }}>
                   {code}
@@ -714,7 +714,7 @@ const VectorSearchVisualizer: React.FC = () => {
                 ["LSH", "Lower", "High (many tables)", "Instant", "Easy", "Streaming data, theory", "Faiss, older systems"],
                 ["DiskANN / ScaNN", "Very high", "Mostly on SSD / compressed", "Slow", "Varies", "Billions of vectors", "Milvus, Azure, Google (ScaNN)"],
               ].map((row) => (
-                <tr key={row[0]} className="border-t border-white/[0.06]">
+                <tr key={row[0]} className="border-t border-ink/[0.06]">
                   {row.map((c, i) => (
                     <td key={i} className={`py-1.5 pr-3 ${i === 0 ? "font-semibold" : "text-muted-foreground"}`}>
                       {c}

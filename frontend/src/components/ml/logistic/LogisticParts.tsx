@@ -7,6 +7,7 @@ import { boundaryAt, features, logit, type Model, type Point2, pointLoss, predic
 import { C } from "../colors";
 import { Plot, type Scale } from "../shared";
 import { NEG, POS } from "./logisticColors";
+import { useTheme } from "../../../lib/theme";
 
 
 // ---------------------------------------------------------------------------
@@ -124,6 +125,7 @@ export const ProbabilityMap: React.FC<{ points: Point2[]; model: Model | null; s
 }) => {
   // The shading is painted pixel by pixel on a small canvas, then drawn smoothed as one image.
   const [shade, setShade] = React.useState<string | null>(null);
+  const theme = useTheme();
   React.useEffect(() => {
     if (!model) {
       setShade(null);
@@ -146,7 +148,7 @@ export const ProbabilityMap: React.FC<{ points: Point2[]; model: Model | null; s
         ctx.fillRect(i, j, 1, 1);
       }
     setShade(canvas.toDataURL());
-  }, [model, squares, threshold]);
+  }, [model, squares, threshold, theme]);
   const b = model ? boundaryAt(model, logit(threshold)) : { kind: "none" as const };
   return (
     <Plot

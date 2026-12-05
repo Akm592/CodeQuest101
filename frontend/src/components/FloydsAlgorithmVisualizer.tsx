@@ -120,7 +120,7 @@ const FloydsAlgorithmVisualizer: React.FC = () => {
           />
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border bg-black/20 py-2">
+        <div className="overflow-x-auto rounded-lg border border-border bg-well/20 py-2">
           <svg
             width={width}
             height={height}

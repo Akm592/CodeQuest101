@@ -29,8 +29,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({ language, lines, activeLin
   }, [activeLine]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
-      <div className="border-b border-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+    <div className="overflow-hidden rounded-xl border border-ink/10 bg-well/40">
+      <div className="border-b border-ink/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
         {language}
       </div>
       <div ref={boxRef} className="relative max-h-64 overflow-auto py-2 font-mono text-xs leading-relaxed">

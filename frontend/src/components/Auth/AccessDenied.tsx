@@ -3,10 +3,10 @@ import { Lock } from "lucide-react"; // Using Lock icon
 
 export const AccessDenied = () => {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-200px)] bg-gray-950 text-muted-foreground p-4 w-screen"> {/* Adjusted height and added bg */}
+    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-200px)] bg-background text-muted-foreground p-4 w-screen"> {/* Adjusted height and added bg */}
       <div className="text-center max-w-md">
           <div className="flex justify-center mb-6">
-            <div className="p-4 rounded-full bg-red-900/30 border border-destructive/50">
+            <div className="p-4 rounded-full bg-red-100 dark:bg-red-900/30 border border-destructive/50">
                 <Lock className="h-10 w-10 text-destructive" /> {/* Adjusted icon and color */}
             </div>
           </div>

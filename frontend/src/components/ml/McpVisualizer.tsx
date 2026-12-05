@@ -26,7 +26,7 @@ const JUMPS: [string, string][] = [
 
 const Prose: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="max-w-3xl space-y-3 text-[15px] leading-relaxed text-muted-foreground">{children}</div>;
 
-const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => <code className="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[13px] text-foreground">{children}</code>;
+const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => <code className="rounded bg-ink/[0.07] px-1.5 py-0.5 font-mono text-[13px] text-foreground">{children}</code>;
 
 const PRIMITIVES = [
   {
@@ -232,7 +232,7 @@ const McpVisualizer: React.FC = () => {
                       {m.mcp ? " · MCP (JSON-RPC 2.0)" : " · not MCP"}
                     </p>
                     <pre
-                      className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-black/30 p-3 font-mono text-[12px] leading-relaxed text-foreground"
+                      className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-well/30 p-3 font-mono text-[12px] leading-relaxed text-foreground"
                       style={{ borderColor: m.mcp ? C.teal : "hsl(var(--border))" }}
                     >
                       {typeof m.body === "string" ? m.body : JSON.stringify(m.body, null, 2)}

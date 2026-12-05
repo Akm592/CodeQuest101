@@ -61,12 +61,12 @@ function ExperimentFlow({ spec }: { spec: ExperimentSpec }) {
     <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1" aria-hidden="true">
       {[{ label: "Sources", Icon: FileText }, { label: "Retrieval", Icon: Database }, { label: "Answer", Icon: Sparkles }].map(({ label, Icon }, i) => <React.Fragment key={label}>
         {i > 0 && <ArrowRight className="h-3 w-3 text-primary/70" />}
-        <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-white/15 bg-[#101827] px-1 py-3"><Icon className="h-4 w-4 text-primary" /><span className="text-[10px] text-muted-foreground">{label}</span></div>
+        <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-ink/15 bg-[#f1f5f9] dark:bg-[#101827] px-1 py-3"><Icon className="h-4 w-4 text-primary" /><span className="text-[10px] text-muted-foreground">{label}</span></div>
       </React.Fragment>)}
     </div>
     <div className="flex items-center justify-between gap-2 text-xs"><span className="text-muted-foreground">{spec.id === "boundary" ? "Overlap 0" : spec.id === "two-documents" ? "Default retrieval" : `Best cosine ${before.ranked[0].score.toFixed(3)}`}</span><span style={{ color: C.amber }}>{status(before)}</span></div>
-    {spec.id !== "related" ? <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs"><span className="inline-flex items-center gap-1.5 text-muted-foreground"><ArrowDown className="h-3 w-3" />{spec.id === "boundary" ? "Overlap 1" : "Chunk 3 · top-k 3"}</span><span className="text-primary">{status(after)}</span></div>
-      : <p className="border-t border-white/10 pt-2 text-[11px] leading-relaxed text-muted-foreground">A matching topic still cannot supply a policy the handbook never states.</p>}
+    {spec.id !== "related" ? <div className="flex items-center justify-between gap-2 border-t border-ink/10 pt-2 text-xs"><span className="inline-flex items-center gap-1.5 text-muted-foreground"><ArrowDown className="h-3 w-3" />{spec.id === "boundary" ? "Overlap 1" : "Chunk 3 · top-k 3"}</span><span className="text-primary">{status(after)}</span></div>
+      : <p className="border-t border-ink/10 pt-2 text-[11px] leading-relaxed text-muted-foreground">A matching topic still cannot supply a policy the handbook never states.</p>}
   </div>;
 }
 
@@ -88,7 +88,7 @@ export function RagExperimentCards({
             radius="2xl"
             className={`flex flex-col gap-3 p-4 transition-colors ${isActive ? "border-primary/50 bg-primary/[0.04]" : ""}`}
           >
-            <div className="overflow-hidden rounded-xl border border-white/[0.06] bg-black/25 p-2">
+            <div className="overflow-hidden rounded-xl border border-ink/[0.06] bg-well/25 p-2">
               <ExperimentFlow spec={spec} />
             </div>
             <h3 className="font-semibold">{spec.title}</h3>

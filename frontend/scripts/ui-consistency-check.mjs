@@ -26,6 +26,8 @@
 //   node scripts/ui-consistency-check.mjs
 //
 // Set CHROME_PATH to reuse a Chromium already installed on the machine.
+// Set COLOR_SCHEME=light or dark (default dark) to check that theme; the site
+// follows the device setting, so run it once for each.
 
 import { readFileSync } from 'node:fs';
 
@@ -34,6 +36,7 @@ import { chromium } from 'playwright';
 import { decodePng, pixelAt } from './lib/png.mjs';
 
 const ORIGIN = process.env.ORIGIN || 'http://127.0.0.1:4173';
+const COLOR_SCHEME = process.env.COLOR_SCHEME === 'light' ? 'light' : 'dark';
 
 const VISUALIZERS = [
   'binarySearch', 'sortingAlgorithms', 'linkedList', 'longestSubarray',
@@ -72,7 +75,7 @@ function contrast(fg, bg) {
 const browser = await chromium.launch(
   process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
 );
-const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: COLOR_SCHEME });
 
 page.on('response', (res) => {
   if (res.status() === 404) badRequests.push(`${currentPath} -> 404 ${res.url()}`);
@@ -564,7 +567,7 @@ console.log('\nChat visualizations (faked backend):');
 
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     currentPath = `/chat (viz, ${w}px)`;
-    const pg = await browser.newPage({ viewport: { width: w, height: h } });
+    const pg = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: COLOR_SCHEME });
     const errors = [];
     pg.on('pageerror', (e) => errors.push(e.message));
     await pg.addInitScript((sentinel) => {
@@ -722,7 +725,7 @@ if (badRequests.length) {
 
 if (failures.length) {
   console.log(`\n${failures.length} failure(s):`);
-  failures.slice(0, 25).forEach((f) => console.log('  ', f));
+  failures.slice(0, process.env.SHOW_ALL ? Infinity : 25).forEach((f) => console.log('  ', f));
   process.exit(1);
 }
 console.log('\nAll checks passed.');

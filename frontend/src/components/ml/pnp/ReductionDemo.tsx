@@ -69,7 +69,7 @@ const ReductionDemo: React.FC = () => {
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3 text-sm leading-relaxed text-muted-foreground">
+        <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-3 text-sm leading-relaxed text-muted-foreground">
           <strong className="text-foreground">The rewrite:</strong> make one node for every item in a bracket (colour = which bracket). Join two nodes with a line if they're in <em>different</em> brackets and don't contradict
           (x and ¬x can't both be true). Now a group of <strong className="text-foreground">{g.k} nodes that are all joined to each other</strong> (a clique) picks one true item from every bracket: exactly a solution.
         </div>
@@ -82,7 +82,7 @@ const ReductionDemo: React.FC = () => {
           <Search className="h-4 w-4" /> Look for a group of {g.k}
         </button>
         {solved && (
-          <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3 text-sm" aria-live="polite">
+          <div className="rounded-xl border border-ink/[0.06] bg-well/20 p-3 text-sm" aria-live="polite">
             {clique && assignment ? (
               <>
                 <p className="flex items-center gap-2 font-semibold" style={{ color: C.green }}>
@@ -121,7 +121,7 @@ const ReductionDemo: React.FC = () => {
           {g.nodes.map((n, i) => (
             <g key={i}>
               <circle cx={pos[i].x} cy={pos[i].y} r={14} fill={CLUSTER[n.clause % CLUSTER.length]} fillOpacity={solved && !inClique.has(i) ? 0.3 : 1} stroke={inClique.has(i) ? C.green : "none"} strokeWidth={3} />
-              <text x={pos[i].x} y={pos[i].y + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill="#04181a">
+              <text x={pos[i].x} y={pos[i].y + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--primary-foreground))">
                 {litLabel(n.lit)}
               </text>
             </g>

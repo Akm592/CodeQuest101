@@ -169,7 +169,7 @@ const LinkedListVisualizer: React.FC<LinkedListVisualizerProps> = ({ onBack }) =
         <div className="space-y-2">
           <Label className="text-xs uppercase tracking-widest text-muted-foreground font-bold">List Type</Label>
           <Select onValueChange={(value: "singly" | "doubly" | "circular") => setListType(value)} value={listType} disabled={operationStatus === 'running'}>
-            <SelectTrigger className="bg-white/5 border-white/10">
+            <SelectTrigger className="bg-ink/5 border-ink/10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -187,7 +187,7 @@ const LinkedListVisualizer: React.FC<LinkedListVisualizerProps> = ({ onBack }) =
               value={inputValue}
               onChange={(e) => { setInputValue(e.target.value); setInputError(null); }}
               placeholder="Value..."
-              className="bg-white/5 border-white/10"
+              className="bg-ink/5 border-ink/10"
               disabled={operationStatus === 'running'}
             />
             <Button onClick={handleAddNode} disabled={operationStatus === 'running' || !inputValue} className="bg-primary text-primary-foreground font-bold">
@@ -269,7 +269,7 @@ const LinkedListVisualizer: React.FC<LinkedListVisualizerProps> = ({ onBack }) =
                       ${isHighlighted ? 'bg-destructive/20 border-destructive text-destructive shadow-[0_0_20px_rgba(239,68,68,0.3)]' :
                         isCurrent ? 'bg-secondary/20 border-secondary text-secondary shadow-[0_0_20px_rgba(139,92,246,0.3)]' :
                         isPrev ? 'bg-viz-pointer/20 border-viz-pointer text-viz-pointer shadow-[0_0_20px_rgba(59,130,246,0.3)]' :
-                        'bg-white/5 border-white/10 text-white'}
+                        'bg-ink/5 border-ink/10 text-foreground'}
                     `}>
                       {node.value}
                       
@@ -286,18 +286,18 @@ const LinkedListVisualizer: React.FC<LinkedListVisualizerProps> = ({ onBack }) =
 
                     {/* Arrow to Next */}
                     {index < nodes.length - 1 && (
-                      <div className="w-12 h-0.5 bg-gradient-to-r from-white/20 to-transparent relative mx-2">
-                         <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 border-t-2 border-r-2 border-white/20 rotate-45" />
+                      <div className="w-12 h-0.5 bg-gradient-to-r from-ink/20 to-transparent relative mx-2">
+                         <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 border-t-2 border-r-2 border-ink/20 rotate-45" />
                          {listType === 'doubly' && (
-                           <div className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-2 border-b-2 border-l-2 border-white/20 rotate-45" />
+                           <div className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-2 border-b-2 border-l-2 border-ink/20 rotate-45" />
                          )}
                       </div>
                     )}
 
                     {/* Circular Pointer */}
                     {listType === 'circular' && index === nodes.length - 1 && nodes.length > 0 && (
-                      <div className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-[calc(100%*3)] h-10 border-b-2 border-x-2 border-dashed border-white/10 rounded-b-3xl flex items-center justify-center">
-                         <span className="text-[8px] text-gray-600 uppercase tracking-widest font-bold">Circular Link</span>
+                      <div className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-[calc(100%*3)] h-10 border-b-2 border-x-2 border-dashed border-ink/10 rounded-b-3xl flex items-center justify-center">
+                         <span className="text-[8px] text-gray-400 dark:text-gray-600 uppercase tracking-widest font-bold">Circular Link</span>
                       </div>
                     )}
                   </motion.div>
@@ -307,7 +307,7 @@ const LinkedListVisualizer: React.FC<LinkedListVisualizerProps> = ({ onBack }) =
         </div>
 
         {/* Status Overlay */}
-        <div className="absolute bottom-6 px-6 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
+        <div className="absolute bottom-6 px-6 py-2 rounded-full bg-ink/5 border border-ink/10 backdrop-blur-md">
            <p className="text-xs font-mono text-primary flex items-center gap-2">
               {operationStatus === 'running' && <Loader2 className="h-3 w-3 animate-spin" />}
               {explanation}

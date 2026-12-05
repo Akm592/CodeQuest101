@@ -48,7 +48,7 @@ const FRAMES = buildFrames();
 const LAST = FRAMES.length - 1;
 
 const iconButton =
-  'grid h-11 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-white/10 disabled:opacity-40';
+  'grid h-11 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-ink/10 disabled:opacity-40';
 
 export const HeroDemo: React.FC = () => {
   const reduced = useReducedMotion();
@@ -89,7 +89,7 @@ export const HeroDemo: React.FC = () => {
         </Link>
       </div>
 
-      <div className="flex h-36 items-end gap-2 rounded-2xl bg-black/30 px-3 pt-3 sm:h-44" aria-hidden="true">
+      <div className="flex h-36 items-end gap-2 rounded-2xl bg-well/30 px-3 pt-3 sm:h-44" aria-hidden="true">
         {frame.values.map((value, index) => {
           const comparing = frame.compare?.includes(index) ?? false;
           const settled = index >= n - frame.settled;
@@ -112,7 +112,7 @@ export const HeroDemo: React.FC = () => {
         })}
       </div>
 
-      <pre className="mt-3 overflow-hidden rounded-2xl bg-black/30 p-3 font-mono text-[11px] leading-6 sm:text-xs" aria-hidden="true">
+      <pre className="mt-3 overflow-hidden rounded-2xl bg-well/30 p-3 font-mono text-[11px] leading-6 sm:text-xs" aria-hidden="true">
         {CODE.map((text, i) => (
           <div
             key={text}

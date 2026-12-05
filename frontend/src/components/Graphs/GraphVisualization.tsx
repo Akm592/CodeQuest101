@@ -1,6 +1,7 @@
 // src/components/Graphs/GraphVisualization.tsx
 import React, { useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useTheme } from "../../lib/theme";
 import { AlgorithmStep, Graph, NodeId, PathfindingStepState, TraversalStepState, WeightedEdge } from "./Types";
 
 // Define Node positions (could be calculated dynamically or fixed)
@@ -27,6 +28,7 @@ const GraphVisualization: React.FC<GraphVisualizationProps> = ({
   onNodeClick,
   nodePositions, // Use received positions
 }) => {
+  const dark = useTheme() === "dark";
   const nodeRadius = 18;
   const svgWidth = 600; // Reference width for positioning
   const svgHeight = 450; // Reference height for positioning
@@ -264,7 +266,7 @@ const GraphVisualization: React.FC<GraphVisualizationProps> = ({
 
               {/* Cost Label (below node) */}
               {costText && (
-                   <motion.text x={x} y={y + nodeRadius + 10} textAnchor="middle" fill="#cbd5e1" // slate-300
+                   <motion.text x={x} y={y + nodeRadius + 10} textAnchor="middle" fill={dark ? "#cbd5e1" : "#475569"} // slate-300 / slate-600
                     fontSize="9px" className="pointer-events-none select-none font-mono"
                     initial={{ opacity: 0, y: y + nodeRadius + 5 }} // Animate from slightly higher
                     animate={{ opacity: 1, y: y + nodeRadius + 10 }}
@@ -280,7 +282,7 @@ const GraphVisualization: React.FC<GraphVisualizationProps> = ({
   return (
     <svg
        width="100%" height="100%" viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-       preserveAspectRatio="xMidYMid meet" style={{ background: "#111827", borderRadius: '0.5rem' }}
+       preserveAspectRatio="xMidYMid meet" style={{ background: dark ? "#111827" : "#f8fafc", borderRadius: '0.5rem' }}
        className="overflow-hidden"
     >
       {/* Define arrowhead marker */}

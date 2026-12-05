@@ -26,7 +26,7 @@ export default function ArticlesIndex() {
             {ARTICLES.map((a) => (
               <li key={a.slug}>
                 <Surface variant="card" radius="2xl" className="p-0">
-                  <Link to={articlePath(a.slug)} className="group block space-y-3 rounded-2xl p-5 transition-colors hover:bg-white/[0.04] sm:p-6">
+                  <Link to={articlePath(a.slug)} className="group block space-y-3 rounded-2xl p-5 transition-colors hover:bg-ink/[0.04] sm:p-6">
                     <div className="flex flex-wrap gap-2">
                       {a.tags.map((t) => (
                         <span key={t} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{t}</span>

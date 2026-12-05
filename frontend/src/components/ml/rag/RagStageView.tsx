@@ -37,14 +37,14 @@ function Documents() {
     <div className="space-y-3" data-rag-documents="">
       <p className="text-sm text-muted-foreground">Our entire knowledge source is this fictional Luma Shop handbook. Read the sentences now; the same source labels follow them through the pipeline.</p>
       {RAG_DOCUMENTS.map((doc, i) => (
-        <details key={doc.id} open={i === 0} className="rounded-xl border border-white/10 border-l-2 p-3" style={{ borderLeftColor: sourceColor(doc.id) }}>
+        <details key={doc.id} open={i === 0} className="rounded-xl border border-ink/10 border-l-2 p-3" style={{ borderLeftColor: sourceColor(doc.id) }}>
           <summary className="min-h-11 cursor-pointer py-2 font-medium text-foreground">
             {doc.title} <span className="text-xs font-normal text-muted-foreground">· {doc.sentences.length} sentences</span>
           </summary>
           <ol className="mt-2 space-y-2.5 text-sm">
             {doc.sentences.map((sentence, j) => (
-              <li key={sentence.id} className="flex items-start gap-3 rounded-lg bg-white/[0.02] px-2.5 py-2">
-                <span className="mt-0.5 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">S{j + 1}</span>
+              <li key={sentence.id} className="flex items-start gap-3 rounded-lg bg-ink/[0.02] px-2.5 py-2">
+                <span className="mt-0.5 rounded bg-ink/10 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">S{j + 1}</span>
                 <span>{sentence.text}</span>
               </li>
             ))}
@@ -63,11 +63,11 @@ function Chunks({ chunks }: { chunks: RagIndexedChunk[] }) {
       {RAG_DOCUMENTS.map((doc, docIndex) => {
         const documentChunks = chunks.filter((chunk) => chunk.documentId === doc.id);
         return (
-          <details key={doc.id} open={docIndex === 0} className="rounded-xl border border-white/10 p-3">
+          <details key={doc.id} open={docIndex === 0} className="rounded-xl border border-ink/10 p-3">
             <summary className="min-h-11 cursor-pointer py-2 font-medium">{doc.title} · {documentChunks.length} chunks</summary>
             <div className="mt-3 space-y-3">
               {documentChunks.map((chunk, index) => (
-                <div key={chunk.id} className="space-y-2 rounded-xl border border-white/10 border-l-2 p-3" style={{ borderLeftColor: sourceColor(doc.id) }}>
+                <div key={chunk.id} className="space-y-2 rounded-xl border border-ink/10 border-l-2 p-3" style={{ borderLeftColor: sourceColor(doc.id) }}>
                   <p className="break-all font-mono text-[11px] text-muted-foreground">{chunk.id}</p>
                   <p className="text-sm leading-relaxed">
                     {chunk.sentenceIds.map((id) => {
@@ -101,7 +101,7 @@ function RankedPassages({ run, showSelection }: { run: RagRun; showSelection: bo
       <SimilarityRadarPlot run={run} showSelection={showSelection} />
       <ol className="space-y-3">
         {run.ranked.map((row, i) => (
-          <li key={row.chunk.id} className={cn("rounded-xl border p-3 transition-colors", showSelection && row.selected ? "border-primary/40 bg-primary/5" : "border-white/10")}>
+          <li key={row.chunk.id} className={cn("rounded-xl border p-3 transition-colors", showSelection && row.selected ? "border-primary/40 bg-primary/5" : "border-ink/10")}>
             <div className="grid grid-cols-[minmax(0,1fr)_4rem] gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium">{i + 1}. {row.chunk.source}</p>
@@ -109,8 +109,8 @@ function RankedPassages({ run, showSelection }: { run: RagRun; showSelection: bo
               </div>
               <p className="text-right font-mono text-sm tabular-nums">{row.score.toFixed(3)}</p>
             </div>
-            <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-white/5" aria-hidden="true">
-              <span className="absolute inset-y-0 left-1/2 border-l border-white/30" />
+            <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-ink/5" aria-hidden="true">
+              <span className="absolute inset-y-0 left-1/2 border-l border-ink/30" />
               <motion.span
                 className="absolute h-full rounded-full bg-primary/70"
                 initial={reduced ? undefined : { width: "0%" }}
@@ -162,7 +162,7 @@ function SelectedPassages({
               tabIndex={-1}
               className={cn(
                 "scroll-mt-24 space-y-2 rounded-xl border border-l-2 p-4 transition-all focus:outline-none focus:ring-2 focus:ring-primary",
-                isHighlighted ? "border-primary bg-primary/10 shadow-sm" : "border-white/10",
+                isHighlighted ? "border-primary bg-primary/10 shadow-sm" : "border-ink/10",
               )}
               style={{ borderLeftColor: sourceColor(chunk.documentId) }}
             >
@@ -200,7 +200,7 @@ function Prompt({ run }: { run: RagRun }) {
         ].map((block, idx) => (
           <motion.div
             key={block.step}
-            className="rounded-xl border border-white/10 border-l-2 bg-black/20 p-3 text-xs"
+            className="rounded-xl border border-ink/10 border-l-2 bg-well/20 p-3 text-xs"
             style={{ borderLeftColor: block.tone }}
             initial={reduced ? undefined : { opacity: 0, y: 6 }}
             animate={reduced ? undefined : { opacity: 1, y: 0 }}
@@ -230,8 +230,8 @@ function Answer({ run, onHoverSource }: { run: RagRun; onHoverSource?: (id: stri
             run.answer.status === "supported"
               ? "border-primary/40 bg-primary/10 text-primary"
               : run.answer.status === "partial"
-                ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
-                : "border-white/15 text-muted-foreground",
+                ? "border-amber-400/40 bg-amber-400/10 text-amber-700 dark:text-amber-300"
+                : "border-ink/15 text-muted-foreground",
           )}
         >
           {run.answer.status === "supported" ? "Evidence found" : run.answer.status === "partial" ? "Partial evidence" : "Insufficient evidence"}
@@ -286,7 +286,7 @@ export function RagStageView({ phase, run }: { phase: RagStep["phase"]; run: Rag
         <div className="space-y-4" data-rag-embedding="">
           <h3 className="font-semibold">One passage becomes 384 numbers</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">A trained MiniLM encoder produced these numbers earlier. Its weights stay fixed while encoding. This browser reads the recorded result; it does not train or run the model.</p>
-          <div className="grid items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-3.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <div className="grid items-center gap-3 rounded-xl border border-ink/10 bg-well/20 p-3.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
             <blockquote className="border-l-2 border-primary pl-3 text-sm leading-relaxed">{first.text}</blockquote>
             <div className="flex items-center justify-center">
               <span className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 font-mono text-xs font-semibold text-primary">
@@ -306,10 +306,10 @@ export function RagStageView({ phase, run }: { phase: RagStep["phase"]; run: Rag
         <div className="space-y-4" data-rag-index="">
           <h3 className="font-semibold">Store numbers, text, and source together</h3>
           <p className="text-sm text-muted-foreground">This prepared index is reused for every new question. Updating documents or chunk boundaries requires updating the affected entries. A vector database can manage this at scale; this tiny lesson uses an in-memory list.</p>
-          <div className="overflow-x-auto rounded-xl border border-white/10">
+          <div className="overflow-x-auto rounded-xl border border-ink/10">
             <table className="w-full text-left text-xs">
               <caption className="sr-only">Prepared index of chunk text, sources, and vector previews</caption>
-              <thead className="bg-white/5">
+              <thead className="bg-ink/5">
                 <tr>
                   {["Source / chunk", "Original text", "Vector fingerprint & preview"].map((label) => (
                     <th key={label} scope="col" className="px-3 py-2 font-medium">{label}</th>
@@ -318,7 +318,7 @@ export function RagStageView({ phase, run }: { phase: RagStep["phase"]; run: Rag
               </thead>
               <tbody>
                 {run.chunks.map((chunk) => (
-                  <tr key={chunk.id} className="border-t border-white/5 align-top">
+                  <tr key={chunk.id} className="border-t border-ink/5 align-top">
                     <th scope="row" className="min-w-40 px-3 py-3 font-normal">
                       <span className="block font-medium">{chunk.source}</span>
                       <span className="break-all font-mono text-[10px] text-muted-foreground">{chunk.id}</span>
@@ -343,7 +343,7 @@ export function RagStageView({ phase, run }: { phase: RagStep["phase"]; run: Rag
           <blockquote className="border-l-2 border-primary pl-3 text-lg leading-relaxed">{run.query.text}</blockquote>
           <p className="text-sm text-muted-foreground">Query just means the search question. Here, the same configured embedding model represents the question and the passages in a shared space. It can match different wording without requiring the exact same words.</p>
           <VectorPreview vector={run.queryEmbedding} label="The question’s embedding" accent={C.sky} />
-          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <div className="rounded-xl border border-ink/10 bg-well/20 p-3">
             <VectorFingerprint vector={first.embedding} label={`Compare with sample chunk (${first.source}) in the same 384-D space`} accent={C.teal} />
           </div>
           <p className="text-xs text-muted-foreground">The document index is already prepared. A real service only needs to encode the new question at this stage.</p>
@@ -370,11 +370,11 @@ export function RagStageView({ phase, run }: { phase: RagStep["phase"]; run: Rag
         <div className="space-y-6">
           <Answer run={run} onHoverSource={setActiveSourceId} />
           <SelectedPassages run={run} highlightEvidence activeSourceId={activeSourceId} />
-          <details className="rounded-xl border border-white/10 p-3">
+          <details className="rounded-xl border border-ink/10 p-3">
             <summary className="min-h-11 cursor-pointer py-2 font-medium">Inspect every similarity score and selection decision</summary>
             <div className="mt-3"><RankedPassages run={run} showSelection /></div>
           </details>
-          <details className="rounded-xl border border-white/10 p-3">
+          <details className="rounded-xl border border-ink/10 p-3">
             <summary className="min-h-11 cursor-pointer py-2 font-medium">Inspect the exact assembled prompt</summary>
             <div className="mt-3"><Prompt run={run} /></div>
           </details>

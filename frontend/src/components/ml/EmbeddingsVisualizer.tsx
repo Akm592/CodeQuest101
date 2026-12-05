@@ -252,7 +252,7 @@ const EmbeddingsVisualizer: React.FC = () => {
               <VectorBars label={a} v={toyVector(a)} />
               <VectorBars label={`− ${b}`} v={toyVector(b).map((x) => -x)} />
               <VectorBars label={`+ ${c}`} v={toyVector(c)} />
-              <div className="border-t border-white/10 pt-1.5">
+              <div className="border-t border-ink/10 pt-1.5">
                 <VectorBars label="= result" v={result.target} tone={C.amber} />
               </div>
               <VectorBars label={`${result.ranked[0].word} (nearest)`} v={toyVector(result.ranked[0].word)} tone={C.green} />
@@ -302,7 +302,7 @@ const EmbeddingsVisualizer: React.FC = () => {
               id="emb-question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-foreground"
+              className="rounded-lg border border-ink/10 bg-well/30 px-3 py-2 text-sm text-foreground"
             >
               {POINTS.filter((p) => p.kind === "question").map((p) => (
                 <option key={p.id} value={p.id}>
@@ -314,7 +314,7 @@ const EmbeddingsVisualizer: React.FC = () => {
             <p className="text-xs text-muted-foreground">Closest passages, by cosine similarity over all {REAL_DIMS} numbers:</p>
             <ol className="space-y-2">
               {topPassages.map(({ p, s }) => (
-                <li key={p.id} className="rounded-xl border border-white/[0.06] bg-black/20 p-2.5 text-xs leading-relaxed">
+                <li key={p.id} className="rounded-xl border border-ink/[0.06] bg-well/20 p-2.5 text-xs leading-relaxed">
                   <span className="mb-1 flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
                       <span className="h-2 w-2 rounded-full" style={{ background: TOPIC_COLOR[p.topic] }} />

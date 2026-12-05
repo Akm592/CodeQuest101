@@ -39,11 +39,11 @@ const TreeControls: React.FC<TreeControlsProps> = ({
         onValueChange={(value) => setTreeType(value as TreeType)}
       >
         {/* Select Trigger: Darker bg, light text, lighter border */}
-        <SelectTrigger className="w-full bg-muted text-white rounded-md border border-border hover:bg-muted/70 transition-colors focus:ring-blue-500 focus:border-viz-pointer">
+        <SelectTrigger className="w-full bg-muted text-foreground rounded-md border border-border hover:bg-muted/70 transition-colors focus:ring-blue-500 focus:border-viz-pointer">
           <SelectValue placeholder="Select a tree type" />
         </SelectTrigger>
         {/* Select Content: Darker bg, light text, lighter border */}
-        <SelectContent className="bg-muted text-white border border-border rounded-md">
+        <SelectContent className="bg-muted text-foreground border border-border rounded-md">
           <SelectItem value="binary">Binary Tree</SelectItem>
           <SelectItem value="bst">Binary Search Tree</SelectItem>
           <SelectItem value="avl">AVL Tree</SelectItem>

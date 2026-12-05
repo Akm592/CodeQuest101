@@ -51,17 +51,17 @@ export default function RagDetails() {
           </div>
           <p>This lesson uses <strong className="text-foreground">all-MiniLM-L6-v2</strong>, an embedding model with 384 output numbers. It is separate from the language model that would write an answer. Its encoder follows this path; other models can use different pooling or dimensions.</p>
           <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="MiniLM embedding creation">
-            {ENCODER_STAGES.map(([title, detail], i) => <li key={title} className="rounded-xl border border-white/10 p-3"><p className="mb-2 font-semibold text-foreground"><span className="mr-2 text-primary">{i + 1}</span>{title}</p><p className="text-xs">{detail}</p></li>)}
+            {ENCODER_STAGES.map(([title, detail], i) => <li key={title} className="rounded-xl border border-ink/10 p-3"><p className="mb-2 font-semibold text-foreground"><span className="mr-2 text-primary">{i + 1}</span>{title}</p><p className="text-xs">{detail}</p></li>)}
           </ol>
           <div className="space-y-3">
             <h3 className="font-semibold text-foreground">A recorded run of the real model</h3>
             <blockquote className="border-l-2 border-primary pl-3 text-foreground">{trace.text}</blockquote>
             <p>The table shows actual token pieces and IDs, followed by the <strong className="text-foreground">first 4 of 384 final contextual components</strong> for each token. The transformer stages above are an illustration; these values were recorded during real inference.</p>
-            <div className="overflow-x-auto rounded-xl border border-white/10">
+            <div className="overflow-x-auto rounded-xl border border-ink/10">
               <table className="w-full text-left text-xs">
                 <caption className="sr-only">Recorded MiniLM tokens and four final contextual vector components</caption>
-                <thead className="bg-white/5 text-foreground"><tr>{["Token", "ID", "Mask", "d₀", "d₁", "d₂", "d₃"].map((label) => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}</tr></thead>
-                <tbody className="font-mono tabular-nums">{trace.tokens.map((token, i) => <tr key={i} className="border-t border-white/5"><th scope="row" className="whitespace-nowrap px-3 py-2 font-normal text-foreground">{token.token}</th><td className="px-3 py-2">{token.id}</td><td className="px-3 py-2">{token.mask}</td>{token.components.map((v, j) => <td key={j} className="px-3 py-2">{n4(v)}</td>)}</tr>)}</tbody>
+                <thead className="bg-ink/5 text-foreground"><tr>{["Token", "ID", "Mask", "d₀", "d₁", "d₂", "d₃"].map((label) => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}</tr></thead>
+                <tbody className="font-mono tabular-nums">{trace.tokens.map((token, i) => <tr key={i} className="border-t border-ink/5"><th scope="row" className="whitespace-nowrap px-3 py-2 font-normal text-foreground">{token.token}</th><td className="px-3 py-2">{token.id}</td><td className="px-3 py-2">{token.mask}</td>{token.components.map((v, j) => <td key={j} className="px-3 py-2">{n4(v)}</td>)}</tr>)}</tbody>
               </table>
             </div>
             <p>The mask is 1 for tokens included in the mean and 0 for padding. This short recorded input needed no padding. Non-padding special tokens such as [CLS] and [SEP] are included, matching this model’s pooling operation.</p>
@@ -75,7 +75,7 @@ export default function RagDetails() {
             <p>For example, component 0 is {n4(trace.pooledComponents[0])} ÷ {n4(trace.pooledNorm)} = <strong className="text-foreground">{n4(trace.normalizedComponents[0])}</strong>. The search still compares all 384 components.</p>
           </div>
           <p>Query means “your search question” in this lesson. It is not the same object as an attention layer’s internal query, key, and value vectors. <a className="text-primary underline underline-offset-4" href="/visualize/attention">Explore self-attention separately.</a></p>
-          <details className="rounded-xl border border-white/10 p-3">
+          <details className="rounded-xl border border-ink/10 p-3">
             <summary className="min-h-11 cursor-pointer py-2 font-medium text-foreground">Recorded model and reproducibility</summary>
             <dl className="mt-2 grid gap-2 text-xs"><div><dt className="font-medium text-foreground">Model</dt><dd>{RAG_EMBEDDING_INFO.model}</dd></div><div><dt className="font-medium text-foreground">Artifact revision</dt><dd className="break-all font-mono">{RAG_EMBEDDING_INFO.revision}</dd></div><div><dt className="font-medium text-foreground">Corpus fingerprint</dt><dd className="break-all font-mono">{RAG_EMBEDDING_INFO.corpusSha256}</dd></div><div><dt className="font-medium text-foreground">Generation packages</dt><dd>{Object.entries(RAG_EMBEDDING_INFO.packages).map(([name, version]) => `${name} ${version}`).join(" · ")}</dd></div></dl>
             <p className="mt-3">The vectors are bundled. No model is downloaded or executed in your browser. The generation script verifies the model artifacts before creating the fixture.</p>
@@ -119,7 +119,7 @@ export default function RagDetails() {
                 <p>length(q) = 1; length(c) = 5</p>
                 <p>cosine = {cxVec.toFixed(2)} / (1 × 5) = <strong className="text-primary">{cosine.toFixed(2)}</strong></p>
               </Surface>
-              <div className="space-y-2.5 rounded-xl border border-white/10 p-3.5">
+              <div className="space-y-2.5 rounded-xl border border-ink/10 p-3.5">
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="rag-cosine-angle" className="font-medium text-foreground">Rotate vector c (angle θ)</label>
                   <output className="font-mono tabular-nums text-primary">{Math.round(angleDeg)}°</output>
@@ -138,7 +138,7 @@ export default function RagDetails() {
                       onClick={() => setAngleDeg(Number(deg))}
                       className={cn(
                         "rounded-lg border px-2.5 py-1 text-xs transition-colors",
-                        Math.abs(angleDeg - Number(deg)) < 1 ? "border-primary/60 bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:bg-white/5",
+                        Math.abs(angleDeg - Number(deg)) < 1 ? "border-primary/60 bg-primary/15 text-foreground" : "border-ink/10 text-muted-foreground hover:bg-ink/5",
                       )}
                     >
                       {label}

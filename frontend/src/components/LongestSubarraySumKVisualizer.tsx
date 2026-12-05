@@ -108,7 +108,7 @@ const LongestSubarraySumKVisualizer = () => {
           />
         </div>
 
-        <div className="flex min-h-[4.5rem] flex-wrap justify-center gap-1.5 rounded-lg border border-border bg-black/20 p-3">
+        <div className="flex min-h-[4.5rem] flex-wrap justify-center gap-1.5 rounded-lg border border-border bg-well/20 p-3">
           {arr.length > 0 ? (
             arr.map((num, i) => (
               <div key={i} className="flex flex-col items-center gap-1">

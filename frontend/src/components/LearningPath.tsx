@@ -72,7 +72,7 @@ export default function LearningPath() {
           </div>
 
           <Surface as="dl" variant="card" radius="2xl" className="glass-edge m-0 px-6 py-2 lg:flex-1">
-            <div className="border-b border-white/[0.08] py-4">
+            <div className="border-b border-ink/[0.08] py-4">
               <dd className="text-3xl font-semibold tracking-tight text-foreground">{total}</dd>
               <dt className="text-sm text-muted-foreground">Interview patterns</dt>
             </div>
@@ -133,7 +133,7 @@ export default function LearningPath() {
                   <li key={stage.id}>
                     <a
                       href={`#${stage.id}`}
-                      className="block rounded-xl px-3 py-2.5 text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                      className="block rounded-xl px-3 py-2.5 text-muted-foreground transition-colors hover:bg-ink/5 hover:text-foreground"
                     >
                       {i + 1} · {stage.title}
                     </a>

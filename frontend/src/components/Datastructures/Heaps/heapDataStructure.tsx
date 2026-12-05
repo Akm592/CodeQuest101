@@ -26,7 +26,7 @@ const HeapDataStructure = () => {
   const renderTabContent = () => {
     // Common dark theme classes
     const cardClass = "bg-muted border border-border p-4 sm:p-6 rounded-lg text-muted-foreground";
-    const codeBlockClass = "bg-black/50 p-3 rounded-md border border-border my-3 overflow-x-auto";
+    const codeBlockClass = "bg-well/50 p-3 rounded-md border border-border my-3 overflow-x-auto";
     const codeClass = "text-sm font-mono text-primary";
     const complexityClass = "text-primary font-mono text-sm";
     const sectionTitleClass = "text-lg sm:text-xl font-semibold text-primary mb-3";
@@ -340,7 +340,7 @@ function heapifyDownForSort(heap, index, heapSize, isMinHeap) {
 
         {/* Visualization Card */}
         <Card className="shadow-xl overflow-hidden mb-8 sm:mb-12">
-          <CardHeader className="border-b border-border bg-white/[0.03] p-4">
+          <CardHeader className="border-b border-border bg-ink/[0.03] p-4">
             <CardTitle className="text-lg text-foreground text-center">
               Interactive Heap Visualization
             </CardTitle>

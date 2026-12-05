@@ -5,12 +5,10 @@
 /* ---------------------------------------------------------------------------
    Design tokens
    ---------------------------------------------------------------------------
-   CodeQuest is a dark product. There used to be a `:root` and a `.dark` block
-   holding byte-identical values, which meant "light mode" did not exist: the
-   theme toggle only stripped the `dark:` variants off the ten components that
-   had them (all in the chatbot), so the chat went pale while the homepage, the
-   visualizers and the auth pages stayed dark. One palette, applied everywhere,
-   is what makes the app look like one product.
+   Two palettes: light in `:root`, dark in `.dark`. Components use tokens
+   only (never white/black with alpha), so every page switches together.
+   For hairlines and raised fills use `ink` (white on dark, slate on light);
+   for recessed panels use `well`.
 
    Accent: teal. `--primary` was cyan (180 100% 50%) while ~250 literal
    `teal-*` classes claimed the brand elsewhere; they are visibly different
@@ -19,7 +17,87 @@
 --------------------------------------------------------------------------- */
 
 @layer base {
+  /* Light is the base; `.dark` on <html> switches to the original palette.
+     index.html picks the class before first paint from the saved choice or,
+     failing that, the device setting (see lib/theme.ts). */
   :root {
+    color-scheme: light;
+    --background: 220 33% 97%;
+    --foreground: 222 47% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    /* teal-700: the dark theme's teal-400 measures under 2:1 on white. */
+    --primary: 175 77% 24%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 262 83% 58%;
+    --secondary-foreground: 0 0% 100%;
+    --secondary-bright: 263 70% 46%;
+
+    --muted: 214 32% 91%;
+    --muted-foreground: 215 19% 35%;
+
+    --accent: 175 77% 24%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-bright: 0 74% 40%;
+
+    --success: 142 72% 25%;
+    --warning: 32 95% 29%;
+
+    --border: 214 28% 84%;
+    --input: 214 28% 84%;
+    --ring: 175 77% 32%;
+
+    --radius: 0.75rem;
+
+    --surface-raised: 222 47% 11% / 0.035;
+    --surface-recessed: 215 25% 27% / 0.07;
+    --surface-overlay: 222 47% 11% / 0.45;
+    --surface-border: 222 47% 11% / 0.12;
+    --surface-border-strong: 222 47% 11% / 0.2;
+
+    /* Same hues as dark, darker shades: these double as text colours, so
+       each reaches 5:1 on the page and on its own 10% tint. */
+    --viz-idle: 215 16% 40%;
+    --viz-current: 175 77% 24%;
+    --viz-compare: 32 95% 29%;
+    --viz-swap: 0 72% 42%;
+    --viz-visited: 262 65% 53%;
+    --viz-found: 142 72% 25%;
+    --viz-pointer: 201 90% 31%;
+
+    --ink: 222 47% 11%;
+    --well: 215 25% 27%;
+    --well-k: 0.3;
+
+    --glass-bg: 0 0% 100% / 0.62;
+    --glass-bg-strong: 0 0% 100% / 0.84;
+    --glass-bg-hover: 0 0% 100% / 0.85;
+    --glass-sheen: 0 0% 100% / 0.6;
+    --glass-sheen-end: 0 0% 100% / 0.1;
+    --glass-border: 222 47% 11% / 0.1;
+    --glass-border-hover: 222 47% 11% / 0.18;
+    --glass-inset: 0 0% 100% / 0.9;
+    --glass-inset-low: 222 47% 11% / 0.03;
+    --glass-shadow: 222 47% 11% / 0.16;
+    --glass-rim: 0 0% 100% / 0.9;
+    --paper-dot: 222 47% 11% / 0.13;
+
+    --wash-1: 0.10;
+    --wash-2: 0.08;
+    --wash-3: 0.07;
+    --glow: 0;
+  }
+
+  .dark {
     /* Tells the browser the page is dark, so native controls it draws itself
        (select menus, scrollbars, date pickers) use dark colours too. Without
        it the language menu in Settings opened white with near-white text. */
@@ -84,6 +162,34 @@
     --viz-visited: 262 83% 68%;
     --viz-found: 142 71% 45%;
     --viz-pointer: 199 89% 60%;
+
+    /* Theme-aware ink and wells (see tailwind.config.js: `ink`, `well`).
+       `ink` replaces white-with-alpha for hairlines and raised fills; `well`
+       replaces black-with-alpha for recessed panels. --well-k scales the
+       alpha, so bg-well/30 is a deep well on black and a light one on white. */
+    --ink: 0 0% 100%;
+    --well: 0 0% 0%;
+    --well-k: 1;
+
+    /* Glass material */
+    --glass-bg: 222 47% 11% / 0.42;
+    --glass-bg-strong: 222 47% 8% / 0.72;
+    --glass-bg-hover: 222 47% 14% / 0.55;
+    --glass-sheen: 0 0% 100% / 0.07;
+    --glass-sheen-end: 0 0% 100% / 0.015;
+    --glass-border: 0 0% 100% / 0.1;
+    --glass-border-hover: 0 0% 100% / 0.18;
+    --glass-inset: 0 0% 100% / 0.12;
+    --glass-inset-low: 0 0% 100% / 0.02;
+    --glass-shadow: 0 0% 0% / 0.6;
+    --glass-rim: 0 0% 100% / 0.5;
+    --paper-dot: 0 0% 100% / 0.16;
+
+    /* Page washes and the text glow */
+    --wash-1: 0.16;
+    --wash-2: 0.14;
+    --wash-3: 0.10;
+    --glow: 0.5;
   }
 }
 
@@ -116,9 +222,9 @@
        place colour washes are allowed. Fixed, still, and low: it lights the
        page rather than decorating it. */
     background-image:
-      radial-gradient(40rem 30rem at 12% 8%, hsl(var(--primary) / 0.16), transparent 70%),
-      radial-gradient(36rem 28rem at 88% 22%, hsl(var(--secondary) / 0.14), transparent 70%),
-      radial-gradient(48rem 32rem at 50% 105%, hsl(205 90% 55% / 0.10), transparent 70%);
+      radial-gradient(40rem 30rem at 12% 8%, hsl(var(--primary) / var(--wash-1)), transparent 70%),
+      radial-gradient(36rem 28rem at 88% 22%, hsl(var(--secondary) / var(--wash-2)), transparent 70%),
+      radial-gradient(48rem 32rem at 50% 105%, hsl(205 90% 55% / var(--wash-3)), transparent 70%);
     background-attachment: fixed;
   }
 
@@ -140,19 +246,19 @@
   .glass,
   .glass-strong,
   .glass-pill {
-    background-color: hsl(222 47% 11% / 0.42);
-    background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.07), hsl(0 0% 100% / 0.015) 45%);
-    border: 1px solid hsl(0 0% 100% / 0.1);
+    background-color: hsl(var(--glass-bg));
+    background-image: linear-gradient(180deg, hsl(var(--glass-sheen)), hsl(var(--glass-sheen-end)) 45%);
+    border: 1px solid hsl(var(--glass-border));
     box-shadow:
-      inset 0 1px 0 hsl(0 0% 100% / 0.12),
-      inset 0 -1px 0 hsl(0 0% 100% / 0.02),
-      0 12px 40px -16px rgb(0 0 0 / 0.6);
+      inset 0 1px 0 hsl(var(--glass-inset)),
+      inset 0 -1px 0 hsl(var(--glass-inset-low)),
+      0 12px 40px -16px hsl(var(--glass-shadow));
     -webkit-backdrop-filter: blur(24px) saturate(170%);
     backdrop-filter: blur(24px) saturate(170%);
   }
 
   .glass-strong {
-    background-color: hsl(222 47% 8% / 0.72);
+    background-color: hsl(var(--glass-bg-strong));
     -webkit-backdrop-filter: blur(32px) saturate(180%);
     backdrop-filter: blur(32px) saturate(180%);
   }
@@ -172,7 +278,7 @@
     border-radius: inherit;
     padding: 1px;
     pointer-events: none;
-    background: linear-gradient(135deg, hsl(0 0% 100% / 0.5), hsl(0 0% 100% / 0) 28%, hsl(0 0% 100% / 0) 72%, hsl(var(--primary) / 0.35));
+    background: linear-gradient(135deg, hsl(var(--glass-rim)), hsl(0 0% 100% / 0) 28%, hsl(0 0% 100% / 0) 72%, hsl(var(--primary) / 0.35));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
@@ -180,7 +286,7 @@
 
   .glass-pill {
     border-radius: 9999px;
-    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.12);
+    box-shadow: inset 0 1px 0 hsl(var(--glass-inset));
   }
 
   /* Hover for interactive glass: a little more light, not a colour glow. */
@@ -188,14 +294,14 @@
     transition: background-color 200ms, border-color 200ms, transform 200ms;
   }
   .glass-hover:hover {
-    background-color: hsl(222 47% 14% / 0.55);
-    border-color: hsl(0 0% 100% / 0.18);
+    background-color: hsl(var(--glass-bg-hover));
+    border-color: hsl(var(--glass-border-hover));
   }
 }
 
 @layer utilities {
   .text-glow {
-    text-shadow: 0 0 20px hsl(var(--primary) / 0.5);
+    text-shadow: 0 0 20px hsl(var(--primary) / var(--glow));
   }
 
   .hide-scrollbar {
@@ -303,7 +409,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: radial-gradient(hsl(0 0% 100% / 0.16) 1px, transparent 1.2px);
+  background-image: radial-gradient(hsl(var(--paper-dot)) 1px, transparent 1.2px);
   background-size: 28px 28px;
   -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 40%, #000 20%, transparent 75%);
   mask-image: radial-gradient(ellipse 60% 70% at 50% 40%, #000 20%, transparent 75%);

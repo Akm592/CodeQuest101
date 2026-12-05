@@ -25,7 +25,7 @@ export const StagePanel: React.FC<{ step: LayerStep }> = ({ step }) => {
         <Row note="One row per token from here on. Everything the layer does keeps that row structure: row 3 is always about the third word.">
           <div className="flex flex-wrap gap-1.5">
             {words.map((w, i) => (
-              <span key={i} className="rounded-md border border-white/15 bg-black/30 px-2 py-1 font-mono text-sm text-foreground">
+              <span key={i} className="rounded-md border border-ink/15 bg-well/30 px-2 py-1 font-mono text-sm text-foreground">
                 <span className="mr-1 text-[10px] text-muted-foreground">{i + 1}</span>
                 {w}
               </span>

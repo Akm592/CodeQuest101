@@ -298,7 +298,7 @@ const CnnVisualizer: React.FC = () => {
                 <Caption>Feature map, 16×16 (teal +, amber −)</Caption>
               </div>
             </div>
-            <div className="min-h-[5.5rem] rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90" aria-live="polite">
+            <div className="min-h-[5.5rem] rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90" aria-live="polite">
               {hover ? (
                 <>
                   <p className="text-muted-foreground">
@@ -590,7 +590,7 @@ const CnnVisualizer: React.FC = () => {
                       <span className="font-mono tabular-nums text-muted-foreground">{params.toLocaleString()} weights</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="h-3 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                      <span className="h-3 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
                         <span className="block h-full rounded-full" style={{ width: `${r.accuracy * 100}%`, background: r.hidden ? C.amber : C.teal }} />
                       </span>
                       <span className="w-12 text-right font-mono text-sm tabular-nums text-foreground">{(r.accuracy * 100).toFixed(1)}%</span>
@@ -625,7 +625,7 @@ const CnnVisualizer: React.FC = () => {
                     const s = side as number;
                     const c = ch as number;
                     return (
-                      <tr key={name as string} className="border-t border-white/[0.06]">
+                      <tr key={name as string} className="border-t border-ink/[0.06]">
                         <td className="py-1.5 pr-3 font-sans text-foreground">{name}</td>
                         <td className="py-1.5 pr-3 text-right" style={{ color: C.amber }}>
                           {(32 * (s * s * c + 1)).toLocaleString()}

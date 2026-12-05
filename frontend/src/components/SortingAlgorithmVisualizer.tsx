@@ -148,7 +148,7 @@ const SortingAlgorithmVisualizer: React.FC<SortingAlgorithmVisualizerProps> = ({
       <div className="flex w-full max-w-5xl flex-col gap-4">
         {/* A fixed height, not h-full: on a phone the controls take most of
             the screen and a percentage height left the bars a few pixels tall. */}
-        <div className="flex h-56 w-full items-end gap-px rounded-xl border border-border bg-black/20 p-3 sm:h-80 sm:gap-1 sm:p-5">
+        <div className="flex h-56 w-full items-end gap-px rounded-xl border border-border bg-well/20 p-3 sm:h-80 sm:gap-1 sm:p-5">
           {shown.map((value, i) => {
             const mark = step?.marks[i];
             const color = mark ? MARK_CLASS[mark] : sortedSet.has(i) ? "bg-viz-found" : "bg-viz-idle/60";

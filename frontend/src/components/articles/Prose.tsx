@@ -13,7 +13,7 @@ const components: Components = {
   ul: ({ children }) => <ul className="mb-4 list-disc space-y-2 pl-6 leading-relaxed text-muted-foreground marker:text-primary/70">{children}</ul>,
   ol: ({ children }) => <ol className="mb-4 list-decimal space-y-2 pl-6 leading-relaxed text-muted-foreground marker:text-primary/70">{children}</ol>,
   blockquote: ({ children }) => <blockquote className="mb-4 border-l-2 border-primary/60 pl-4 italic text-muted-foreground">{children}</blockquote>,
-  code: ({ children }) => <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[0.9em] text-foreground">{children}</code>,
+  code: ({ children }) => <code className="rounded bg-ink/10 px-1.5 py-0.5 font-mono text-[0.9em] text-foreground">{children}</code>,
   a: ({ href = "", children }) =>
     href.startsWith("/") ? (
       <Link to={href} className="text-primary underline-offset-2 hover:underline">

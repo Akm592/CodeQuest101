@@ -147,7 +147,7 @@ const ComplexityMap: React.FC<{ initialStage?: number; initialWorld?: World }> =
   return (
     <Surface variant="card" radius="2xl" className="min-w-0 space-y-4 p-3 sm:p-5">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div className="overflow-hidden rounded-xl border border-white/[0.06] bg-black/25">
+        <div className="overflow-hidden rounded-xl border border-ink/[0.06] bg-well/25">
           <MapSvg stage={stage} world={world} />
         </div>
         <div className="flex min-w-0 flex-col gap-3">
@@ -188,7 +188,7 @@ const ComplexityMap: React.FC<{ initialStage?: number; initialWorld?: World }> =
               onClick={() => setStage(i)}
               aria-label={`Step ${i + 1}`}
               aria-current={i === stage}
-              className={cn("h-2.5 rounded-full transition-all", i === stage ? "w-6 bg-primary" : "w-2.5 bg-white/20 hover:bg-white/40")}
+              className={cn("h-2.5 rounded-full transition-all", i === stage ? "w-6 bg-primary" : "w-2.5 bg-ink/20 hover:bg-ink/40")}
             />
           ))}
         </div>

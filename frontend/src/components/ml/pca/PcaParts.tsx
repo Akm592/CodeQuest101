@@ -7,6 +7,7 @@ import * as React from "react";
 import { angleOf, BODIES, BODY_COV, BODY_MEAN, DIGIT_SIZE, lineStats, type PcaStep, symmetricEigen, unit, type Vec } from "../../../lib/ml/pca";
 import { C } from "../colors";
 import { Arrowhead, Plot } from "../shared";
+import { useTheme } from "../../../lib/theme";
 
 const DOM: [number, number] = [148, 196];
 const TICKS = [150, 160, 170, 180, 190];
@@ -191,8 +192,8 @@ export const LoadingBars: React.FC<{ names: readonly string[]; weights: number[]
         return (
           <li key={n} className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.75rem] items-center gap-2 text-xs">
             <span className="text-muted-foreground">{n}</span>
-            <span className="relative h-3 rounded-full bg-white/[0.06]">
-              <span className="absolute inset-y-0 left-1/2 w-px bg-white/20" />
+            <span className="relative h-3 rounded-full bg-ink/[0.06]">
+              <span className="absolute inset-y-0 left-1/2 w-px bg-ink/20" />
               <span
                 className="absolute inset-y-0 rounded-full"
                 style={{ left: w >= 0 ? "50%" : `${50 + w * 50}%`, width: `${Math.abs(w) * 50}%`, background: w >= 0 ? tone : C.amber, opacity: 0.9 }}
@@ -243,6 +244,7 @@ const hsl = (v: string) => getComputedStyle(document.documentElement).getPropert
  */
 export const PixelImage: React.FC<{ pixels: number[]; mode?: "ink" | "signed"; label: string; className?: string }> = ({ pixels, mode = "ink", label, className }) => {
   const ref = React.useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
   React.useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
@@ -257,7 +259,7 @@ export const PixelImage: React.FC<{ pixels: number[]; mode?: "ink" | "signed"; l
       ctx.fillStyle = `hsl(${mode === "signed" ? (v >= 0 ? pos : neg) : fg} / ${a.toFixed(3)})`;
       ctx.fillRect(i % DIGIT_SIZE, Math.floor(i / DIGIT_SIZE), 1, 1);
     });
-  }, [pixels, mode]);
+  }, [pixels, mode, theme]);
   return (
     <canvas
       ref={ref}
@@ -265,7 +267,7 @@ export const PixelImage: React.FC<{ pixels: number[]; mode?: "ink" | "signed"; l
       height={DIGIT_SIZE}
       role="img"
       aria-label={label}
-      className={`block aspect-square w-full rounded-md border border-white/[0.06] bg-black/30 ${className ?? ""}`}
+      className={`block aspect-square w-full rounded-md border border-ink/[0.06] bg-well/30 ${className ?? ""}`}
       style={{ imageRendering: "pixelated" }}
     />
   );

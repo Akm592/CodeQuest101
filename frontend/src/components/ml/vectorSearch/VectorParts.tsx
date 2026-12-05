@@ -7,12 +7,14 @@ import { type BenchPoint, type Layer, lshKey, type Lsh, PLANE_BOUND, type Vec } 
 import { C } from "../colors";
 import { Plot } from "../shared";
 import { METHOD_COLOR } from "./vectorColors";
+import { useTheme } from "../../../lib/theme";
 
 const GRID = 120;
 
 /** Paint a small canvas, one colour per pixel, and return it as an image URL. */
 function usePainted(paint: ((x: number, y: number, tone: (v: string) => string) => string | null) | null, deps: unknown[]) {
   const [img, setImg] = React.useState<string | null>(null);
+  const theme = useTheme();
   React.useEffect(() => {
     if (!paint) {
       setImg(null);
@@ -37,7 +39,7 @@ function usePainted(paint: ((x: number, y: number, tone: (v: string) => string) 
         ctx.fillRect(i, j, 1, 1);
       }
     setImg(canvas.toDataURL());
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   return img;
 }
 

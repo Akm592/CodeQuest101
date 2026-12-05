@@ -39,7 +39,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4"
+                className="fixed inset-0 flex items-center justify-center bg-well/60 backdrop-blur-sm z-50 p-4"
                 onClick={onClose}
             >
                 <motion.div
@@ -53,13 +53,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     {/* Background Glow */}
 
                     {/* Header */}
-                    <div className="relative z-10 flex items-center justify-between border-b border-white/10 p-6">
-                        <h2 className="text-xl font-bold text-white tracking-tight">
+                    <div className="relative z-10 flex items-center justify-between border-b border-ink/10 p-6">
+                        <h2 className="text-xl font-bold text-foreground tracking-tight">
                             Settings
                         </h2>
                         <button
                             onClick={onClose}
-                            className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground hover:bg-white/5 hover:text-foreground transition-colors"
+                            className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground hover:bg-ink/5 hover:text-foreground transition-colors"
                             aria-label="Close settings"
                         >
                             <X className="w-5 h-5" />
@@ -105,21 +105,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 Account
                             </label>
                             {userEmail ? (
-                                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
+                                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-ink/5 border border-ink/10">
                                     <div className="min-w-0">
                                         <p className="text-sm text-foreground truncate">{userEmail}</p>
                                         <p className="text-xs text-muted-foreground">Chats are saved to your account</p>
                                     </div>
                                     <button
                                         onClick={onSignOut}
-                                        className="shrink-0 inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+                                        className="shrink-0 inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
                                     >
                                         <LogOut className="w-4 h-4" />
                                         Sign out
                                     </button>
                                 </div>
                             ) : (
-                                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
+                                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-ink/5 border border-ink/10">
                                     <div className="min-w-0">
                                         <p className="text-sm text-foreground">Browsing as a guest</p>
                                         <p className="text-xs text-muted-foreground">Sign in to save your chat history</p>

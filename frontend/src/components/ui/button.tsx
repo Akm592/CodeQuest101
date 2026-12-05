@@ -16,7 +16,7 @@ const buttonVariants = cva(
         // button looks the same instead of each picking its own fill colour.
         outline: "glass-pill glass-hover text-foreground",
         secondary: "glass-pill glass-hover text-foreground",
-        ghost: "hover:bg-white/5 hover:text-foreground",
+        ghost: "hover:bg-ink/5 hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

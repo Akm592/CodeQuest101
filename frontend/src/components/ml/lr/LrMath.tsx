@@ -66,7 +66,7 @@ const LrMath: React.FC = () => {
                   <td>{r((p.x - mx) ** 2)}</td>
                 </tr>
               ))}
-              <tr className="border-t border-white/10 text-foreground">
+              <tr className="border-t border-ink/10 text-foreground">
                 <td colSpan={4} className="pr-3 pt-1 text-left">totals</td>
                 <td className="pr-3 pt-1">{r(sxy)}</td>
                 <td className="pt-1">{r(sxx)}</td>

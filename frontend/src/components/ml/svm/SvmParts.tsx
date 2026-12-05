@@ -9,11 +9,13 @@ import { C } from "../colors";
 import { Plot } from "../shared";
 import { labelColor } from "./svmColors";
 import { type Street, streetForLine } from "./svmStreet";
+import { useTheme } from "../../../lib/theme";
 
 const GRID = 96;
 
 function useDecisionImage(model: SvmModel | null, lo: number, hi: number) {
   const [img, setImg] = React.useState<string | null>(null);
+  const theme = useTheme();
   React.useEffect(() => {
     if (!model) {
       setImg(null);
@@ -39,7 +41,7 @@ function useDecisionImage(model: SvmModel | null, lo: number, hi: number) {
         ctx.fillRect(i, j, 1, 1);
       }
     setImg(canvas.toDataURL());
-  }, [model, lo, hi]);
+  }, [model, lo, hi, theme]);
   return img;
 }
 

@@ -79,7 +79,7 @@ export default function RagArchitecture({ phase, run, running, delayMs, onSeek }
       </div>
     </div>
     <p className="text-xs text-muted-foreground lg:hidden">Scroll the diagram sideways to follow the complete architecture.</p>
-    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0a101b]" role="region" aria-label="Scrollable architecture diagram" tabIndex={0}>
+    <div className="overflow-x-auto rounded-2xl border border-ink/10 bg-card" role="region" aria-label="Scrollable architecture diagram" tabIndex={0}>
       <div className="relative min-w-[1000px]" style={{ aspectRatio: `${WIDTH} / ${HEIGHT}`, backgroundImage: "radial-gradient(circle, rgb(148 163 184 / 0.13) 1px, transparent 1px)", backgroundSize: "20px 20px" }}>
         <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
           <defs>{[["document", C.teal], ["question", C.sky], ["answer", C.violet]].map(([name, color]) => <marker key={name} id={`${id}-${name}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill={color} /></marker>)}</defs>
@@ -96,7 +96,7 @@ export default function RagArchitecture({ phase, run, running, delayMs, onSeek }
               <path d={edge.path} fill="none" stroke={edge.color} strokeOpacity={reached ? 0.65 : 0.17} strokeWidth={1.8} markerEnd={`url(#${id}-${marker})`} />
               {active && !reduced && <>
                 <path d={edge.path} fill="none" stroke={edge.color} strokeWidth={2} strokeDasharray="5 7"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="1s" repeatCount="indefinite" /></path>
-                <circle r={4} fill={edge.color} stroke="#0a101b" strokeWidth={2}><animateMotion path={edge.path} dur={`${Math.max(0.6, delayMs / 1000)}s`} repeatCount="indefinite" /></circle>
+                <circle r={4} fill={edge.color} stroke="hsl(var(--card))" strokeWidth={2}><animateMotion path={edge.path} dur={`${Math.max(0.6, delayMs / 1000)}s`} repeatCount="indefinite" /></circle>
               </>}
               {edge.label && <text x={edge.x} y={edge.y} textAnchor="middle" fontSize={10} fill={reached ? edge.color : C.muted}>{edge.label}</text>}
             </g>;
@@ -109,7 +109,7 @@ export default function RagArchitecture({ phase, run, running, delayMs, onSeek }
           <text x={26} y={563} fontSize={11} fill={C.muted}>The original question joins the retrieved passages in the prompt.</text>
           <text x={26} y={582} fontSize={11} fill={C.muted}>Embedding numbers are used for search, not passed to the answer model.</text>
         </svg>
-        <div data-flow-input="question" className="absolute flex flex-col justify-center gap-2 rounded-xl border bg-[#101827] px-3" style={{ left: `${24 / WIDTH * 100}%`, top: `${285 / HEIGHT * 100}%`, width: `${NODE_WIDTH / WIDTH * 100}%`, height: `${NODE_HEIGHT / HEIGHT * 100}%`, borderColor: `color-mix(in srgb, ${C.sky} 35%, transparent)` }}>
+        <div data-flow-input="question" className="absolute flex flex-col justify-center gap-2 rounded-xl border bg-[#f1f5f9] dark:bg-[#101827] px-3" style={{ left: `${24 / WIDTH * 100}%`, top: `${285 / HEIGHT * 100}%`, width: `${NODE_WIDTH / WIDTH * 100}%`, height: `${NODE_HEIGHT / HEIGHT * 100}%`, borderColor: `color-mix(in srgb, ${C.sky} 35%, transparent)` }}>
           <span className="flex items-center gap-2"><MessageSquareText className="h-4 w-4 shrink-0" style={{ color: C.sky }} /><span className="text-[12px] font-semibold text-foreground">Your question</span></span>
           <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground" title={run.query.text}>{run.query.text}</span>
         </div>
@@ -117,7 +117,7 @@ export default function RagArchitecture({ phase, run, running, delayMs, onSeek }
           const active = index === current;
           const reached = index <= current;
           const Icon = node.Icon;
-          return <button key={node.phase} type="button" onClick={() => onSeek(index)} aria-label={`Go to step ${index + 1}: ${node.title}`} aria-current={active ? "step" : undefined} data-flow-node={node.phase} className={cn("absolute flex flex-col justify-center gap-2 rounded-xl border bg-[#101827] px-3 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "shadow-lg" : "hover:bg-[#152133]")} style={{ left: `${node.x / WIDTH * 100}%`, top: `${node.y / HEIGHT * 100}%`, width: `${NODE_WIDTH / WIDTH * 100}%`, height: `${NODE_HEIGHT / HEIGHT * 100}%`, borderColor: active ? node.color : reached ? `color-mix(in srgb, ${node.color} 35%, transparent)` : "rgb(255 255 255 / 0.12)", boxShadow: active ? `0 0 25px color-mix(in srgb, ${node.color} 12%, transparent)` : undefined }}>
+          return <button key={node.phase} type="button" onClick={() => onSeek(index)} aria-label={`Go to step ${index + 1}: ${node.title}`} aria-current={active ? "step" : undefined} data-flow-node={node.phase} className={cn("absolute flex flex-col justify-center gap-2 rounded-xl border bg-[#f1f5f9] dark:bg-[#101827] px-3 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "shadow-lg" : "hover:bg-[#e6ecf3] dark:hover:bg-[#152133]")} style={{ left: `${node.x / WIDTH * 100}%`, top: `${node.y / HEIGHT * 100}%`, width: `${NODE_WIDTH / WIDTH * 100}%`, height: `${NODE_HEIGHT / HEIGHT * 100}%`, borderColor: active ? node.color : reached ? `color-mix(in srgb, ${node.color} 35%, transparent)` : "rgb(255 255 255 / 0.12)", boxShadow: active ? `0 0 25px color-mix(in srgb, ${node.color} 12%, transparent)` : undefined }}>
             <span className="flex items-center gap-2"><Icon className="h-4 w-4 shrink-0" style={{ color: reached ? node.color : C.muted }} /><span className="text-[12px] font-semibold leading-tight text-foreground">{node.title}</span><span className="ml-auto text-[10px] text-muted-foreground">{index + 1}</span></span>
             <span className="text-[10px] leading-tight text-muted-foreground">{node.subtitle}</span>
             <span className={cn("truncate font-mono text-[10px] leading-tight", reached ? "text-foreground" : "text-muted-foreground")} title={reached ? payload(node.phase, run) : "Waiting for this stage"}>{reached ? payload(node.phase, run) : "Waiting for input…"}</span>

@@ -181,7 +181,7 @@ const AttentionVisualizer: React.FC = () => {
                     <td className="w-40">
                       {reached("softmax") ? (
                         <div className="flex items-center gap-2">
-                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
                             <div className="h-full rounded-full bg-viz-found" style={{ width: `${row.weights[j] * 100}%` }} />
                           </div>
                           <span className="w-9 text-right font-mono text-xs tabular-nums">{(row.weights[j] * 100).toFixed(0)}%</span>

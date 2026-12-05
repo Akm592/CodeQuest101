@@ -77,7 +77,7 @@ function optimizeAlgorithm(code) {
           >
             <div className="glass relative overflow-hidden rounded-2xl">
               {/* IDE Header */}
-              <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-3">
+              <div className="flex items-center justify-between border-b border-ink/10 bg-ink/[0.03] px-4 py-3">
                 <div className="flex space-x-2">
                   <div className="w-3 h-3 rounded-full bg-red-500/80" />
                   <div className="w-3 h-3 rounded-full bg-yellow-500/80" />

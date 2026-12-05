@@ -16,7 +16,7 @@ const DeleteSessionModal: React.FC<DeleteSessionModalProps> = ({ isOpen, onClose
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm z-50 p-4"
+                    className="fixed inset-0 flex items-center justify-center bg-well/80 backdrop-blur-sm z-50 p-4"
                     onClick={onClose}
                 >
                     <motion.div
@@ -25,7 +25,7 @@ const DeleteSessionModal: React.FC<DeleteSessionModalProps> = ({ isOpen, onClose
                         exit={{ scale: 0.9, opacity: 0, y: 20 }}
                         transition={{ type: "spring", stiffness: 350, damping: 25 }}
                         onClick={(e) => e.stopPropagation()}
-                        className="bg-background border border-white/10 p-8 rounded-2xl shadow-2xl max-w-sm w-full text-center relative overflow-hidden"
+                        className="bg-background border border-ink/10 p-8 rounded-2xl shadow-2xl max-w-sm w-full text-center relative overflow-hidden"
                     >
                         {/* Background Glow */}
                         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-32 bg-red-500/10 rounded-full blur-3xl pointer-events-none -mt-16" />
@@ -34,7 +34,7 @@ const DeleteSessionModal: React.FC<DeleteSessionModalProps> = ({ isOpen, onClose
                             <Trash2 className="w-7 h-7 text-red-500" />
                         </div>
 
-                        <h3 className="text-2xl font-bold text-white mb-2 relative z-10">Delete Session?</h3>
+                        <h3 className="text-2xl font-bold text-foreground mb-2 relative z-10">Delete Session?</h3>
                         <p className="text-muted-foreground text-sm mb-8 leading-relaxed relative z-10">
                             This conversation will be permanently removed from your history. This action cannot be undone.
                         </p>
@@ -42,7 +42,7 @@ const DeleteSessionModal: React.FC<DeleteSessionModalProps> = ({ isOpen, onClose
                         <div className="flex gap-3 relative z-10">
                             <button
                                 onClick={onClose}
-                                className="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-muted-foreground font-medium transition-colors border border-white/5"
+                                className="flex-1 py-3 rounded-xl bg-ink/5 hover:bg-ink/10 text-muted-foreground font-medium transition-colors border border-ink/5"
                             >
                                 Cancel
                             </button>

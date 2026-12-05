@@ -77,11 +77,11 @@ const ActivationExplorer: React.FC = () => {
             <Slider id="act-z" value={[z]} min={-Z} max={Z} step={0.05} onValueChange={([v]) => setZ(v)} aria-label="Input z" />
           </div>
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2">
+            <div className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2">
               <dt className="text-[11px] text-muted-foreground">Output f({z.toFixed(2)})</dt>
               <dd className="font-mono font-semibold text-viz-current">{fmt(fz)}</dd>
             </div>
-            <div className="rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2">
+            <div className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2">
               <dt className="text-[11px] text-muted-foreground">Slope f′({z.toFixed(2)})</dt>
               <dd className="font-mono font-semibold text-viz-compare">{fmt(dz)}</dd>
             </div>
@@ -131,7 +131,7 @@ const ActivationExplorer: React.FC = () => {
             that does the same thing, so stacking them gains nothing: the network can still only draw straight lines. Here's the check with
             real numbers, for the input x = ({c.x.join(", ")}):
           </p>
-          <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-xs leading-relaxed text-foreground/90">
+          <div className="space-y-1.5 rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-xs leading-relaxed text-foreground/90">
             <p>Layer 1: h = ({c.hidden.join(", ")})</p>
             <p>Layer 2: {c.W2[0]}·{c.hidden[0]} + ({c.W2[1]})·{c.hidden[1]} + {c.b2} = <span className="text-viz-current">{c.twoLayers}</span></p>
             <p className="pt-1 text-muted-foreground">One merged layer: w = ({c.w.join(", ")}), b = {c.b}</p>
@@ -151,7 +151,7 @@ const ActivationExplorer: React.FC = () => {
             {sigmoidChain.map((v, i) => (
               <div key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 text-xs">
                 <span className="text-muted-foreground">{i + 1} layer{i ? "s" : ""}</span>
-                <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-2 overflow-hidden rounded-full bg-ink/[0.06]">
                   <div className="h-full rounded-full bg-viz-compare" style={{ width: `${Math.max(v * 400, 0.6)}%` }} />
                 </div>
                 <span className="text-right font-mono tabular-nums text-foreground">{v < 0.001 ? v.toExponential(1) : v.toFixed(4)}</span>

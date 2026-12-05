@@ -43,7 +43,7 @@ export function VectorFingerprint({
       )}
       <div
         className={cn(
-          "flex items-center gap-[2px] rounded-lg border border-white/10 bg-black/25 px-1.5",
+          "flex items-center gap-[2px] rounded-lg border border-ink/10 bg-well/25 px-1.5",
           compact ? "h-6" : "h-12 px-2.5",
         )}
         role="img"
@@ -100,7 +100,7 @@ export function ChunkWindowDiagram({ chunks }: { chunks: RagIndexedChunk[] }) {
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-3.5 sm:p-4" data-rag-chunk-diagram="">
+    <div className="space-y-3 rounded-xl border border-ink/10 bg-well/20 p-3.5 sm:p-4" data-rag-chunk-diagram="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Sliding window preview</h4>
@@ -114,7 +114,7 @@ export function ChunkWindowDiagram({ chunks }: { chunks: RagIndexedChunk[] }) {
               onClick={() => setDocIndex(idx)}
               className={cn(
                 "min-h-8 rounded-lg border px-2.5 py-1 text-xs transition-colors",
-                idx === docIndex ? "border-primary/60 bg-primary/15 font-medium text-foreground" : "border-white/10 text-muted-foreground hover:bg-white/5",
+                idx === docIndex ? "border-primary/60 bg-primary/15 font-medium text-foreground" : "border-ink/10 text-muted-foreground hover:bg-ink/5",
               )}
             >
               {d.title.split(" ")[0]}
@@ -134,7 +134,7 @@ export function ChunkWindowDiagram({ chunks }: { chunks: RagIndexedChunk[] }) {
                 title={s.text}
                 className={cn(
                   "rounded-md border px-1.5 py-1 text-center font-mono text-[11px]",
-                  shared ? "border-primary/50 bg-primary/15 font-semibold text-primary" : "border-white/10 bg-white/5 text-muted-foreground",
+                  shared ? "border-primary/50 bg-primary/15 font-semibold text-primary" : "border-ink/10 bg-ink/5 text-muted-foreground",
                 )}
               >
                 S{i + 1}
@@ -152,7 +152,7 @@ export function ChunkWindowDiagram({ chunks }: { chunks: RagIndexedChunk[] }) {
             const leftPct = (startIdx / doc.sentences.length) * 100;
             const widthPct = (span / doc.sentences.length) * 100;
             return (
-              <div key={chunk.id} className="relative h-6 rounded-md bg-white/[0.03]">
+              <div key={chunk.id} className="relative h-6 rounded-md bg-ink/[0.03]">
                 <motion.div
                   className="absolute inset-y-0.5 flex items-center justify-center rounded border text-[11px] font-medium text-foreground"
                   style={{
@@ -208,7 +208,7 @@ export function SimilarityRadarPlot({ run, showSelection }: { run: RagRun; showS
   const activeNode = nodes.find((n) => n.row.chunk.id === hoveredId) ?? nodes[0];
 
   return (
-    <div className="grid items-center gap-4 rounded-xl border border-white/10 bg-black/20 p-3.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sm:p-4" data-rag-radar="">
+    <div className="grid items-center gap-4 rounded-xl border border-ink/10 bg-well/20 p-3.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sm:p-4" data-rag-radar="">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="block h-auto w-full select-none"
@@ -333,7 +333,7 @@ export function SimilarityRadarPlot({ run, showSelection }: { run: RagRun; showS
 
       {/* Active chunk readout */}
       {activeNode && (
-        <div className="space-y-2 rounded-xl border border-white/10 bg-background/60 p-3 text-xs">
+        <div className="space-y-2 rounded-xl border border-ink/10 bg-background/60 p-3 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-foreground">
               Rank #{activeNode.idx + 1} · {activeNode.row.chunk.source}

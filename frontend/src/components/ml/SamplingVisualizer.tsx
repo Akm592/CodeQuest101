@@ -106,7 +106,7 @@ const SamplingVisualizer: React.FC = () => {
         />
         <p className="text-xl leading-relaxed text-foreground sm:text-2xl">
           {prompt.text}{" "}
-          <span className={cn("inline-block min-w-[5ch] rounded-lg border px-2 text-center", picked !== undefined ? "border-viz-found bg-viz-found/15 text-foreground" : "border-dashed border-white/25 text-muted-foreground")}>
+          <span className={cn("inline-block min-w-[5ch] rounded-lg border px-2 text-center", picked !== undefined ? "border-viz-found bg-viz-found/15 text-foreground" : "border-dashed border-ink/25 text-muted-foreground")}>
             {picked !== undefined ? prompt.candidates[picked].token : "?"}
           </span>
         </p>
@@ -120,8 +120,8 @@ const SamplingVisualizer: React.FC = () => {
               {bars.map((b, i) => (
                 <li key={b.token} className="grid grid-cols-[6.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm">
                   <span className={cn("truncate font-medium", b.kept ? "text-foreground" : "text-muted-foreground line-through")}>{b.token}</span>
-                  <div className="relative h-5 overflow-hidden rounded-md bg-white/[0.05]">
-                    {minBar < 0 && <span className="absolute inset-y-0 border-l border-white/40" style={{ left: `${(-minBar / barRange) * 100}%` }} />}
+                  <div className="relative h-5 overflow-hidden rounded-md bg-ink/[0.05]">
+                    {minBar < 0 && <span className="absolute inset-y-0 border-l border-ink/40" style={{ left: `${(-minBar / barRange) * 100}%` }} />}
                     <div
                       className={cn("absolute h-full rounded-md transition-all duration-300", picked === i ? "bg-viz-found" : b.kept ? "bg-viz-current/80" : "bg-viz-idle/40")}
                       style={{ left: `${((Math.min(0, b.value) - minBar) / barRange) * 100}%`, width: `${(Math.abs(b.value) / barRange) * 100}%` }}
@@ -171,7 +171,7 @@ const SamplingVisualizer: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-x-6 gap-y-4 border-t border-white/10 pt-4">
+        <div className="flex flex-wrap gap-x-6 gap-y-4 border-t border-ink/10 pt-4">
           <SliderRow
             id="temp"
             label="Temperature"

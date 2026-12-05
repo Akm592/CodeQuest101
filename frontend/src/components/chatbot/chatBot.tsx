@@ -16,6 +16,7 @@ import ChatWelcome from "./ChatWelcome";
 import { buildVizContext, type ChatMessage, type MessageActions } from "./types";
 import { createSseParser } from "../../lib/chatStream";
 import { parseSuggestions } from "../../lib/scene/validate";
+import ThemeToggle from '../ThemeToggle';
 
 // --- Interfaces ---
 type Message = ChatMessage;
@@ -128,14 +129,6 @@ const sessionReducer = (state: SessionState, action: SessionAction): SessionStat
       return state;
   }
 };
-
-// The theme hook that used to live here has been removed along with light mode.
-//
-// It ran `documentElement.classList.remove('light', 'dark')` and then re-added a
-// class based on `localStorage` or `prefers-color-scheme`. Because it only ran
-// on this route, it stripped the app-wide `dark` class set in index.html and
-// left the chat pale while every other page stayed dark — the inconsistency
-// this pass exists to remove. The app is dark-only; index.html owns the class.
 
 // The shared instance in lib/api.ts attaches the Supabase access token and
 // retries once on 401 with a refreshed one.
@@ -898,7 +891,7 @@ const ChatInterface = () => {
               onClick={toggleSidebar}
               aria-label="Open chat history"
               aria-expanded={isSidebarOpen}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground lg:hidden"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground lg:hidden"
             >
               <PanelLeft className="h-5 w-5" />
             </button>
@@ -924,12 +917,13 @@ const ChatInterface = () => {
           </div>
 
           <div className="flex shrink-0 items-center">
+            <ThemeToggle />
             {/* The sidebar has its own New Chat; this copy is for phones, where
                 the sidebar is a closed drawer. */}
             <button
               onClick={handleNewChat}
               disabled={sessionState.isCreatingSession}
-              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-50 lg:hidden"
+              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground disabled:opacity-50 lg:hidden"
               title="New chat"
               aria-label="New chat"
             >
@@ -941,7 +935,7 @@ const ChatInterface = () => {
             </button>
             <button
               onClick={() => setShowSettingsModal(true)}
-              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+              className="grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground"
               title="Settings"
               aria-label="Settings"
             >
@@ -1065,7 +1059,7 @@ const ChatInterface = () => {
                   onClick={handleStop}
                   aria-label="Stop answering"
                   title="Stop"
-                  className="glass-pill grid h-11 w-11 shrink-0 place-items-center text-foreground transition-colors hover:bg-white/20"
+                  className="glass-pill grid h-11 w-11 shrink-0 place-items-center text-foreground transition-colors hover:bg-ink/20"
                 >
                   <Square className="h-4 w-4 fill-current" />
                 </button>

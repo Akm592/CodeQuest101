@@ -427,7 +427,7 @@ const HeapVisualization: React.FC = () => {
       </div>
       <div
         ref={sketchRef}
-        className="w-full max-w-3xl h-[400px] sm:h-[450px] border border-white/[0.06] rounded-2xl bg-black/30 mt-4 overflow-hidden"
+        className="w-full max-w-3xl h-[400px] sm:h-[450px] border border-ink/[0.06] rounded-2xl bg-well/30 mt-4 overflow-hidden"
         aria-label="Heap visualization canvas"
       />
     </div>

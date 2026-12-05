@@ -40,7 +40,7 @@ export const ForgotPassword = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-gray-950 to-black p-4 w-screen text-muted-foreground">
+    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-background to-background p-4 w-screen text-muted-foreground">
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-2 pb-6">
             {resetSent && (
@@ -59,7 +59,7 @@ export const ForgotPassword = () => {
         </CardHeader>
         <CardContent className="space-y-5">
           {error && !resetSent && ( // Show error only on the form screen
-            <div className="p-3 text-sm text-destructive bg-red-900/30 border border-destructive/30 rounded-md flex items-start gap-2">
+            <div className="p-3 text-sm text-destructive bg-red-100 dark:bg-red-900/30 border border-destructive/30 rounded-md flex items-start gap-2">
                <AlertCircle size={18} className="mt-0.5 shrink-0 text-destructive" />
                <span>{error}</span>
             </div>

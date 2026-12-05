@@ -21,7 +21,7 @@ const CELL: Record<VizTone, string> = {
   visited: "border-viz-visited/70 bg-viz-visited/20 text-foreground",
   found: "border-viz-found bg-viz-found/25 text-foreground",
   pointer: "border-viz-pointer bg-viz-pointer/20 text-foreground",
-  idle: "border-white/5 bg-transparent text-muted-foreground opacity-40",
+  idle: "border-ink/5 bg-transparent text-muted-foreground opacity-40",
 };
 const TEXT: Record<VizTone, string> = {
   current: "text-viz-current",
@@ -108,7 +108,7 @@ const Box: React.FC<{ cell: PCell; small?: boolean }> = ({ cell, small }) => (
       className={cn(
         "grid place-items-center rounded-lg border font-mono tabular-nums transition-colors duration-200",
         small ? "h-8 w-8 text-sm" : "h-10 min-w-10 px-1.5 text-sm",
-        cell.tone ? CELL[cell.tone] : "border-white/10 bg-white/[0.04] text-foreground",
+        cell.tone ? CELL[cell.tone] : "border-ink/10 bg-ink/[0.04] text-foreground",
       )}
     >
       {cell.v}
@@ -126,7 +126,7 @@ const Grid: React.FC<{ grid: NonNullable<PatternStep["grid"]> }> = ({ grid }) =>
     <div className="min-w-0">
       {grid.title && <p className="mb-1.5 font-mono text-xs text-muted-foreground">{grid.title}</p>}
       <div className="overflow-x-auto">
-        <div className="grid w-max gap-0.5 rounded-xl border border-white/10 p-1" style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
+        <div className="grid w-max gap-0.5 rounded-xl border border-ink/10 p-1" style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
           {grid.cells.flatMap((line, r) =>
             line.map((c, j) => (
               <div key={`${r}-${j}`} className={cn(b && j % b === b - 1 && j < cols - 1 && "mr-1", b && r % b === b - 1 && r < rows - 1 && "mb-1")}>
@@ -179,7 +179,7 @@ const StepView: React.FC<{ step: PatternStep }> = ({ step }) => (
                     key={e.k}
                     className={cn(
                       "inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-xs",
-                      e.tone ? CELL[e.tone] : "border-white/10 bg-white/[0.04] text-foreground",
+                      e.tone ? CELL[e.tone] : "border-ink/10 bg-ink/[0.04] text-foreground",
                     )}
                   >
                     <span className="font-semibold">{e.k}</span>

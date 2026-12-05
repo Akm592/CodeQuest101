@@ -45,7 +45,7 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsSidebarOpen(false)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 lg:hidden"
+              className="fixed inset-0 bg-well/60 backdrop-blur-sm z-30 lg:hidden"
             />
             <motion.aside
               initial={{ x: -320 }}
@@ -54,7 +54,7 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
               className="fixed inset-y-0 left-0 lg:relative w-[280px] sm:w-80 h-dvh lg:h-full glass-strong !rounded-none !border-y-0 !border-l-0 !shadow-none z-40 lg:z-20 flex flex-col"
             >
-              <div className="p-4 sm:p-6 border-b border-white/10 flex items-center justify-between">
+              <div className="p-4 sm:p-6 border-b border-ink/10 flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-foreground">
                   Algorithm Info
                 </h2>
@@ -62,7 +62,7 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
                   variant="ghost" 
                   size="icon" 
                   onClick={() => setIsSidebarOpen(false)}
-                  className="hover:bg-white/5"
+                  className="hover:bg-ink/5"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
@@ -72,8 +72,8 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
                 <div className="p-4 sm:p-6">
                   <Tabs defaultValue="guide" className="w-full">
                     <TabsList className="glass-pill mb-6 grid h-11 w-full grid-cols-2 p-1">
-                      <TabsTrigger value="guide" className="rounded-full text-xs data-[state=active]:bg-white/[0.12] data-[state=active]:text-foreground">Guide</TabsTrigger>
-                      <TabsTrigger value="code" className="rounded-full text-xs data-[state=active]:bg-white/[0.12] data-[state=active]:text-foreground">Code</TabsTrigger>
+                      <TabsTrigger value="guide" className="rounded-full text-xs data-[state=active]:bg-ink/[0.12] data-[state=active]:text-foreground">Guide</TabsTrigger>
+                      <TabsTrigger value="code" className="rounded-full text-xs data-[state=active]:bg-ink/[0.12] data-[state=active]:text-foreground">Code</TabsTrigger>
                     </TabsList>
                     
                     <TabsContent value="guide" className="space-y-6">
@@ -88,11 +88,11 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
 
                       {complexity && (
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="p-2 sm:p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                          <div className="p-2 sm:p-3 rounded-xl bg-ink/5 border border-ink/10 text-center">
                             <p className="text-[9px] uppercase tracking-wider text-muted-foreground mb-1">Time</p>
                             <p className="font-mono text-xs text-primary">{complexity.time}</p>
                           </div>
-                          <div className="p-2 sm:p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                          <div className="p-2 sm:p-3 rounded-xl bg-ink/5 border border-ink/10 text-center">
                             <p className="text-[9px] uppercase tracking-wider text-muted-foreground mb-1">Space</p>
                             <p className="font-mono text-xs text-secondary">{complexity.space}</p>
                           </div>
@@ -101,7 +101,7 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
                     </TabsContent>
 
                     <TabsContent value="code">
-                      <div className="rounded-xl bg-black/40 border border-white/10 p-3 overflow-x-auto">
+                      <div className="rounded-xl bg-well/40 border border-ink/10 p-3 overflow-x-auto">
                         <pre className="text-[10px] sm:text-xs font-mono text-muted-foreground leading-relaxed">
                           <code>{pseudocode || "// Pseudocode coming soon..."}</code>
                         </pre>
@@ -130,7 +130,7 @@ const VisualizerLayout: React.FC<VisualizerLayoutProps> = ({
                 size="icon"
                 onClick={() => setIsSidebarOpen(true)}
                 aria-label="Show algorithm info"
-                className="shrink-0 hover:bg-white/5"
+                className="shrink-0 hover:bg-ink/5"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </Button>

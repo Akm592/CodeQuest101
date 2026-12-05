@@ -32,7 +32,7 @@ export const TokenChip: React.FC<{ text: string; id?: number; ring?: boolean; gl
 export const WordTokens: React.FC<{ word: string; count: number; tokens: string[]; ringPair?: Pair; glowToken?: string }> = ({ word, count, tokens, ringPair, glowToken }) => {
   const ringAt = pairPositions(tokens, ringPair);
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-2.5 py-1.5" aria-label={`${word}, ${count} times: ${tokens.join(" ")}`}>
+    <div className="flex items-center gap-2 rounded-xl border border-ink/[0.06] bg-well/20 px-2.5 py-1.5" aria-label={`${word}, ${count} times: ${tokens.join(" ")}`}>
       <div className="flex flex-wrap gap-1">
         {tokens.map((t, i) => (
           <TokenChip key={i} text={t} ring={ringAt.has(i)} glow={glowToken !== undefined && t === glowToken} />

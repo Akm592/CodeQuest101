@@ -57,7 +57,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink/10 bg-ink/5 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground"
     >
       {copied ? <Check className="h-3.5 w-3.5 text-viz-found" /> : <Copy className="h-3.5 w-3.5" />}
       {copied ? "Copied" : "Copy code"}
@@ -126,14 +126,14 @@ export const AlgorithmGuidePanel: React.FC<AlgorithmGuideProps> = ({ guide, acti
                   aria-current={active ? "step" : undefined}
                   className={cn(
                     "rounded-xl border p-3 transition-colors duration-200",
-                    active ? "border-primary/50 bg-primary/10" : "border-white/5 bg-white/[0.02]",
+                    active ? "border-primary/50 bg-primary/10" : "border-ink/5 bg-ink/[0.02]",
                   )}
                 >
                   <div className="flex items-start gap-3">
                     <span
                       className={cn(
                         "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full font-mono text-xs font-bold",
-                        active ? "bg-primary text-primary-foreground" : "bg-white/10 text-muted-foreground",
+                        active ? "bg-primary text-primary-foreground" : "bg-ink/10 text-muted-foreground",
                       )}
                     >
                       {i + 1}
@@ -144,7 +144,7 @@ export const AlgorithmGuidePanel: React.FC<AlgorithmGuideProps> = ({ guide, acti
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stage.detail}</p>
                       {stage.pseudo && (
-                        <code className="mt-2 block overflow-x-auto whitespace-pre rounded-md bg-black/40 px-2 py-1 font-mono text-[11px] text-secondary-bright">
+                        <code className="mt-2 block overflow-x-auto whitespace-pre rounded-md bg-well/40 px-2 py-1 font-mono text-[11px] text-secondary-bright">
                           {stage.pseudo}
                         </code>
                       )}
@@ -159,7 +159,7 @@ export const AlgorithmGuidePanel: React.FC<AlgorithmGuideProps> = ({ guide, acti
         {/* The concept, the traps, and the code. */}
         <section className="min-w-0">
           <Tabs defaultValue="concept">
-            <TabsList className="mb-4 grid h-auto w-full grid-cols-3 bg-white/5">
+            <TabsList className="mb-4 grid h-auto w-full grid-cols-3 bg-ink/5">
               <TabsTrigger value="concept" className="py-2 text-xs sm:text-sm">Concept</TabsTrigger>
               <TabsTrigger value="pitfalls" className="py-2 text-xs sm:text-sm">Pitfalls & tips</TabsTrigger>
               <TabsTrigger value="python" className="py-2 text-xs sm:text-sm">Python</TabsTrigger>
@@ -181,12 +181,12 @@ export const AlgorithmGuidePanel: React.FC<AlgorithmGuideProps> = ({ guide, acti
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <div className="rounded-xl border border-ink/10 bg-ink/[0.03] p-4">
                 <div className="mb-2 flex flex-wrap gap-2">
-                  <span className="rounded-full bg-white/5 px-3 py-1 font-mono text-xs text-primary">
+                  <span className="rounded-full bg-ink/5 px-3 py-1 font-mono text-xs text-primary">
                     time {guide.complexity.time}
                   </span>
-                  <span className="rounded-full bg-white/5 px-3 py-1 font-mono text-xs text-secondary-bright">
+                  <span className="rounded-full bg-ink/5 px-3 py-1 font-mono text-xs text-secondary-bright">
                     space {guide.complexity.space}
                   </span>
                 </div>
@@ -218,7 +218,7 @@ export const AlgorithmGuidePanel: React.FC<AlgorithmGuideProps> = ({ guide, acti
                 <p className="text-xs text-muted-foreground">A complete solution you can run as-is.</p>
                 <CopyButton text={guide.python} />
               </div>
-              <pre className="max-h-[32rem] overflow-auto rounded-xl border border-white/10 bg-black/40 p-4 font-mono text-xs leading-relaxed text-foreground/90">
+              <pre className="max-h-[32rem] overflow-auto rounded-xl border border-ink/10 bg-well/40 p-4 font-mono text-xs leading-relaxed text-foreground/90">
                 <code>{guide.python}</code>
               </pre>
             </TabsContent>

@@ -12,7 +12,7 @@ export const ROLE_CLASSES: Record<HighlightRole | "none", string> = {
   current: "border-viz-current bg-viz-current/20",
   window: "border-viz-pointer/70 bg-viz-pointer/15",
   visited: "border-viz-visited/60 bg-viz-visited/10",
-  none: "border-white/10 bg-white/[0.04]",
+  none: "border-ink/10 bg-ink/[0.04]",
 };
 
 export const ROLE_LABELS: Record<HighlightRole, string> = {

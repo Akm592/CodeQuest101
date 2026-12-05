@@ -85,8 +85,8 @@ const SessionItem = React.memo<{
     <div
       className={`group mb-2 grid grid-cols-[1fr_auto] items-center rounded-xl transition-all duration-200
         ${isSelected
-          ? "border border-white/15 bg-white/[0.08] shadow-[inset_0_1px_0_hsl(0_0%_100%/0.1)]"
-          : "border border-transparent hover:border-white/10 hover:bg-white/[0.04]"
+          ? "border border-ink/15 bg-ink/[0.08] shadow-[inset_0_1px_0_hsl(0_0%_100%/0.1)]"
+          : "border border-transparent hover:border-ink/10 hover:bg-ink/[0.04]"
         }
         ${isDeleting ? "scale-95 opacity-50" : "opacity-100"}
       `}
@@ -98,7 +98,7 @@ const SessionItem = React.memo<{
         className="flex min-h-[56px] min-w-0 items-center rounded-xl p-3 text-left focus:outline-none"
         title={displayName}
       >
-        <div className={`mr-3 rounded-lg p-2 transition-colors ${isSelected ? "bg-primary/20 text-primary" : "bg-white/5 text-muted-foreground"}`}>
+        <div className={`mr-3 rounded-lg p-2 transition-colors ${isSelected ? "bg-primary/20 text-primary" : "bg-ink/5 text-muted-foreground"}`}>
           <MessageCircle className="w-4 h-4" />
         </div>
         <div className="flex-1 min-w-0">
@@ -188,7 +188,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = React.memo(({
     <>
       {/* Scrim behind the drawer on phones. */}
       <div
-        className={`fixed inset-0 z-30 bg-black/65 backdrop-blur-sm transition-opacity duration-300 lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        className={`fixed inset-0 z-30 bg-well/65 backdrop-blur-sm transition-opacity duration-300 lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -204,9 +204,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = React.memo(({
         {/* Header */}
         {/* 64px, the same as the chat header, so the two bottom borders form
             one line. The brand matches the rest of the site and leads home. */}
-        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-ink/10 px-4">
           <Link to="/" className="flex min-w-0 items-center gap-2 rounded-lg text-lg font-bold text-primary transition-opacity hover:opacity-90">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-primary/30 bg-primary/20 font-mono text-base text-primary">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-primary/30 bg-primary/10 dark:bg-primary/20 font-mono text-base text-primary">
               {"{}"}
             </span>
             <span className="truncate">CodeQuest101</span>
@@ -216,7 +216,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = React.memo(({
           <button
             onClick={onClose}
             aria-label="Close chat history"
-            className="-mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground lg:hidden"
+            className="-mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/5 hover:text-foreground lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
@@ -243,7 +243,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = React.memo(({
 
           {sortedSessions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white/5">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-ink/5">
                 <FolderOpen className="h-5 w-5 text-muted-foreground" />
               </div>
               <p className="text-sm text-muted-foreground">No history yet</p>

@@ -6,7 +6,7 @@ import Footer from './Footer'; // Assumes Footer.tsx is the updated dark version
 const AboutPage = () => {
   return (
     // Use dark base background for the page
-    <div className="min-h-screen bg-gray-950 text-muted-foreground overflow-x-hidden relative w-screen flex flex-col">
+    <div className="min-h-screen bg-background text-muted-foreground overflow-x-hidden relative w-screen flex flex-col">
       {/* Header */}
       <Header /> {/* Renders the dark theme header */}
 
@@ -38,7 +38,7 @@ const AboutPage = () => {
           </div>
 
           {/* Vision Section */}
-          <section className="bg-gray-900 rounded-xl shadow-lg ring-1 ring-gray-700/50 p-8 mb-12 transform transition hover:shadow-primary/20 duration-300 hover:-translate-y-1">
+          <section className="bg-card rounded-xl shadow-lg ring-1 ring-border p-8 mb-12 transform transition hover:shadow-primary/20 duration-300 hover:-translate-y-1">
             <h2 className="text-3xl font-bold text-foreground mb-6 flex items-center">
               <BookOpen className="mr-3 text-primary" size={28} /> {/* Accent color */}
               Our Vision
@@ -54,7 +54,7 @@ const AboutPage = () => {
           {/* Features Section */}
           <section className="mb-12 grid md:grid-cols-2 gap-8">
             {/* Interactive Visualizations Card */}
-            <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-xl shadow-lg ring-1 ring-primary/30 p-8 text-foreground transform transition hover:-translate-y-1 hover:shadow-xl hover:shadow-primary/20 duration-300">
+            <div className="bg-gradient-to-br from-card to-muted rounded-xl shadow-lg ring-1 ring-primary/30 p-8 text-foreground transform transition hover:-translate-y-1 hover:shadow-xl hover:shadow-primary/20 duration-300">
               <h3 className="text-2xl font-bold mb-4 flex items-center text-foreground">
                 <Code className="mr-3 text-primary" size={24} /> {/* Accent color */}
                 Interactive Visualizations
@@ -64,7 +64,7 @@ const AboutPage = () => {
               </p>
             </div>
             {/* Smart Chatbot Card */}
-            <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-xl shadow-lg ring-1 ring-blue-600/30 p-8 text-foreground transform transition hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-800/20 duration-300">
+            <div className="bg-gradient-to-br from-card to-muted rounded-xl shadow-lg ring-1 ring-blue-600/30 p-8 text-foreground transform transition hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-800/20 duration-300">
               <h3 className="text-2xl font-bold mb-4 flex items-center text-foreground">
                 <MessageSquare className="mr-3 text-viz-pointer" size={24} /> {/* Different accent for variety */}
                 Smart Chatbot Assistance
@@ -76,15 +76,15 @@ const AboutPage = () => {
           </section>
 
           {/* Origin Section */}
-          <section className="bg-gray-900 rounded-xl shadow-lg ring-1 ring-gray-700/50 p-8 mb-12 transform transition hover:shadow-indigo-900/30 duration-300 hover:-translate-y-1">
+          <section className="bg-card rounded-xl shadow-lg ring-1 ring-border p-8 mb-12 transform transition hover:shadow-indigo-900/30 duration-300 hover:-translate-y-1">
             <h2 className="text-3xl font-bold text-foreground mb-8 flex items-center">
-              <Coffee className="mr-3 text-amber-400" size={28} /> {/* Different accent */}
+              <Coffee className="mr-3 text-amber-600 dark:text-amber-400" size={28} /> {/* Different accent */}
               Our Story
             </h2>
             <div className="flex flex-col md:flex-row items-center gap-8 md:gap-12">
               <div className="flex-shrink-0">
                 {/* Placeholder image or initials circle */}
-                <div className="w-40 h-40 md:w-48 md:h-48 mx-auto bg-gradient-to-br from-primary to-indigo-700 rounded-full flex items-center justify-center text-white text-5xl font-bold ring-4 ring-gray-700 shadow-lg">
+                <div className="w-40 h-40 md:w-48 md:h-48 mx-auto bg-gradient-to-br from-primary to-indigo-700 rounded-full flex items-center justify-center text-white text-5xl font-bold ring-4 ring-border shadow-lg">
                   AM
                 </div>
               </div>
@@ -126,7 +126,7 @@ const AboutPage = () => {
           </section>
 
           {/* Open Source Section */}
-          <section className="bg-gradient-to-br from-gray-900 to-black rounded-xl shadow-xl ring-1 ring-gray-700 p-8 mb-12 text-foreground transform transition hover:shadow-lg hover:shadow-gray-800/40 duration-300">
+          <section className="bg-gradient-to-br from-card to-background rounded-xl shadow-xl ring-1 ring-border p-8 mb-12 text-foreground transform transition hover:shadow-lg hover:shadow-gray-800/40 duration-300">
             <h2 className="text-3xl font-bold mb-6 flex items-center text-foreground">
               <Github className="mr-3" size={28} />
               Open Source & Community

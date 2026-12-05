@@ -38,7 +38,7 @@ export const Resources: React.FC<{ id: string; items: Resource[] }> = ({ id, ite
         return (
           <li key={r.url} className="min-w-0">
             <Surface variant="card" radius="2xl" className="h-full p-0">
-              <a href={r.url} target="_blank" rel="noopener noreferrer" className="group flex h-full flex-col gap-1.5 rounded-2xl p-4 transition-colors hover:bg-white/[0.04]">
+              <a href={r.url} target="_blank" rel="noopener noreferrer" className="group flex h-full flex-col gap-1.5 rounded-2xl p-4 transition-colors hover:bg-ink/[0.04]">
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Icon className="h-3.5 w-3.5 text-primary" />
                   {label} · {r.source}

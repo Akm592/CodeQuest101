@@ -181,7 +181,7 @@ export const MetricTiles: React.FC<{ metrics: Metrics; active?: MetricKey; onHov
           onMouseLeave={() => onHover?.(null)}
           className={cn(
             "rounded-xl border px-3 py-2 transition-all duration-300",
-            active === k ? "border-foreground/60 bg-white/[0.08]" : "border-white/[0.06] bg-black/20",
+            active === k ? "border-foreground/60 bg-ink/[0.08]" : "border-ink/[0.06] bg-well/20",
           )}
         >
           <dt className="text-xs text-muted-foreground">

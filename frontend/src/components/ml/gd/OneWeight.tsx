@@ -120,7 +120,7 @@ const OneWeight: React.FC<{ onStep?: (step: Gd1dStep | null) => void }> = ({ onS
 
         <Surface variant="card" radius="2xl" className="flex min-w-0 flex-col gap-3 p-4">
           <p className="text-xs text-muted-foreground">Every step so far</p>
-          <div className="max-h-72 overflow-auto rounded-xl border border-white/[0.06] bg-black/20">
+          <div className="max-h-72 overflow-auto rounded-xl border border-ink/[0.06] bg-well/20">
             <table className="w-full text-right font-mono text-xs tabular-nums">
               <thead className="sticky top-0 bg-card text-[11px] text-muted-foreground">
                 <tr>
@@ -142,7 +142,7 @@ const OneWeight: React.FC<{ onStep?: (step: Gd1dStep | null) => void }> = ({ onS
               </tbody>
             </table>
           </div>
-          <p className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="rounded-xl border border-ink/[0.06] bg-ink/[0.03] p-3 text-xs leading-relaxed text-muted-foreground">
             <span className="font-medium text-foreground">Learning rate {lr}: </span>
             {lrVerdict(lr)}
           </p>

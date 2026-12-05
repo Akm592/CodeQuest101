@@ -16,7 +16,7 @@ const FIT_STYLE: Record<Fit, { color: string; Icon: React.ComponentType<{ classN
 };
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid gap-1 border-t border-white/[0.06] py-2.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">
+  <div className="grid gap-1 border-t border-ink/[0.06] py-2.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">
     <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</dt>
     <dd className="text-sm leading-relaxed text-foreground">{children}</dd>
   </div>
@@ -42,7 +42,7 @@ export const DataFitCard: React.FC<{ page: VisualizationKey }> = ({ page }) => {
             const s = fit.suits[kind.key];
             const { color, Icon } = FIT_STYLE[s.fit];
             return (
-              <li key={kind.key} className="rounded-xl border border-white/[0.06] bg-black/20 p-3">
+              <li key={kind.key} className="rounded-xl border border-ink/[0.06] bg-well/20 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-foreground">{kind.label}</span>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color }}>

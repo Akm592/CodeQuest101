@@ -58,7 +58,7 @@ export const AuthCallback = () => {
   // Still loading auth state (handled by AuthContext ideally)
   if (isLoading) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-gray-950 to-black text-muted-foreground w-screen p-4">
+        <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-background to-background text-muted-foreground w-screen p-4">
             <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
             <p>Processing authentication...</p>
         </div>
@@ -72,8 +72,8 @@ export const AuthCallback = () => {
 
   // Authentication failed or no user found after processing
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-gray-950 to-black text-muted-foreground w-screen p-4">
-        <div className="text-center max-w-md p-6 bg-gray-900 border border-border rounded-lg shadow-xl">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-background to-background text-muted-foreground w-screen p-4">
+        <div className="text-center max-w-md p-6 bg-card border border-border rounded-lg shadow-xl">
             <AlertTriangle className="h-12 w-12 text-destructive mx-auto mb-4" />
             <h1 className="text-2xl font-bold text-foreground mb-2">Authentication Failed</h1>
             <p className="text-muted-foreground mb-6">

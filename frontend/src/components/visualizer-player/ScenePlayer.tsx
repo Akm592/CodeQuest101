@@ -76,7 +76,7 @@ const VariablesPanel: React.FC<{ variables: Variable[]; previous: Variable[] }> 
               key={v.name}
               className={cn(
                 "rounded-lg border px-2.5 py-1.5 font-mono text-xs text-foreground transition-colors duration-300",
-                changed ? "border-viz-compare bg-viz-compare/15" : "border-white/10 bg-white/[0.04]",
+                changed ? "border-viz-compare bg-viz-compare/15" : "border-ink/10 bg-ink/[0.04]",
               )}
             >
               <span className="text-muted-foreground">{v.name}</span> = {v.value}
@@ -120,7 +120,7 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
           {/* The structures */}
-          <div className="min-w-0 space-y-5 rounded-2xl border border-white/5 bg-black/30 p-4 sm:p-5">
+          <div className="min-w-0 space-y-5 rounded-2xl border border-ink/5 bg-well/30 p-4 sm:p-5">
             {drawable.map((spec) => {
               const Renderer = RENDERERS[spec.type as keyof typeof RENDERERS];
               const stepIndex = Math.max(index, 0);
@@ -138,7 +138,7 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
               );
             })}
             {rolesUsed.length > 0 && (
-              <ul className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-white/5 pt-3" aria-label="Colour key">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-ink/5 pt-3" aria-label="Colour key">
                 {rolesUsed.map((role) => (
                   <li key={role} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span className={cn("h-3 w-3 rounded-sm border", ROLE_CLASSES[role])} aria-hidden="true" />
@@ -189,7 +189,7 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
         </div>
       </div>
 
-      <footer className="shrink-0 border-t border-white/10 bg-card/80 p-3 sm:px-6 sm:py-4">
+      <footer className="shrink-0 border-t border-ink/10 bg-card/80 p-3 sm:px-6 sm:py-4">
         <VisualizerControls
           status={player.status}
           onPlay={player.play}
@@ -268,7 +268,7 @@ class SceneBoundary extends React.Component<
           <button
             type="button"
             onClick={this.props.onClose}
-            className="mt-4 inline-flex h-11 items-center rounded-xl border border-white/15 px-5 text-sm font-semibold text-foreground hover:bg-white/10"
+            className="mt-4 inline-flex h-11 items-center rounded-xl border border-ink/15 px-5 text-sm font-semibold text-foreground hover:bg-ink/10"
           >
             Close
           </button>
@@ -337,7 +337,7 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-well/70 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -349,9 +349,9 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
         aria-labelledby={titleId}
         tabIndex={-1}
         data-scene-player=""
-        className="flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border-white/10 bg-popover text-foreground outline-none sm:h-[92dvh] sm:rounded-2xl sm:border"
+        className="flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border-ink/10 bg-popover text-foreground outline-none sm:h-[92dvh] sm:rounded-2xl sm:border"
       >
-        <header className="flex shrink-0 items-start gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
+        <header className="flex shrink-0 items-start gap-3 border-b border-ink/10 px-4 py-3 sm:px-6">
           <Sparkles className="mt-1 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-base font-semibold leading-snug sm:text-lg">{sceneTitle}</h2>
@@ -363,7 +363,7 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
             type="button"
             onClick={onClose}
             aria-label="Close visualization"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground"
           >
             <X className="h-5 w-5" />
           </button>
@@ -390,7 +390,7 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-5 inline-flex h-11 items-center rounded-xl border border-white/15 px-5 text-sm font-semibold text-foreground hover:bg-white/10"
+                className="mt-5 inline-flex h-11 items-center rounded-xl border border-ink/15 px-5 text-sm font-semibold text-foreground hover:bg-ink/10"
               >
                 Back to the chat
               </button>

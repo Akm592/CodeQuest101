@@ -146,7 +146,7 @@ const MaskDemo: React.FC = () => {
                 className={cn(
                   "min-h-9 rounded-full px-3.5 text-sm transition-colors",
                   causal === o.v
-                    ? "bg-white/[0.14] font-medium text-foreground"
+                    ? "bg-ink/[0.14] font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -283,7 +283,7 @@ const MultiHead: React.FC = () => (
     </SectionTitle>
     <Surface variant="card" radius="2xl" className="space-y-4 p-4 sm:p-5">
       <HeadsFigure />
-      <div className="space-y-1.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[13px] leading-relaxed text-foreground/90">
+      <div className="space-y-1.5 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[13px] leading-relaxed text-foreground/90">
         <p className="whitespace-nowrap">
           head_i = Attention(Q·W_i^Q, K·W_i^K, V·W_i^V)
         </p>
@@ -398,7 +398,7 @@ const OrderDemo: React.FC = () => {
           <h3 className="font-semibold text-foreground">
             Same words, opposite meaning, same answer
           </h3>
-          <div className="space-y-1.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90">
+          <div className="space-y-1.5 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90">
             <p className="whitespace-nowrap">
               “{s1}”: chased → {v(a1.out[i1])}
             </p>
@@ -416,7 +416,7 @@ const OrderDemo: React.FC = () => {
           <h3 className="font-semibold text-foreground">
             The paper's fix: add a wave pattern for each position
           </h3>
-          <div className="space-y-1 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90">
+          <div className="space-y-1 overflow-x-auto rounded-xl border border-ink/[0.06] bg-well/25 p-3 font-mono text-[12px] leading-relaxed text-foreground/90">
             <p className="whitespace-nowrap">
               PE(pos, 2i) = sin(pos / 10000^(2i / d_model))
             </p>
