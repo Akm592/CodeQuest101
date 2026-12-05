@@ -12,6 +12,13 @@ on:
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    # Env vars only need to be present, not valid. The route tests render the
+    # whole app, which creates the Supabase client at import time, so Test
+    # needs them as much as Build does.
+    env:
+      VITE_API_URL: http://localhost:8000
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: example-anon-key
     defaults:
       run:
         working-directory: frontend
@@ -53,9 +60,4 @@ jobs:
         run: python3 scripts/check_guide_solutions.py
 
       - name: Build
-        # Build-time env vars only need to be present, not valid.
-        env:
-          VITE_API_URL: http://localhost:8000
-          VITE_SUPABASE_URL: https://example.supabase.co
-          VITE_SUPABASE_ANON_KEY: example-anon-key
         run: npm run build
