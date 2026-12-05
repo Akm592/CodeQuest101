@@ -45,9 +45,9 @@ The simplest method, trial division, tries every possible divisor up to √n. Ev
 
 ## So is factoring NP-hard?
 
-Factoring fits the NP pattern: given a claimed factor, you check it with one division. But it is **not known to be NP-complete**, and there is strong reason to doubt it is.
+Factoring fits the NP pattern: given a claimed factor, you check it with one division. But it is **not known to be NP-complete**, and there is strong reason to doubt it is. (Since factoring is in NP, being NP-hard and being NP-complete mean the same thing here.)
 
-The yes/no version ("does n have a factor smaller than k?") is in NP *and* in coNP. A "yes" is checked with the factor. A "no" is checked with the complete prime factorisation. If factoring were NP-complete, that would force **NP = coNP**, which almost nobody believes.
+The yes/no version ("does n have a factor d with 1 < d < k?") is in NP *and* in coNP. A "yes" is checked with the factor. A "no" is checked with the complete prime factorisation. If factoring were NP-complete, that would force **NP = coNP**, which almost nobody believes.
 
 So factoring sits in the dashed "in-between?" zone of the map. Open it on the last step and flip to **P ≠ NP**:`,
     },
@@ -58,7 +58,7 @@ So factoring sits in the dashed "in-between?" zone of the map. Open it on the la
 
 ## What would P = NP mean for RSA?
 
-- **If P = NP**, there would be a polynomial-time algorithm for every problem in NP, factoring included. In theory RSA, and most public-key cryptography in use today, would fall. (How practical that is would depend on how large the polynomial is.)
+- **If P = NP**, there would be a polynomial-time algorithm for every problem in NP, factoring included. In theory RSA, and essentially all public-key cryptography, would fall. (How practical that is would depend on how large the polynomial is.)
 - **If P ≠ NP**, RSA is still not guaranteed safe. Factoring could be easy even then, because it isn't known to be NP-complete.
 
 There is a second gap. NP-hardness is a *worst-case* idea: some inputs are hard. Cryptography needs problems that are hard on *typical* inputs, since a randomly chosen key must be hard to break, not just the worst possible one.
@@ -73,7 +73,7 @@ Because of Shor's algorithm, standards bodies are moving to cryptography built o
 
 - RSA's security rests on factoring being hard, **not on a proven NP-hard problem**.
 - Factoring is in NP and coNP, not known to be NP-complete, and unlikely to be.
-- P = NP would break RSA. P ≠ NP wouldn't, by itself, make it safe.
+- P = NP would break RSA in principle. P ≠ NP wouldn't, by itself, make it safe.
 - Quantum computers threaten RSA through Shor's algorithm, not through NP.
 
 ## Sources

@@ -1,5 +1,5 @@
 // A toy RSA for the article, using BigInt so the numbers are exact.
-// Real RSA uses 2048-bit primes, padding (OAEP) and vetted libraries.
+// Real RSA uses a 2048-bit modulus (two 1,024-bit primes), padding (OAEP) and vetted libraries.
 // This is the textbook version, for seeing how the pieces fit.
 
 export const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? (a < 0n ? -a : a) : gcd(b, a % b));
@@ -48,7 +48,7 @@ export interface RsaKey {
   d: bigint;
 }
 
-/** Public exponents to try, in order: 65537 and 17 are the common real-world choices. */
+/** Public exponents to try, in order: 65537 is the near-universal real-world choice. */
 const E_CHOICES = [65537n, 17n, 7n, 5n, 3n];
 
 export function makeKey(p: number, q: number): RsaKey | { error: string } {
