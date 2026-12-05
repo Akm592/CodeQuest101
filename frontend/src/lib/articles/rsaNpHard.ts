@@ -14,7 +14,7 @@ export const rsaNpHard: Article = {
   blocks: [
     {
       type: "md",
-      text: `You'll often hear that RSA, the code that protects much of the web, is secure because **factoring is NP-hard**. It sounds right, and it isn't quite. The real story is more interesting, and it shows what P vs NP does and doesn't tell us about security.
+      text: `You'll often hear that RSA, long used to protect web traffic, is secure because **factoring is NP-hard**. It sounds right, and it isn't quite. The real story is more interesting, and it shows what P vs NP does and doesn't tell us about security.
 
 This article builds a tiny RSA you can play with, measures why factoring is the barrier, then returns to the map from the [P vs NP page](/visualize/pVsNp).
 
@@ -25,7 +25,7 @@ This article builds a tiny RSA you can play with, measures why factoring is the 
 3. Work out the private exponent **d**, the number with e × d ≡ 1 (mod φ). You can only do this if you know φ, and that needs p and q.
 4. Encrypt a number m as **mᵉ mod n**. Decrypt with **cᵈ mod n**.
 
-Anyone can encrypt with the public pair (n, e). Only someone who knows d can decrypt. And d needs φ, which needs the factors of n. Try it below.
+Anyone can encrypt with the public pair (n, e). Decrypting needs d, and working out d from the public values needs φ, which needs the factors of n. Try it below.
 
 Real RSA uses primes of about 1,024 bits each, padding, and a vetted library. This toy encrypts one letter at a time, which a real system must never do.`,
     },
@@ -41,7 +41,7 @@ The simplest method, trial division, tries every possible divisor up to √n. Ev
     { type: "embed", id: "factoringRace" },
     {
       type: "md",
-      text: `Faster methods than trial division exist. The general number field sieve is the best known classical one, but it still grows faster than any polynomial. That is the whole security argument: nobody knows a fast classical way to factor, and long effort hasn't found one. "Nobody knows" isn't a proof, and that matters in a moment.
+      text: `Faster methods than trial division exist. The general number field sieve is the best known classical one, but its running time still grows faster than any polynomial in the number of bits. That is the whole security argument: nobody knows a fast classical way to factor, and decades of effort haven't found one. (Strictly, RSA relies on the slightly different "RSA problem" of undoing mᵉ mod n. Factoring n would solve it, but nobody has proved the two are equally hard.) "Nobody knows" isn't a proof, and that matters in a moment.
 
 ## So is factoring NP-hard?
 
@@ -54,11 +54,11 @@ So factoring sits in the dashed "in-between?" zone of the map. Open it on the la
     { type: "embed", id: "complexityMap" },
     {
       type: "md",
-      text: `Quantum computers add a twist. **Shor's algorithm** (1994) factors in polynomial time on a large enough quantum computer. That doesn't mean quantum computers solve NP-complete problems. Factoring just isn't one of them, as far as anyone knows.
+      text: `Quantum computers add a twist. **Shor's algorithm** (announced 1994) factors in polynomial time on a large enough quantum computer. That doesn't mean quantum computers solve NP-complete problems. Factoring just isn't one of them, as far as anyone knows.
 
 ## What would P = NP mean for RSA?
 
-- **If P = NP**, there would be a fast algorithm for every problem in NP, factoring included. RSA, and most public-key cryptography in use today, would fall.
+- **If P = NP**, there would be a polynomial-time algorithm for every problem in NP, factoring included. In theory RSA, and most public-key cryptography in use today, would fall. (How practical that is would depend on how large the polynomial is.)
 - **If P ≠ NP**, RSA is still not guaranteed safe. Factoring could be easy even then, because it isn't known to be NP-complete.
 
 There is a second gap. NP-hardness is a *worst-case* idea: some inputs are hard. Cryptography needs problems that are hard on *typical* inputs, since a randomly chosen key must be hard to break, not just the worst possible one.
