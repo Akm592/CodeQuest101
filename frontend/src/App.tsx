@@ -81,6 +81,7 @@ const NaiveBayesVisualizer = lazy(() => import("./components/ml/NaiveBayesVisual
 const RandomForestVisualizer = lazy(() => import("./components/ml/RandomForestVisualizer"));
 const GradientBoostingVisualizer = lazy(() => import("./components/ml/GradientBoostingVisualizer"));
 const EvaluationMetricsVisualizer = lazy(() => import("./components/ml/EvaluationMetricsVisualizer"));
+const PvsNpVisualizer = lazy(() => import("./components/ml/PvsNpVisualizer"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
@@ -142,6 +143,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   randomForest: { kind: "page", title: "Random Forest", Component: RandomForestVisualizer },
   gradientBoosting: { kind: "page", title: "Gradient Boosting", Component: GradientBoostingVisualizer },
   evaluationMetrics: { kind: "page", title: "Evaluation Metrics", Component: EvaluationMetricsVisualizer },
+  pVsNp: { kind: "page", title: "P vs NP", Component: PvsNpVisualizer },
   tokenization: { kind: "page", title: "Tokenization", Component: TokenizationVisualizer },
   embeddings: { kind: "page", title: "Embeddings", Component: EmbeddingsVisualizer },
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },

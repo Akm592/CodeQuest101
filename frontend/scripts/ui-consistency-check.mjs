@@ -40,7 +40,7 @@ const VISUALIZERS = [
   'spiralMatrix', 'rotateImage', 'binaryTree', 'stack', 'hareTortoise',
   'tree', 'neuralNetwork', 'graph', 'heap',
   'dynamicProgramming', 'topologicalSort', 'nQueens', 'trie', 'arraysHashing', 'twoPointers', 'slidingWindow', 'stackPattern', 'binarySearchPattern', 'linkedListPattern', 'treesPattern', 'triesPattern', 'heapPattern', 'backtrackingPattern', 'graphsPattern', 'advancedGraphsPattern', 'dp1Pattern', 'dp2Pattern', 'greedyPattern', 'intervalsPattern', 'mathPattern', 'bitsPattern',
-  'gradientDescent', 'linearRegression', 'logisticRegression', 'overfitting', 'knn', 'pca', 'svm', 'kMeans', 'clustering', 'cnn', 'attention', 'sampling', 'decisionTree', 'naiveBayes', 'randomForest', 'gradientBoosting', 'evaluationMetrics', 'tokenization', 'embeddings', 'vectorSearch', 'transformer', 'mcp', 'rag',
+  'gradientDescent', 'linearRegression', 'logisticRegression', 'overfitting', 'knn', 'pca', 'svm', 'kMeans', 'clustering', 'cnn', 'attention', 'sampling', 'decisionTree', 'naiveBayes', 'randomForest', 'gradientBoosting', 'evaluationMetrics', 'pVsNp', 'tokenization', 'embeddings', 'vectorSearch', 'transformer', 'mcp', 'rag',
 ];
 
 const PAGES = ['/', '/chat', '/login', '/about', '/learn/neetcode-150', '/no-such-page',
