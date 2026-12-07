@@ -396,3 +396,63 @@ class VisualizeRequest(BaseModel):
     # solution the user just read, on an example drawn from it.
     context: str = Field(min_length=1, max_length=12000)
     trace: Optional[TraceRequest] = None
+
+
+# ---------------------------------------------------------------------------
+# Traced programs
+# ---------------------------------------------------------------------------
+#
+# Instead of typing every state of every step, the model writes a short Python
+# program that runs the algorithm with the `viz` tracing library; the browser
+# runs it (Pyodide, in a worker) and the states come from the real run. See
+# frontend/src/lib/scene/trace/viz.py.
+
+
+class TraceProgram(BaseModel):
+    """A program that, when run, records the scene's structures and steps."""
+
+    title: str = Field(description="Scene title, e.g. 'Dijkstra from A on a 4-node graph'.")
+    summary: str = Field(description="2-3 sentences: the example, the approach and why it works.")
+    code: CodeBlock = Field(description="The solution shown to the learner; `line=` in viz.step refers to it.")
+    program: str = Field(description="Python using `import viz` that runs the solution on the example.")
+
+    @model_validator(mode="after")
+    def _program_runs(self) -> "TraceProgram":
+        # Imported here: app.llm imports this module.
+        from app.llm.program_check import problem
+
+        refused = problem(self.program)
+        if refused is not None:
+            raise ValueError(f"program: {refused}")
+        if not self.code.lines:
+            raise ValueError("code: give the solution's lines")
+        return self
+
+
+class ProgramResult(BaseModel):
+    """Either a trace program, or a reason why this can't be traced faithfully."""
+
+    feasible: bool = Field(
+        description="False when the problem cannot be traced faithfully step by step on a small input."
+    )
+    reason: str = Field(
+        default="",
+        description="When not feasible: one sentence saying why, addressed to the learner.",
+    )
+    trace: Optional[TraceProgram] = None
+
+    @model_validator(mode="after")
+    def _trace_when_feasible(self) -> "ProgramResult":
+        if self.feasible and self.trace is None:
+            raise ValueError("a feasible result needs a trace")
+        if not self.feasible and not self.reason.strip():
+            self.reason = "This one doesn't break down into clear steps on a small example."
+        return self
+
+
+class RepairRequest(BaseModel):
+    """Body of POST /chat/visualize/repair: a program the browser ran, and how it failed."""
+
+    context: str = Field(min_length=1, max_length=12000)
+    trace: TraceProgram
+    error: str = Field(min_length=1, max_length=2000)

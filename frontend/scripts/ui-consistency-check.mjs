@@ -580,7 +580,9 @@ console.log('\nChat visualizations (faked backend):');
     let visualizeCalls = 0;
     let healthPings = 0;
     await pg.route(
-      (url) => ['/sessions', '/chat', '/chat/visualize', '/health'].includes(url.pathname) && url.origin !== new URL(ORIGIN).origin,
+      (url) =>
+        ['/sessions', '/chat', '/chat/visualize', '/chat/visualize/program', '/health'].includes(url.pathname) &&
+        url.origin !== new URL(ORIGIN).origin,
       async (route) => {
         const path = new URL(route.request().url()).pathname;
         const body = JSON.parse(route.request().postData() || '{}');
@@ -591,6 +593,9 @@ console.log('\nChat visualizations (faked backend):');
         if (path === '/sessions') return route.fulfill({ json: { session_id: '11111111-2222-3333-4444-555555555555' } });
         // A cold backend: the reply starts only after ~9s.
         if (body.user_input === 'slow start') await new Promise((r) => setTimeout(r, 9000));
+        // No traced programs here (they need Python from a CDN): an older
+        // backend's 404, so the app falls back to asking for the scene.
+        if (path === '/chat/visualize/program') return route.fulfill({ status: 404, json: { detail: 'Not Found' } });
         if (path === '/chat/visualize') {
           visualizeCalls++;
           return route.fulfill({ json: outcomeFor(body.context) });

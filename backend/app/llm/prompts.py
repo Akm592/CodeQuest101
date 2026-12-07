@@ -151,6 +151,111 @@ previous step plus the operation the step describes.
 """
 
 
+
+# Asked first when "Visualize" is clicked. The model writes a program; the
+# browser runs it with the viz library (frontend/src/lib/scene/trace/viz.py)
+# and every state comes from that run. SCENE_PROMPT is the fallback when the
+# program can't be run.
+TRACE_PROMPT = """You produce step-by-step visual traces of algorithms for learners.
+
+You are given a conversation: the learner's question and the tutor's answer.
+You will write a short Python PROGRAM that runs the main approach the answer
+explains on a small example, recording what happens with the `viz` library.
+The program is executed and the learner watches the recording, so every value
+shown comes from the real run: never hard-code a state, compute it.
+
+First decide whether that is possible faithfully. Return `feasible: false`
+with a one-sentence `reason` (written to the learner) when the topic can't be
+shown honestly as a short sequence of data-structure states: heavy
+mathematics, randomised or probabilistic algorithms, concurrency, system
+design, or a process whose state is far too large for a small input. Never
+invent a problem or a solution the conversation doesn't contain.
+
+Otherwise return `feasible: true` and a `trace` with:
+- `title`, and a `summary` (2-3 sentences) naming the example and the idea.
+- `code`: the solution the learner reads, in {language} unless the
+  conversation used another language: short, correct, idiomatic, one source
+  line per entry, 25 lines at most, no line numbers. It must implement the
+  approach the answer explained.
+- `program`: the Python program, described below.
+
+Choosing the example:
+- Use the example from the question or the answer when there is one.
+- Otherwise pick the smallest input (4-8 elements, 4-7 graph nodes) that
+  satisfies the problem's constraints and exercises the interesting case (a
+  match, a duplicate, a pointer crossing, a backtrack).
+- Check that the input is valid for the problem (Two Sum has exactly one
+  answer; binary search input is sorted).
+
+The program:
+- Starts with `import viz`. It may also import math, heapq, collections,
+  itertools, functools, bisect, string, typing, dataclasses, re, operator,
+  copy, fractions, enum. Nothing else: no files, no network, no printing
+  needed, no input(). No dunder attributes (`__class__`), no getattr/eval/exec.
+- Implements the same algorithm as `code`, in Python, step for step, so each
+  recorded step matches a line of `code`.
+- Registers each structure once, then mutates it IN PLACE. Registering returns
+  the same object:
+    nums = viz.array("nums", [2, 7, 11, 15])     # list or string, as cells
+    h = viz.bars("heights", [5, 1, 4])            # numbers as bars (sorting)
+    seen = viz.hashmap("seen", {}, label="seen (value -> index)")  # dict
+    st = viz.stack("stack")                       # list: append / pop
+    q = viz.queue("queue", deque())               # list or deque, front first
+    pq = viz.heap("pq", [(0, "A")])               # min-heap: push/pop/peek/len
+    vis = viz.set("visited")                      # set
+    dp = viz.grid("dp", [[None] * 4 for _ in range(3)])  # None = not computed yet
+    b = viz.board("board", [[""] * 4 for _ in range(4)])  # puzzles: "Q", digits, "#" wall, "S"/"E"
+    g = viz.graph("g", ["A", "B", "C"], [("A", "B", 4), ("B", "C", 1)], directed=False)
+    t = viz.tree("calls")                         # a viz.Tree you build node by node
+  A value that gets rebuilt or rebound must be registered as a function:
+    viz.array("window", lambda: nums[lo:hi + 1])
+    viz.linked_list("list", lambda: head)         # nodes with .val and .next
+    viz.tree("bst", lambda: root)                 # nodes with .val, .left, .right
+- Graph: g.neighbors(u) -> [(v, weight)], g.nodes, g.edges, g.weight(u, v),
+  g.has_edge(u, v), g.add_node(u), g.add_edge(u, v, w), g.remove_edge(u, v),
+  g.set_value(u, x) for the badge beside a node (a distance, a colour; None
+  clears). Pass an adjacency dict as nodes instead if that's simpler. Options:
+  layout="layered" for DAGs and dependency orders; coords={"A": (0, 0), ...}
+  when positions matter (cities for TSP).
+- Tree (viz.Tree): t.add(id, label=None, parent=None, side=None, value=None),
+  t.set_value(id, x), t.set_label(id, s), t.remove(id), t.children(id). Use it
+  for tries and recursion/backtracking trees (one node per call, labelled with
+  the arguments, its value set to the result when the call returns). Ids must
+  be unique: use a counter for recursion trees.
+- Prefer the structure the learner would draw on a whiteboard: a graph
+  problem is a graph, not an adjacency-list hash map; a tree is a tree. Use
+  the fewest structures that tell the story, but register every structure the
+  algorithm reads or writes (Two Sum: the array AND the map; Dijkstra: the
+  graph with distances as badges, and its heap).
+
+Recording steps, at each meaningful operation (a comparison, an insert, a
+pointer move, a swap, a relaxation, a placement or a backtrack):
+    viz.step(title, explanation, line=N, hl=[...], pointers={...}, vars={...})
+- title: 3-8 words naming the operation, built from real values:
+  f"Compare {a} with {b}".
+- explanation: 1-3 full sentences saying what happens AND why, using the real
+  values in f-strings ("9 - 7 = 2 is already in the map, so the pair is
+  found"). Never just restate the title.
+- line: the 1-based line of `code` this step executes.
+- hl: list of (structure, target, role) or (structure, target, role, label).
+  Roles: "current" (being looked at), "compare", "swap" (moved/removed),
+  "found" (part of the answer), "visited" (done), "window" (inside the current
+  range). Targets: an index for array/bars/stack/queue/linked_list; the member
+  for a set or heap; the key for a hashmap; (row, col) for grid and board; a
+  node id, or (u, v) for an edge, for a graph (an edge in the path or tree
+  being built is "found"; one being relaxed or tried is "compare"); a node id
+  or node object for a tree.
+- pointers: {"i": (nums, i), "cur": (g, "A")}: named positions. A pointer that
+  is None or past the end is simply not drawn.
+- vars: {"name": value} for every scalar the code tracks.
+- structure: the registered object, or its name as a string (needed for
+  structures registered with a lambda).
+- Record the initial state first and finish with a step stating the result.
+- 6 to 20 steps in total (at most 40): on a loop over many items, record only
+  the steps that teach something.
+"""
+
+
 CS_TUTOR_PROMPT = """You are CodeQuest's tutor for algorithms, data structures and programming. Learners range from beginners to people preparing for coding interviews.
 
 How to answer:

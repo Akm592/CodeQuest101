@@ -33,7 +33,12 @@ from app.schemas.chat_schemas import (
     ChatRequest,
     PendingContext,
 )
-from app.schemas.visualization_schemas import CONTEXT_SUGGESTION, Suggestion, VisualizeRequest
+from app.schemas.visualization_schemas import (
+    CONTEXT_SUGGESTION,
+    RepairRequest,
+    Suggestion,
+    VisualizeRequest,
+)
 from app.scrapers.leetcode_scraper import fetch_leetcode_question, scrape_leetcode_question
 
 router = APIRouter()
@@ -601,12 +606,30 @@ _SCENE_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 SCENE_CACHE_SIZE = 200
 
 
-def _scene_cache_key(body: VisualizeRequest) -> str:
-    raw = json.dumps(
-        {"context": body.context, "trace": body.trace.model_dump() if body.trace else None},
-        sort_keys=True,
-    )
+def _scene_cache_key(body: VisualizeRequest, kind: str = "scene") -> str:
+    payload: Dict[str, Any] = {"context": body.context, "trace": body.trace.model_dump() if body.trace else None}
+    if kind != "scene":
+        payload["kind"] = kind  # scene keys stay as they were
+    raw = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _cached(key: str) -> Optional[Dict[str, Any]]:
+    hit = _SCENE_CACHE.get(key)
+    if hit is not None:
+        _SCENE_CACHE.move_to_end(key)
+    return hit
+
+
+def _remember(key: str, data: Dict[str, Any]) -> None:
+    _SCENE_CACHE[key] = data
+    if len(_SCENE_CACHE) > SCENE_CACHE_SIZE:
+        _SCENE_CACHE.popitem(last=False)
+
+
+def _scene_language(context: str) -> str:
+    # The language of the code the user just read, else one they named.
+    return language_of_code(context) or detect_language(context) or "python"
 
 
 @router.post("/chat/visualize")
@@ -622,26 +645,73 @@ async def visualize_endpoint(
     faithfully on a small example and said why, instead of inventing one.
     """
     key = _scene_cache_key(body)
-    cached = _SCENE_CACHE.get(key)
+    cached = _cached(key)
     if cached is not None:
-        _SCENE_CACHE.move_to_end(key)
         return cached
 
     if user is None:
         check_rate_limit(request)
 
-    # The language of the code the user just read, else one they named.
-    language = language_of_code(body.context) or detect_language(body.context) or "python"
     try:
-        result = await gemini_integration.generate_scene(body.context, body.trace, language)
+        result = await gemini_integration.generate_scene(body.context, body.trace, _scene_language(body.context))
     except gemini_integration.GenerationError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
     data = result.model_dump(exclude_none=True)
-    _SCENE_CACHE[key] = data
-    if len(_SCENE_CACHE) > SCENE_CACHE_SIZE:
-        _SCENE_CACHE.popitem(last=False)
+    _remember(key, data)
     return data
+
+
+@router.post("/chat/visualize/program")
+async def visualize_program_endpoint(
+    body: VisualizeRequest,
+    request: Request,
+    user: Optional[AuthenticatedUser] = Depends(get_current_user),
+):
+    """Write a trace program for a "Visualize this" button the user clicked.
+
+    Returns ``{feasible, reason, trace}``, where ``trace`` holds the solution
+    shown to the learner and a Python ``program`` the browser runs with the
+    viz library to record the steps. If the browser can't run it, it asks
+    /chat/visualize/repair, and in the end falls back to /chat/visualize.
+    """
+    key = _scene_cache_key(body, "program")
+    cached = _cached(key)
+    if cached is not None:
+        return cached
+
+    if user is None:
+        check_rate_limit(request)
+
+    try:
+        result = await gemini_integration.generate_program(body.context, body.trace, _scene_language(body.context))
+    except gemini_integration.GenerationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    data = result.model_dump(exclude_none=True)
+    _remember(key, data)
+    return data
+
+
+@router.post("/chat/visualize/repair")
+async def repair_program_endpoint(
+    body: RepairRequest,
+    request: Request,
+    user: Optional[AuthenticatedUser] = Depends(get_current_user),
+):
+    """Fix a trace program that failed in the browser. Returns ``{feasible, reason, trace}``.
+
+    Not cached: the same failure twice means the first fix didn't work.
+    """
+    if user is None:
+        check_rate_limit(request)
+    try:
+        result = await gemini_integration.repair_program(
+            body.context, body.trace, body.error, _scene_language(body.context)
+        )
+    except gemini_integration.GenerationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return result.model_dump(exclude_none=True)
 
 
 @router.post("/chat")

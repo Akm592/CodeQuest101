@@ -12,7 +12,7 @@ import pytest
 
 from app.api.chat import _SCENE_CACHE, chat_memory
 from app.llm.gemini_integration import GenerationError
-from app.schemas.visualization_schemas import Scene, SceneResult
+from app.schemas.visualization_schemas import ProgramResult, Scene, SceneResult, TraceProgram
 
 SESSION = "aaaaaaaa-0000-0000-0000-000000000001"
 
@@ -498,3 +498,69 @@ def test_a_concept_question_matching_a_title_gets_an_explanation(client, leetcod
     assert "pending" not in [e["type"] for e in events]
     assert "Binary search halves" in "".join(e.get("content", "") for e in events)
     assert leetcode_flow["prompt"] == "explain binary search"
+
+
+# --- POST /chat/visualize/program and /repair ---------------------------------
+
+TRACE = TraceProgram(
+    title="Two Sum",
+    summary="Look up each complement before storing.",
+    code={"language": "java", "lines": ["int[] twoSum(int[] nums, int target) {", "}"]},
+    program="import viz\nnums = viz.array('nums', [2, 7])\nviz.step('Look at 2', '9 - 2 = 7 is not stored yet.')\n",
+)
+
+
+@pytest.fixture
+def program_generator():
+    _SCENE_CACHE.clear()
+    generate = AsyncMock(return_value=ProgramResult(feasible=True, trace=TRACE))
+    with patch("app.api.chat.gemini_integration.generate_program", generate):
+        yield generate
+    _SCENE_CACHE.clear()
+
+
+def test_a_program_is_generated_in_the_conversations_language(client, program_generator):
+    response = client.post("/chat/visualize/program", json={"context": CONTEXT})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["feasible"] is True
+    assert body["trace"]["program"].startswith("import viz")
+    assert program_generator.await_args.args[2] == "java"
+
+
+def test_programs_are_cached_apart_from_scenes(client, program_generator, scene_generator):
+    client.post("/chat/visualize/program", json={"context": CONTEXT})
+    client.post("/chat/visualize/program", json={"context": CONTEXT})
+    scene = client.post("/chat/visualize", json={"context": CONTEXT}).json()
+
+    assert program_generator.await_count == 1
+    assert "scene" in scene and "trace" not in scene
+
+
+def test_a_program_failure_is_a_502_with_a_readable_message(client, program_generator):
+    program_generator.side_effect = GenerationError("The visualization service is unavailable right now.")
+    response = client.post("/chat/visualize/program", json={"context": CONTEXT})
+    assert response.status_code == 502
+    assert "unavailable" in response.json()["detail"]
+
+
+def test_repair_sends_the_program_and_its_error_back(client):
+    repair = AsyncMock(return_value=ProgramResult(feasible=True, trace=TRACE))
+
+    with patch("app.api.chat.gemini_integration.repair_program", repair):
+        response = client.post(
+            "/chat/visualize/repair",
+            json={"context": CONTEXT, "trace": TRACE.model_dump(), "error": "IndexError: list index out of range"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["trace"]["title"] == "Two Sum"
+    context, broken, error, language = repair.await_args.args
+    assert broken.program == TRACE.program and "IndexError" in error and language == "java"
+
+
+def test_a_program_that_escapes_the_sandbox_is_refused_before_the_model_sees_it(client):
+    bad = {**TRACE.model_dump(), "program": "import os\nimport viz\nviz.step('a', 'b')"}
+    response = client.post("/chat/visualize/repair", json={"context": CONTEXT, "trace": bad, "error": "x"})
+    assert response.status_code == 422

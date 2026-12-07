@@ -11,8 +11,13 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.logger import logger
 from app.llm.models import ANSWER, SCENE, ModelResolver
-from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, SCENE_PROMPT
-from app.schemas.visualization_schemas import SceneResult, TraceRequest
+from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, SCENE_PROMPT, TRACE_PROMPT
+from app.schemas.visualization_schemas import (
+    ProgramResult,
+    SceneResult,
+    TraceProgram,
+    TraceRequest,
+)
 
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
@@ -189,19 +194,30 @@ def _scene_request_text(context: str, trace: Optional[TraceRequest]) -> str:
     return text
 
 
-# The JSON Schema the plain-JSON fallback asks for in words. Built once.
-_SCENE_JSON_SCHEMA = json.dumps(SceneResult.model_json_schema(), separators=(",", ":"))
+class _Kind:
+    """One kind of visualization result: its prompt and the model it must validate as."""
+
+    def __init__(self, label: str, prompt: str, result: type):
+        self.label = label
+        self.prompt = prompt
+        self.result = result
+        # The JSON Schema the plain-JSON fallback asks for in words. Built once.
+        self.json_schema = json.dumps(result.model_json_schema(), separators=(",", ":"))
 
 
-def _scene_config(language: str, structured: bool) -> types.GenerateContentConfig:
-    instruction = SCENE_PROMPT.replace("{language}", language)
+_SCENE = _Kind("Scene", SCENE_PROMPT, SceneResult)
+_TRACE = _Kind("Trace", TRACE_PROMPT, ProgramResult)
+
+
+def _result_config(kind: _Kind, language: str, structured: bool) -> types.GenerateContentConfig:
+    instruction = kind.prompt.replace("{language}", language)
     if structured:
         return types.GenerateContentConfig(
             temperature=0.3,
             max_output_tokens=16000,
             system_instruction=instruction,
             response_mime_type="application/json",
-            response_schema=SceneResult,
+            response_schema=kind.result,
         )
     return types.GenerateContentConfig(
         temperature=0.3,
@@ -210,29 +226,29 @@ def _scene_config(language: str, structured: bool) -> types.GenerateContentConfi
             instruction
             + "\n\nReturn ONLY a JSON object matching this JSON Schema "
             + "(no markdown, no commentary):\n"
-            + _SCENE_JSON_SCHEMA
+            + kind.json_schema
         ),
         response_mime_type="application/json",
     )
 
 
 class _Invalid:
-    """Two answers came back, neither a valid scene."""
+    """Two answers came back, neither a valid result."""
 
     def __init__(self, reason: Optional[str]):
         self.reason = reason
 
 
-async def _try_scene(model, structured, mode, request, language):
-    """One way of asking: a SceneResult, an _Invalid, or the refusal exception."""
-    config = _scene_config(language, structured)
-    contents: List[types.Content] = [request]
+async def _try_result(kind: _Kind, model, structured, mode, contents, language):
+    """One way of asking: a valid result, an _Invalid, or the refusal exception."""
+    config = _result_config(kind, language, structured)
+    first = list(contents)
     last_invalid: Optional[str] = None
     for repair in range(2):
         try:
-            response = await _generate(model, contents, config, "Scene", SCENE_RETRY_DELAYS_S)
+            response = await _generate(model, contents, config, kind.label, SCENE_RETRY_DELAYS_S)
         except Exception as e:
-            logger.error(f"Scene generation call failed with {mode}: {e}")
+            logger.error(f"{kind.label} generation call failed with {mode}: {e}")
             return e
 
         raw = response.text or ""
@@ -240,12 +256,12 @@ async def _try_scene(model, structured, mode, request, language):
             # Validate from the raw JSON rather than trusting
             # `response.parsed`: the SDK skips Pydantic validators when
             # parsing fails, and the repairs live in those validators.
-            result = SceneResult.model_validate_json(_strip_fences(raw))
+            result = kind.result.model_validate_json(_strip_fences(raw))
         except ValidationError as e:
             last_invalid = "; ".join(err["msg"] for err in e.errors()[:5])
-            logger.info(f"Scene from {mode}, attempt {repair + 1}, invalid: {last_invalid}")
+            logger.info(f"{kind.label} from {mode}, attempt {repair + 1}, invalid: {last_invalid}")
             contents = [
-                request,
+                *first,
                 types.Content(role="model", parts=[types.Part(text=raw[:20000])]),
                 types.Content(
                     role="user",
@@ -257,28 +273,20 @@ async def _try_scene(model, structured, mode, request, language):
             ]
             continue
 
-        if result.scene is not None and result.scene._repairs:
-            logger.info(f"Scene from {mode} repaired: {'; '.join(result.scene._repairs)}")
-        logger.info(f"Scene generated with {mode}.")
+        scene = getattr(result, "scene", None)
+        if scene is not None and scene._repairs:
+            logger.info(f"Scene from {mode} repaired: {'; '.join(scene._repairs)}")
+        logger.info(f"{kind.label} generated with {mode}.")
         return result
     return _Invalid(last_invalid)
 
 
-async def generate_scene(
-    context: str, trace: Optional[TraceRequest] = None, language: str = "python"
-) -> SceneResult:
-    """Trace the conversation's solution, or explain why it can't be traced.
-
-    Called only when the user clicks "Visualize this", so nothing is spent on
-    answers whose button is never pressed. The model may decline
-    (``feasible: false``) rather than invent an example the problem doesn't
-    support. Small inconsistencies are repaired by the ``Scene`` validator;
-    only problems it can't repair are sent back once with the error.
+async def _generate_result(kind: _Kind, contents: List[types.Content], language: str):
+    """Ask each model in turn until one returns a valid ``kind.result``.
 
     If a call is *refused* (schema rejected, model unavailable), the next way
     of asking is tried, then the next model the resolver offers.
     """
-    request = types.Content(role="user", parts=[types.Part(text=_scene_request_text(context, trace))])
     refusals: List[str] = []
     statuses: List[Optional[int]] = []
     first = True
@@ -291,8 +299,8 @@ async def generate_scene(
         first = False
         for structured in modes:
             mode = f"{model} ({'schema' if structured else 'json'})"
-            outcome = await _try_scene(model, structured, mode, request, language)
-            if isinstance(outcome, SceneResult):
+            outcome = await _try_result(kind, model, structured, mode, contents, language)
+            if isinstance(outcome, kind.result):
                 return outcome
             if isinstance(outcome, _Invalid):
                 # Both tries answered but neither was usable: asking another
@@ -308,7 +316,7 @@ async def generate_scene(
                 resolver.cool_down(model)
                 break  # overloaded; another mode of the same model won't help
 
-    logger.error(f"Every way of generating a scene was refused: {' | '.join(refusals)}")
+    logger.error(f"Every way of generating a {kind.label.lower()} was refused: {' | '.join(refusals)}")
     if refusals and all(_is_quota(r) for r in refusals):
         # Waiting a minute won't help here, so don't say it will.
         raise GenerationError(
@@ -320,6 +328,57 @@ async def generate_scene(
             "overloaded. Try again in a minute."
         )
     raise GenerationError(f"The visualization service is unavailable right now ({_cause(statuses)}).")
+
+
+def _user(text: str) -> types.Content:
+    return types.Content(role="user", parts=[types.Part(text=text)])
+
+
+async def generate_scene(
+    context: str, trace: Optional[TraceRequest] = None, language: str = "python"
+) -> SceneResult:
+    """Trace the conversation's solution, or explain why it can't be traced.
+
+    Called only when the user clicks "Visualize this", so nothing is spent on
+    answers whose button is never pressed. The model may decline
+    (``feasible: false``) rather than invent an example the problem doesn't
+    support. Small inconsistencies are repaired by the ``Scene`` validator;
+    only problems it can't repair are sent back once with the error.
+
+    Since traced programs, this is the fallback: used when the browser can't
+    run a program (see ``generate_program``).
+    """
+    return await _generate_result(_SCENE, [_user(_scene_request_text(context, trace))], language)
+
+
+async def generate_program(
+    context: str, trace: Optional[TraceRequest] = None, language: str = "python"
+) -> ProgramResult:
+    """Write a program tracing the conversation's solution, or say why it can't be traced.
+
+    The browser runs the program with the viz library, so the states shown
+    come from a real run instead of being typed by the model. A program that
+    doesn't parse, or uses what the sandbox forbids, is sent back to the
+    model here, before the browser ever sees it.
+    """
+    return await _generate_result(_TRACE, [_user(_scene_request_text(context, trace))], language)
+
+
+async def repair_program(context: str, broken: TraceProgram, error: str, language: str = "python") -> ProgramResult:
+    """Fix a program that failed in the browser, given the error it raised."""
+    contents = [
+        _user(_scene_request_text(context, None)),
+        types.Content(
+            role="model",
+            parts=[types.Part(text=ProgramResult(feasible=True, trace=broken).model_dump_json())],
+        ),
+        _user(
+            f"Running that program failed with:\n{error}\n\n"
+            "Fix the program (and `code`, if it was wrong) and return the corrected complete result. "
+            "Keep the same example unless the example itself was the problem."
+        ),
+    ]
+    return await _generate_result(_TRACE, contents, language)
 
 
 def _is_quota(refusal: str) -> bool:

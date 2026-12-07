@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 
 import { BEFORE_START, useAlgorithmPlayer } from "../../hooks/useAlgorithmPlayer";
 import { fetchScene } from "../../lib/scene/fetchScene";
+import type { TraceStage } from "../../lib/scene/trace/traceScene";
 import { idsForSteps } from "../../lib/scene/identity";
 import type { HighlightRole, Scene, TraceRequest, Variable } from "../../lib/scene/types";
 import { cn } from "../../lib/utils";
@@ -293,11 +294,17 @@ class SceneBoundary extends React.Component<
 
 // ---------------------------------------------------------------------------
 
+const STAGE_TEXT: Record<TraceStage, string> = {
+  writing: "Picking an example and tracing it step by step…",
+  running: "Running the code to record each step…",
+  fixing: "The code hit an error. Fixing it and running it again…",
+};
+
 export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose, aiGenerated = true }) => {
   const titleId = React.useId();
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState<
-    | { status: "loading" }
+    | { status: "loading"; stage?: TraceStage }
     | { status: "ready"; scene: Scene }
     | { status: "declined"; reason: string }
     | { status: "error"; message: string }
@@ -313,7 +320,8 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
     const [context, trace] = JSON.parse(requestKey) as [string, TraceRequest | null];
     let alive = true;
     setState({ status: "loading" });
-    fetchScene(context, trace ?? undefined).then(
+    const onStage = (stage: TraceStage) => alive && setState({ status: "loading", stage });
+    fetchScene(context, trace ?? undefined, onStage).then(
       (outcome) =>
         alive &&
         setState(
@@ -386,7 +394,7 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
           <div className="grid flex-1 place-items-center p-6 text-center" role="status">
             <div>
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" aria-hidden="true" />
-              <p className="mt-3 text-sm text-foreground">Picking an example and tracing it step by step…</p>
+              <p className="mt-3 text-sm text-foreground">{STAGE_TEXT[state.stage ?? "writing"]}</p>
               <p className="mt-1 text-xs text-muted-foreground">This usually takes 10–30 seconds.</p>
             </div>
           </div>

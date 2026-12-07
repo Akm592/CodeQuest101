@@ -17,6 +17,12 @@ calls per question. Run from backend/:
     python -m evals.viz_eval                 # all questions
     python -m evals.viz_eval bfs-graph tsp-brute   # some, by id
     python -m evals.viz_eval --category graph
+    python -m evals.viz_eval --trace         # scenes from traced programs
+
+--trace builds scenes the way the app now does first: the model writes a
+program, it is run (here in a child process, see run_program.py), a failing
+program is sent back for repair up to twice, and the recorded steps are
+checked with the backend's Scene model.
 
 Writes evals/results/<timestamp>/: one JSON per question (answer, scene,
 timings), summary.json and summary.md. Results are gitignored.
@@ -33,6 +39,10 @@ from typing import Any, Dict, List
 from app.llm import gemini_integration
 from app.llm.prompts import CS_TUTOR_PROMPT
 from app.llm.viz_tag import VizTagFilter
+from app.schemas.visualization_schemas import Scene
+from evals.run_program import run_program
+
+MAX_REPAIRS = 2  # as the browser (frontend/src/lib/scene/trace/traceScene.ts)
 
 HERE = Path(__file__).resolve().parent
 QUESTIONS = HERE / "viz_questions.json"
@@ -75,6 +85,48 @@ async def scene_for(question: str, answer_text: str) -> Dict[str, Any]:
     return out
 
 
+async def traced_scene_for(question: str, answer_text: str) -> Dict[str, Any]:
+    """Build the scene from a traced program, repairing it as the browser would."""
+    context = f"Question: {question}\n\nAnswer:\n{answer_text}"
+    started = time.perf_counter()
+    errors: List[str] = []
+    try:
+        result = await gemini_integration.generate_program(context)
+        while True:
+            if result.trace is None:
+                return {"feasible": False, "reason": result.reason, "errors": errors,
+                        "seconds": round(time.perf_counter() - started, 1)}
+            ran = run_program(result.trace.program)
+            if ran["ok"]:
+                break
+            errors.append(ran["error"])
+            if len(errors) > MAX_REPAIRS:
+                return {"error": f"program failed {len(errors)} times: {ran['error']}", "errors": errors,
+                        "program": result.trace.program, "seconds": round(time.perf_counter() - started, 1)}
+            result = await gemini_integration.repair_program(context, result.trace, ran["error"])
+    except gemini_integration.GenerationError as exc:
+        return {"error": str(exc), "errors": errors, "seconds": round(time.perf_counter() - started, 1)}
+
+    trace = result.trace
+    try:
+        scene = Scene.model_validate(
+            {"title": trace.title, "summary": trace.summary, "code": trace.code.model_dump(), **ran["scene"]}
+        )
+    except ValueError as exc:
+        return {"error": f"recorded scene is invalid: {exc}", "errors": errors, "program": trace.program,
+                "seconds": round(time.perf_counter() - started, 1)}
+    return {
+        "feasible": True,
+        "seconds": round(time.perf_counter() - started, 1),
+        "types": sorted({s.type for s in scene.structures}),
+        "steps": len(scene.steps),
+        "repairs": list(scene._repairs),
+        "errors": errors,
+        "program": trace.program,
+        "result": {"feasible": True, "scene": scene.model_dump(exclude_none=True)},
+    }
+
+
 def score(q: Dict[str, Any], ans: Dict[str, Any], scene: Dict[str, Any]) -> Dict[str, Any]:
     """Pass/fail for one question, with the reason."""
     if q["expect"] == "decline":
@@ -92,7 +144,7 @@ def score(q: Dict[str, Any], ans: Dict[str, Any], scene: Dict[str, Any]) -> Dict
     return {"pass": True, "why": f"{scene['steps']} steps with {scene['types']}"}
 
 
-async def run_one(q: Dict[str, Any], out_dir: Path) -> Dict[str, Any]:
+async def run_one(q: Dict[str, Any], out_dir: Path, traced: bool = False) -> Dict[str, Any]:
     """Answer, build the scene when the app would (or the question expects one), score."""
     try:
         ans = await answer(q["question"])
@@ -104,11 +156,13 @@ async def run_one(q: Dict[str, Any], out_dir: Path) -> Dict[str, Any]:
         return record
     scene: Dict[str, Any] = {}
     if ans["viz_marker"]:
-        scene = await scene_for(q["question"], ans["text"])
+        build = traced_scene_for if traced else scene_for
+        scene = await build(q["question"], ans["text"])
     record = {**q, "answer": ans, "scene": scene, "score": score(q, ans, scene)}
     (out_dir / f"{q['id']}.json").write_text(json.dumps(record, indent=1, ensure_ascii=False))
     mark = "PASS" if record["score"]["pass"] else "FAIL"
-    print(f"{mark}  {q['id']:<18} {record['score']['why']}", flush=True)
+    fixes = f" ({len(scene['errors'])} repair(s))" if scene.get("errors") and record["score"]["pass"] else ""
+    print(f"{mark}  {q['id']:<18} {record['score']['why']}{fixes}", flush=True)
     return record
 
 
@@ -142,6 +196,7 @@ async def main() -> None:
     parser.add_argument("ids", nargs="*", help="question ids to run (default: all)")
     parser.add_argument("--category", help="run only this category")
     parser.add_argument("--concurrency", type=int, default=3)
+    parser.add_argument("--trace", action="store_true", help="build scenes from traced programs")
     args = parser.parse_args()
 
     questions = json.loads(QUESTIONS.read_text())
@@ -156,7 +211,7 @@ async def main() -> None:
 
     async def guarded(q):
         async with gate:
-            return await run_one(q, out_dir)
+            return await run_one(q, out_dir, args.trace)
 
     records = await asyncio.gather(*(guarded(q) for q in questions))
     summary = summarise(records)
