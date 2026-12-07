@@ -15,7 +15,10 @@ export type StructureType =
   | "queue"
   | "linked_list"
   | "grid"
-  | "variables";
+  | "variables"
+  | "graph"
+  | "tree"
+  | "board";
 
 export const STRUCTURE_TYPES: readonly StructureType[] = [
   "array",
@@ -27,7 +30,12 @@ export const STRUCTURE_TYPES: readonly StructureType[] = [
   "linked_list",
   "grid",
   "variables",
+  "graph",
+  "tree",
+  "board",
 ];
+
+export type GraphLayout = "auto" | "layered" | "circle" | "coords";
 
 export type HighlightRole = "current" | "compare" | "swap" | "found" | "visited" | "window";
 
@@ -40,6 +48,31 @@ export interface StructureSpec {
   id: string;
   type: StructureType;
   label: string;
+  /** graph: edges have a direction. */
+  directed?: boolean;
+  /** graph: how to place the nodes. */
+  layout?: GraphLayout;
+}
+
+/** A graph or tree node. */
+export interface GraphNode {
+  id: string;
+  label?: string;
+  /** Small badge beside the node: a distance, a colour, a result. */
+  value?: string;
+  /** tree: the parent's id; absent for a root. */
+  parent?: string;
+  /** binary tree: which child of its parent this is. */
+  side?: "left" | "right";
+  /** graph with layout "coords". */
+  x?: number;
+  y?: number;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  weight?: string;
 }
 
 export interface StructureState {
@@ -47,6 +80,8 @@ export interface StructureState {
   items?: string[];
   entries?: Entry[];
   rows?: { cells: string[] }[];
+  nodes?: GraphNode[];
+  edges?: GraphEdge[];
 }
 
 export interface Highlight {
@@ -100,10 +135,13 @@ export interface Suggestion {
   /**
    * "context": trace whatever the conversation is about; the backend picks the
    * example when the button is clicked. "trace": a specific request, from
-   * suggestions saved by the first version.
+   * suggestions saved by the first version. "page": a link to one of the
+   * site's own visualizers or articles.
    */
-  kind: "context" | "trace";
+  kind: "context" | "trace" | "page";
   trace?: TraceRequest;
+  /** For "page": the site path, e.g. "/visualize/pVsNp". */
+  path?: string;
 }
 
 /** What POST /chat/visualize returns: a scene, or the model declining with a reason. */

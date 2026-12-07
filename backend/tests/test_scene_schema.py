@@ -172,3 +172,81 @@ def test_suggestion_kinds():
     })
     with pytest.raises(ValidationError, match="needs `trace`"):
         Suggestion.model_validate({"title": "Two Sum", "kind": "trace"})
+
+
+# --- Graphs, trees and boards -------------------------------------------------
+
+
+def graph_scene(nodes, edges, highlights=()):
+    return {
+        "title": "BFS",
+        "summary": "Visit neighbours level by level.",
+        "structures": [{"id": "g", "type": "graph", "label": "graph", "directed": False}],
+        "steps": [{
+            "title": "Start at A",
+            "explanation": "A is the start, so it is visited first.",
+            "states": [{"structure": "g", "nodes": nodes, "edges": edges}],
+            "highlights": list(highlights),
+        }],
+    }
+
+
+def test_a_graph_validates_with_edge_and_node_highlights():
+    data = graph_scene(
+        [{"id": "A", "value": "0"}, {"id": "B"}],
+        [{"source": "A", "target": "B", "weight": "4"}],
+        [{"structure": "g", "target": "A", "role": "current"}, {"structure": "g", "target": "A->B", "role": "compare"}],
+    )
+    result = Scene.model_validate(data)
+    assert result._repairs == []
+    assert result.steps[0].states[0].edges[0].weight == "4"
+
+
+def test_edges_naming_missing_nodes_and_duplicate_nodes_are_dropped():
+    result = Scene.model_validate(graph_scene(
+        [{"id": "A"}, {"id": "A"}, {"id": "B"}],
+        [{"source": "A", "target": "B"}, {"source": "B", "target": "Z"}],
+    ))
+    state = result.steps[0].states[0]
+    assert [n.id for n in state.nodes] == ["A", "B"]
+    assert [(e.source, e.target) for e in state.edges] == [("A", "B")]
+    assert len(result._repairs) == 2
+
+
+def test_a_graph_without_nodes_cannot_be_drawn():
+    data = graph_scene([], [])
+    data["steps"][0]["states"] = [{"structure": "g", "items": ["A"]}]
+    with pytest.raises(ValidationError, match="nodes is required"):
+        Scene.model_validate(data)
+
+
+def test_a_tree_node_with_a_missing_parent_becomes_a_root():
+    data = {
+        "title": "BST",
+        "summary": "Insert keys.",
+        "structures": [{"id": "t", "type": "tree", "label": "BST"}],
+        "steps": [{
+            "title": "Insert 3",
+            "explanation": "3 < 5, so it goes left of 5.",
+            "states": [{"structure": "t", "nodes": [
+                {"id": "5"}, {"id": "3", "parent": "5", "side": "left"}, {"id": "9", "parent": "8"},
+            ]}],
+        }],
+    }
+    nodes = Scene.model_validate(data).steps[0].states[0].nodes
+    assert [n.parent for n in nodes] == [None, "5", None]
+
+
+def test_a_board_uses_rows():
+    data = {
+        "title": "4-Queens",
+        "summary": "Place one queen per row.",
+        "structures": [{"id": "b", "type": "board", "label": "board"}],
+        "steps": [{
+            "title": "Queen in row 0",
+            "explanation": "Column 1 is safe, so a queen goes there.",
+            "states": [{"structure": "b", "rows": [{"cells": ["", "Q", "", ""]}] + [{"cells": [""] * 4}] * 3}],
+            "highlights": [{"structure": "b", "target": "0,1", "role": "current"}],
+        }],
+    }
+    assert Scene.model_validate(data)._repairs == []

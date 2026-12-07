@@ -1,0 +1,1305 @@
+{
+ "title": "4-Queens by backtracking",
+ "summary": "Place one queen per row, in the first column no earlier queen attacks. When a row has no safe column, undo the previous queen and try its next column.",
+ "structures": [
+  {
+   "id": "b",
+   "type": "board",
+   "label": "4 × 4 board"
+  }
+ ],
+ "code": {
+  "language": "python",
+  "lines": [
+   "def solve(n):",
+   "    cols = []  # cols[r] = column of the queen in row r",
+   "    def safe(row, c):",
+   "        return all(c != q and abs(c - q) != row - r",
+   "                   for r, q in enumerate(cols))",
+   "    def place(row):",
+   "        if row == n:",
+   "            return True",
+   "        for c in range(n):",
+   "            if safe(row, c):",
+   "                cols.append(c)",
+   "                if place(row + 1):",
+   "                    return True",
+   "                cols.pop()  # backtrack",
+   "        return False",
+   "    place(0)",
+   "    return cols"
+  ]
+ },
+ "steps": [
+  {
+   "title": "Queen at row 0, column 0",
+   "explanation": "With no queens on the board yet, (0, 0) is safe. Place it and move to row 1.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0]"
+    }
+   ]
+  },
+  {
+   "title": "Row 1: columns 0, 1 attacked",
+   "explanation": "(1, 0) shares a column with the queen at (0, 0); (1, 1) shares a diagonal with the queen at (0, 0), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,1",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 1, column 2",
+   "explanation": "No queen above attacks (1, 2): no shared column or diagonal. Place it and move to row 2.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "Q",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,2",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 2]"
+    }
+   ]
+  },
+  {
+   "title": "Row 2: columns 0, 1, 2, 3 attacked",
+   "explanation": "(2, 0) shares a column with the queen at (0, 0); (2, 1) shares a diagonal with the queen at (1, 2); (2, 2) shares a diagonal with the queen at (0, 0); (2, 3) shares a diagonal with the queen at (1, 2), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "Q",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "2,1",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "2,2",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "2,3",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,2",
+     "role": "swap"
+    },
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 2]"
+    }
+   ]
+  },
+  {
+   "title": "Backtrack: lift the queen at (1, 2)",
+   "explanation": "Every way of filling the rows below this queen at (1, 2) hit a dead end, so remove it and try the next column in row 1.",
+   "code_line": 14,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "Q",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,2",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 2]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 1, column 3",
+   "explanation": "No queen above attacks (1, 3): no shared column or diagonal. Place it and move to row 2.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3]"
+    }
+   ]
+  },
+  {
+   "title": "Row 2: column 0 attacked",
+   "explanation": "(2, 0) shares a column with the queen at (0, 0), so it isn't safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 2, column 1",
+   "explanation": "No queen above attacks (2, 1): no shared column or diagonal. Place it and move to row 3.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,1",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3, 1]"
+    }
+   ]
+  },
+  {
+   "title": "Row 3: columns 0, 1, 2, 3 attacked",
+   "explanation": "(3, 0) shares a column with the queen at (0, 0); (3, 1) shares a diagonal with the queen at (1, 3); (3, 2) shares a diagonal with the queen at (2, 1); (3, 3) shares a diagonal with the queen at (0, 0), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "3,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "3,1",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "3,2",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "3,3",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "swap"
+    },
+    {
+     "structure": "b",
+     "target": "2,1",
+     "role": "swap"
+    },
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3, 1]"
+    }
+   ]
+  },
+  {
+   "title": "Backtrack: lift the queen at (2, 1)",
+   "explanation": "Every way of filling the rows below this queen at (2, 1) hit a dead end, so remove it and try the next column in row 2.",
+   "code_line": 14,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,1",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3, 1]"
+    }
+   ]
+  },
+  {
+   "title": "Row 2: columns 2, 3 attacked",
+   "explanation": "(2, 2) shares a diagonal with the queen at (0, 0); (2, 3) shares a column with the queen at (1, 3), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,2",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "2,3",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "swap"
+    },
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3]"
+    }
+   ]
+  },
+  {
+   "title": "Backtrack: lift the queen at (1, 3)",
+   "explanation": "Every way of filling the rows below this queen at (1, 3) hit a dead end, so remove it and try the next column in row 1.",
+   "code_line": 14,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0, 3]"
+    }
+   ]
+  },
+  {
+   "title": "Backtrack: lift the queen at (0, 0)",
+   "explanation": "Every way of filling the rows below this queen at (0, 0) hit a dead end, so remove it and try the next column in row 0.",
+   "code_line": 14,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "0,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[0]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 0, column 1",
+   "explanation": "Column 0 led only to dead ends, so try (0, 1). With no other queens on the board, it is safe.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "0,1",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1]"
+    }
+   ]
+  },
+  {
+   "title": "Row 1: columns 0, 1, 2 attacked",
+   "explanation": "(1, 0) shares a diagonal with the queen at (0, 1); (1, 1) shares a column with the queen at (0, 1); (1, 2) shares a diagonal with the queen at (0, 1), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,1",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "1,2",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "0,1",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 1, column 3",
+   "explanation": "No queen above attacks (1, 3): no shared column or diagonal. Place it and move to row 2.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1, 3]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 2, column 0",
+   "explanation": "No queen above attacks (2, 0): no shared column or diagonal. Place it and move to row 3.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "2,0",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1, 3, 0]"
+    }
+   ]
+  },
+  {
+   "title": "Row 3: columns 0, 1 attacked",
+   "explanation": "(3, 0) shares a column with the queen at (2, 0); (3, 1) shares a column with the queen at (0, 1), so none of them is safe.",
+   "code_line": 10,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "3,0",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "3,1",
+     "role": "compare"
+    },
+    {
+     "structure": "b",
+     "target": "0,1",
+     "role": "swap"
+    },
+    {
+     "structure": "b",
+     "target": "2,0",
+     "role": "swap"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1, 3, 0]"
+    }
+   ]
+  },
+  {
+   "title": "Queen at row 3, column 2",
+   "explanation": "No queen above attacks (3, 2): no shared column or diagonal. Place it, which fills the last row.",
+   "code_line": 11,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "Q",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "3,2",
+     "role": "current"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1, 3, 0, 2]"
+    }
+   ]
+  },
+  {
+   "title": "All four queens are placed",
+   "explanation": "Rows 0 to 3 each hold a queen, and no two share a row, column or diagonal: cols = [1, 3, 0, 2].",
+   "code_line": 17,
+   "states": [
+    {
+     "structure": "b",
+     "rows": [
+      {
+       "cells": [
+        "",
+        "Q",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "",
+        "Q"
+       ]
+      },
+      {
+       "cells": [
+        "Q",
+        "",
+        "",
+        ""
+       ]
+      },
+      {
+       "cells": [
+        "",
+        "",
+        "Q",
+        ""
+       ]
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "b",
+     "target": "0,1",
+     "role": "found"
+    },
+    {
+     "structure": "b",
+     "target": "1,3",
+     "role": "found"
+    },
+    {
+     "structure": "b",
+     "target": "2,0",
+     "role": "found"
+    },
+    {
+     "structure": "b",
+     "target": "3,2",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "cols",
+     "value": "[1, 3, 0, 2]"
+    }
+   ]
+  }
+ ]
+}

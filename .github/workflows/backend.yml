@@ -2,13 +2,14 @@ name: Backend
 
 # Runs when the backend changes, and also when the scene fixtures in the
 # frontend change: backend/tests/test_frontend_contract.py validates those
-# against the backend's models.
+# against the backend's models, and test_viz_runtime.py tests the tracing
+# library the browser runs (frontend/src/lib/scene/trace/viz.py).
 on:
   push:
     branches: ["**"]
-    paths: ["backend/**", "frontend/src/lib/scene/fixtures/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "frontend/src/lib/scene/fixtures/**", "frontend/src/lib/scene/trace/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", "frontend/src/lib/scene/fixtures/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "frontend/src/lib/scene/fixtures/**", "frontend/src/lib/scene/trace/**", ".github/workflows/backend.yml"]
 
 jobs:
   backend:

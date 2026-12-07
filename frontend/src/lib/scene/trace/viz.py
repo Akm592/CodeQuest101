@@ -1,0 +1,818 @@
+"""viz: turn a real run of a Python program into a CodeQuest scene.
+
+The model writes a short program that runs the algorithm on a small example.
+The program registers its data structures with this module, then calls
+``viz.step(...)`` at each meaningful operation. Each step records the *actual*
+contents of every registered structure at that moment, so the states the
+learner sees are correct by construction: nothing is typed in by hand.
+
+    import viz
+    nums = viz.array("nums", [2, 7, 11, 15])
+    seen = viz.hashmap("seen", {})
+    for i, x in enumerate(nums):
+        need = 9 - x
+        viz.step(f"Look at {x}", f"We need {need}.", line=3,
+                 hl=[(nums, i, "current")], pointers={"i": (nums, i)},
+                 vars={"need": need})
+        ...
+
+Registering returns the same object, so the program mutates ordinary lists,
+dicts and sets. Mutate them in place: rebinding the name (``nums = nums[1:]``)
+leaves the old object registered. To show a value that is rebuilt or rebound,
+register a zero-argument function instead: ``viz.array("window", lambda:
+nums[lo:hi + 1])``.
+
+This file is the single copy. The browser loads it into Pyodide (see
+runner.ts); the backend's tests and eval import it from here.
+"""
+
+import ast as _ast
+import builtins as _builtins
+import heapq as _heapq
+import json as _json
+import sys as _sys
+import traceback as _traceback
+
+MAX_STEPS = 40
+MAX_ITEMS = 40
+MAX_NODES = 40
+MAX_TEXT = 400
+ROLES = ("current", "compare", "swap", "found", "visited", "window")
+
+
+class VizError(Exception):
+    """A mistake in how the program uses viz. The message says how to fix it."""
+
+
+# ---------------------------------------------------------------------------
+# Values
+# ---------------------------------------------------------------------------
+
+
+def fmt(value) -> str:
+    """How a value is written in a cell: short, and the same for equal values."""
+    if value is None:
+        return "None"
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, float):
+        if value == float("inf"):
+            return "∞"
+        if value == float("-inf"):
+            return "-∞"
+        if value != value:
+            return "NaN"
+        return repr(round(value, 4))
+    if isinstance(value, str):
+        return value[:40]
+    if isinstance(value, tuple):
+        return "(" + ", ".join(fmt(v) for v in value) + ")"
+    if isinstance(value, list):
+        return ("[" + ", ".join(fmt(v) for v in value) + "]")[:40]
+    if isinstance(value, (set, frozenset)):
+        return ("{" + ", ".join(sorted(fmt(v) for v in value)) + "}")[:40]
+    if isinstance(value, dict):
+        return ("{" + ", ".join(f"{fmt(k)}: {fmt(v)}" for k, v in value.items()) + "}")[:40]
+    for attr in ("val", "value", "data"):
+        if hasattr(value, attr) and not callable(getattr(value, attr)):
+            return fmt(getattr(value, attr))
+    return str(value)[:40]
+
+
+def _text(value) -> str:
+    text = str(value).strip()
+    if len(text) > MAX_TEXT:
+        text = text[: MAX_TEXT - 1] + "…"
+    return text
+
+
+# ---------------------------------------------------------------------------
+# Graph and tree containers
+# ---------------------------------------------------------------------------
+
+
+class Graph:
+    """Nodes and (optionally weighted) edges. Node ids may be strings or numbers."""
+
+    def __init__(self, nodes=(), edges=(), directed=False, coords=None):
+        self.directed = bool(directed)
+        self._nodes = {}
+        self._edges = []
+        if isinstance(nodes, dict):
+            # An adjacency map: {u: [v, ...]} or {u: [(v, w), ...]}.
+            for u in nodes:
+                self.add_node(u)
+            for u, targets in nodes.items():
+                for t in targets:
+                    v, w = (t[0], t[1]) if isinstance(t, (tuple, list)) else (t, None)
+                    if not self.has_edge(u, v):
+                        self.add_edge(u, v, w)
+        else:
+            for u in nodes:
+                self.add_node(u)
+        for e in edges:
+            if len(e) not in (2, 3):
+                raise VizError(f"an edge is (u, v) or (u, v, weight), not {e!r}")
+            self.add_edge(*e)
+        for u, (x, y) in (coords or {}).items():
+            self._node(u)["x"], self._node(u)["y"] = float(x), float(y)
+
+    def _node(self, u):
+        if u not in self._nodes:
+            raise VizError(f"graph has no node {u!r} (nodes: {', '.join(map(fmt, self._nodes))})")
+        return self._nodes[u]
+
+    @property
+    def nodes(self):
+        return list(self._nodes)
+
+    @property
+    def edges(self):
+        return [tuple(e) for e in self._edges]
+
+    def add_node(self, u, label=None, value=None, x=None, y=None):
+        if u not in self._nodes:
+            self._nodes[u] = {"label": label, "value": value, "x": x, "y": y}
+        return u
+
+    def remove_node(self, u):
+        self._node(u)
+        del self._nodes[u]
+        self._edges = [e for e in self._edges if e[0] != u and e[1] != u]
+
+    def add_edge(self, u, v, weight=None):
+        self.add_node(u)
+        self.add_node(v)
+        self._edges.append([u, v, weight])
+
+    def remove_edge(self, u, v):
+        e = self._find(u, v)
+        if e is None:
+            raise VizError(f"graph has no edge {fmt(u)}->{fmt(v)}")
+        self._edges.remove(e)
+
+    def _find(self, u, v):
+        for e in self._edges:
+            if (e[0], e[1]) == (u, v) or (not self.directed and (e[1], e[0]) == (u, v)):
+                return e
+        return None
+
+    def has_edge(self, u, v):
+        return self._find(u, v) is not None
+
+    def weight(self, u, v):
+        e = self._find(u, v)
+        if e is None:
+            raise VizError(f"graph has no edge {fmt(u)}->{fmt(v)}")
+        return e[2]
+
+    def neighbors(self, u):
+        """[(v, weight), ...] in the order the edges were added."""
+        self._node(u)
+        out = []
+        for a, b, w in self._edges:
+            if a == u:
+                out.append((b, w))
+            elif not self.directed and b == u:
+                out.append((a, w))
+        return out
+
+    def set_value(self, u, value):
+        """The badge beside a node (a distance, a colour); None clears it."""
+        self._node(u)["value"] = value
+
+    def set_label(self, u, label):
+        self._node(u)["label"] = label
+
+    def value(self, u):
+        return self._node(u)["value"]
+
+
+class Tree:
+    """A rooted tree built node by node: BSTs, tries, recursion trees."""
+
+    def __init__(self):
+        self._nodes = {}
+
+    def add(self, id, label=None, parent=None, side=None, value=None):
+        if id in self._nodes:
+            raise VizError(f"tree already has a node {id!r}; ids must be unique (use a counter)")
+        if parent is not None and parent not in self._nodes:
+            raise VizError(f"tree has no parent node {parent!r} for {id!r}; add the parent first")
+        if side not in (None, "left", "right"):
+            raise VizError("side is 'left', 'right' or None")
+        self._nodes[id] = {"label": label, "parent": parent, "side": side, "value": value}
+        return id
+
+    def _node(self, id):
+        if id not in self._nodes:
+            raise VizError(f"tree has no node {id!r}")
+        return self._nodes[id]
+
+    def remove(self, id):
+        """Remove a node and everything below it."""
+        self._node(id)
+        doomed = {id}
+        changed = True
+        while changed:
+            changed = False
+            for k, n in self._nodes.items():
+                if k not in doomed and n["parent"] in doomed:
+                    doomed.add(k)
+                    changed = True
+        for k in doomed:
+            del self._nodes[k]
+
+    def set_value(self, id, value):
+        self._node(id)["value"] = value
+
+    def set_label(self, id, label):
+        self._node(id)["label"] = label
+
+    def children(self, id):
+        return [k for k, n in self._nodes.items() if n["parent"] == id]
+
+    @property
+    def nodes(self):
+        return list(self._nodes)
+
+
+class Heap:
+    """A min-heap (priority queue), shown smallest first."""
+
+    def __init__(self, items=()):
+        self._items = list(items)
+        _heapq.heapify(self._items)
+
+    def push(self, item):
+        _heapq.heappush(self._items, item)
+
+    def pop(self):
+        if not self._items:
+            raise VizError("pop from an empty heap")
+        return _heapq.heappop(self._items)
+
+    def peek(self):
+        return self._items[0]
+
+    def __len__(self):
+        return len(self._items)
+
+    def __bool__(self):
+        return bool(self._items)
+
+    def __iter__(self):
+        return iter(sorted(self._items))
+
+    def __contains__(self, item):
+        return item in self._items
+
+
+# ---------------------------------------------------------------------------
+# The recorder
+# ---------------------------------------------------------------------------
+
+
+class _Structure:
+    def __init__(self, sid, kind, label, source, **spec):
+        self.id = sid
+        self.kind = kind
+        self.label = label or sid
+        self.source = source
+        self.spec = spec
+        self.first_step = len(_steps)
+        self.order = []  # set: members in first-seen order, so they don't jump around
+        self.objects = []  # linked_list / object tree: the node objects of the last snapshot
+        self.object_ids = {}  # object tree: id(node) -> stable node id
+
+    def current(self):
+        if callable(self.source) and not isinstance(self.source, (Graph, Tree, Heap, type)):
+            return self.source()
+        return self.source
+
+    # -- contents ---------------------------------------------------------
+
+    def snapshot(self):
+        value = self.current()
+        k = self.kind
+        if k in ("array", "bars", "stack", "queue"):
+            return {"items": self._items(value)}
+        if k == "set":
+            members = list(value)
+            for m in members:
+                if m not in self.order:
+                    self.order.append(m)
+            return {"items": self._cap([fmt(m) for m in self.order if m in value])}
+        if k == "hashmap":
+            if not isinstance(value, dict):
+                raise VizError(f"hashmap '{self.id}' must be a dict, not {type(value).__name__}")
+            entries = [{"key": fmt(a), "value": fmt(b)} for a, b in value.items()]
+            return {"entries": self._cap(entries)}
+        if k == "linked_list":
+            return {"items": self._linked(value)}
+        if k in ("grid", "board"):
+            return {"rows": self._rows(value)}
+        if k == "graph":
+            return self._graph(value)
+        if k == "tree":
+            return self._tree(value)
+        raise VizError(f"unknown structure type {k!r}")
+
+    def _cap(self, items):
+        if len(items) > MAX_ITEMS:
+            raise VizError(f"'{self.id}' has {len(items)} entries; keep it to {MAX_ITEMS} (use a smaller example)")
+        return items
+
+    def _items(self, value):
+        if isinstance(value, (str, list, tuple, Heap)) or hasattr(value, "__iter__"):
+            items = [fmt(v) for v in value]
+        else:
+            raise VizError(f"'{self.id}' must be a list (or string), not {type(value).__name__}")
+        if self.kind == "bars":
+            for v in value:
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise VizError(f"bars '{self.id}' must hold numbers, found {v!r}; use viz.array instead")
+        return self._cap(items)
+
+    def _linked(self, value):
+        if value is None:
+            self.objects = []
+            return []
+        if isinstance(value, (list, tuple)):
+            self.objects = list(value)
+            return self._cap([fmt(v) for v in value])
+        nodes, seen, node = [], set(), value
+        while node is not None and id(node) not in seen:
+            if not hasattr(node, "next"):
+                raise VizError(f"linked_list '{self.id}': a node needs a .next attribute")
+            seen.add(id(node))
+            nodes.append(node)
+            node = node.next
+        self.objects = nodes
+        return self._cap([fmt(n) for n in nodes])
+
+    def _rows(self, value):
+        rows = []
+        for row in value:
+            cells = list(row)
+            rows.append({"cells": ["" if c is None else fmt(c) for c in cells]})
+        if len(rows) > 20 or any(len(r["cells"]) > 20 for r in rows):
+            raise VizError(f"'{self.id}' is larger than 20x20; use a smaller example")
+        return rows
+
+    def _graph(self, g):
+        if not isinstance(g, Graph):
+            raise VizError(f"graph '{self.id}' must be made with viz.graph")
+        if len(g._nodes) > MAX_NODES:
+            raise VizError(f"graph '{self.id}' has {len(g._nodes)} nodes; keep it to {MAX_NODES}")
+        nodes = []
+        for u, n in g._nodes.items():
+            node = {"id": fmt(u)}
+            if n["label"] is not None:
+                node["label"] = fmt(n["label"])
+            if n["value"] is not None:
+                node["value"] = fmt(n["value"])
+            if n["x"] is not None and n["y"] is not None:
+                node["x"], node["y"] = n["x"], n["y"]
+            nodes.append(node)
+        edges = []
+        for a, b, w in g._edges:
+            edge = {"source": fmt(a), "target": fmt(b)}
+            if w is not None:
+                edge["weight"] = fmt(w)
+            edges.append(edge)
+        return {"nodes": nodes, "edges": edges}
+
+    def _tree(self, value):
+        if isinstance(value, Tree):
+            nodes = []
+            for k, n in value._nodes.items():
+                node = {"id": fmt(k), "label": fmt(n["label"] if n["label"] is not None else k)}
+                if n["parent"] is not None:
+                    node["parent"] = fmt(n["parent"])
+                if n["side"]:
+                    node["side"] = n["side"]
+                if n["value"] is not None:
+                    node["value"] = fmt(n["value"])
+                nodes.append(node)
+            return {"nodes": self._cap_nodes(nodes)}
+        # A root object with .left / .right (LeetCode's TreeNode), or None.
+        nodes, objects, stack, seen = [], [], [(value, None, None)], set()
+        while stack:
+            node, parent, side = stack.pop()
+            if node is None or id(node) in seen:
+                continue
+            if not (hasattr(node, "left") and hasattr(node, "right")):
+                raise VizError(f"tree '{self.id}': pass a viz.Tree, or a root node with .left and .right")
+            seen.add(id(node))
+            if id(node) not in self.object_ids:
+                self.object_ids[id(node)] = f"n{len(self.object_ids) + 1}"
+            out = {"id": self.object_ids[id(node)], "label": fmt(node)}
+            if parent is not None:
+                out["parent"], out["side"] = parent, side
+            nodes.append(out)
+            objects.append(node)
+            stack.append((node.right, out["id"], "right"))
+            stack.append((node.left, out["id"], "left"))
+        self.objects = objects
+        return {"nodes": self._cap_nodes(nodes)}
+
+    def _cap_nodes(self, nodes):
+        if len(nodes) > MAX_NODES:
+            raise VizError(f"tree '{self.id}' has {len(nodes)} nodes; keep it to {MAX_NODES}")
+        return nodes
+
+    # -- targets ----------------------------------------------------------
+
+    def resolve(self, target, state):
+        """The scene's string for a highlight or pointer target, or raise VizError."""
+        k = self.kind
+        if k in ("array", "bars", "stack", "queue", "linked_list", "set"):
+            items = state["items"]
+            if k == "linked_list" and not isinstance(target, int) and self.objects:
+                for i, obj in enumerate(self.objects):
+                    if obj is target:
+                        return str(i)
+                raise VizError(f"that node is not in linked_list '{self.id}' right now")
+            if k == "set" or (k in ("stack", "queue") and isinstance(self.current(), Heap)):
+                if fmt(target) in items:
+                    return str(items.index(fmt(target)))
+                raise VizError(f"{target!r} is not in '{self.id}' right now")
+            if isinstance(target, bool) or not isinstance(target, int):
+                raise VizError(f"target in '{self.id}' is an index (int), not {target!r}")
+            i = target + len(items) if target < 0 else target
+            if not 0 <= i < len(items):
+                raise VizError(f"index {target} is out of range for '{self.id}' (length {len(items)})")
+            return str(i)
+        if k == "hashmap":
+            if fmt(target) not in [e["key"] for e in state["entries"]]:
+                raise VizError(f"key {target!r} is not in hashmap '{self.id}' right now")
+            return fmt(target)
+        if k in ("grid", "board"):
+            if not (isinstance(target, (tuple, list)) and len(target) == 2):
+                raise VizError(f"target in '{self.id}' is (row, col), not {target!r}")
+            r, c = target
+            rows = state["rows"]
+            if not (0 <= r < len(rows) and 0 <= c < len(rows[r]["cells"])):
+                raise VizError(f"cell ({r}, {c}) is outside '{self.id}'")
+            return f"{r},{c}"
+        if k == "graph":
+            ids = {n["id"] for n in state["nodes"]}
+            if isinstance(target, (tuple, list)) and len(target) == 2:
+                u, v = target
+                if not self.current().has_edge(u, v):
+                    raise VizError(f"graph '{self.id}' has no edge {fmt(u)}->{fmt(v)}")
+                return f"{fmt(u)}->{fmt(v)}"
+            if fmt(target) not in ids:
+                raise VizError(f"graph '{self.id}' has no node {target!r}")
+            return fmt(target)
+        if k == "tree":
+            ids = {n["id"] for n in state["nodes"]}
+            if isinstance(self.current(), Tree) or self.current() is None:
+                if fmt(target) not in ids:
+                    raise VizError(f"tree '{self.id}' has no node {target!r} right now")
+                return fmt(target)
+            for obj in self.objects:
+                if obj is target:
+                    return self.object_ids[id(obj)]
+            matches = [obj for obj in self.objects if fmt(obj) == fmt(target)]
+            if len(matches) == 1:
+                return self.object_ids[id(matches[0])]
+            raise VizError(f"{target!r} is not a node of tree '{self.id}' right now; pass the node object")
+        raise VizError(f"'{self.id}' can't be highlighted")
+
+
+_structures = []
+_steps = []
+
+
+def reset():
+    """Forget every structure and step (the runner calls this before each program)."""
+    _structures.clear()
+    _steps.clear()
+
+
+def _register(name, kind, source, label=None, **spec):
+    if not isinstance(name, str) or not name.strip():
+        raise VizError("a structure's name is a non-empty string")
+    if any(s.id == name for s in _structures):
+        raise VizError(f"two structures are named '{name}'; names must be unique")
+    if name == "variables":
+        raise VizError("'variables' is reserved; pass scalars to viz.step(vars=...)")
+    _structures.append(_Structure(name, kind, label, source, **spec))
+    return source
+
+
+def _of(ref):
+    for s in _structures:
+        if s.id == ref or s.source is ref:
+            return s
+    raise VizError(
+        f"{fmt(ref)!r} is not a registered structure; pass the object viz.array(...) etc. returned, or its name"
+    )
+
+
+# -- registering -------------------------------------------------------------
+
+
+def array(name, values, label=None):
+    """A list (or string) shown as cells. Highlight and point by index."""
+    return _register(name, "array", values, label)
+
+
+def bars(name, values, label=None):
+    """A list of numbers shown as bars, for sorting."""
+    return _register(name, "bars", values, label)
+
+
+def stack(name, values=None, label=None):
+    """A list used as a stack: append / pop. Shown bottom to top."""
+    return _register(name, "stack", [] if values is None else values, label)
+
+
+def queue(name, values=None, label=None):
+    """A list or collections.deque used as a queue. Shown front to back."""
+    return _register(name, "queue", [] if values is None else values, label)
+
+
+def heap(name, values=(), label=None):
+    """A min-heap: push / pop / peek / len. Shown smallest first. Highlight by item."""
+    h = Heap(values)
+    _register(name, "queue", h, label)
+    return h
+
+
+def hashmap(name, values=None, label=None):
+    """A dict (Counter and defaultdict too). Highlight by key."""
+    return _register(name, "hashmap", {} if values is None else values, label)
+
+
+def set_(name, values=None, label=None):
+    """A set. Highlight by member."""
+    return _register(name, "set", set() if values is None else values, label)
+
+
+def linked_list(name, head, label=None):
+    """A list, or a function returning the head node (nodes have .val and .next).
+
+    Highlight and point by index, or by node object.
+    """
+    return _register(name, "linked_list", head, label)
+
+
+def grid(name, rows, label=None):
+    """A list of lists: matrices and DP tables. None shows as an empty cell. Target: (row, col)."""
+    return _register(name, "grid", rows, label)
+
+
+def board(name, rows, label=None):
+    """A puzzle board: a list of lists, or of strings. "#" wall, "Q" queen, "" empty. Target: (row, col)."""
+    return _register(name, "board", rows, label)
+
+
+def graph(name, nodes=(), edges=(), directed=False, layout=None, coords=None, label=None):
+    """A Graph. nodes: ids, or an adjacency dict. edges: (u, v) or (u, v, weight).
+
+    layout: None (automatic), "layered" (DAGs), "circle", or give coords={id: (x, y)}.
+    Target: a node id, or (u, v) for an edge.
+    """
+    g = Graph(nodes, edges, directed, coords)
+    if coords:
+        layout = "coords"
+    _register(name, "graph", g, label, directed=g.directed, layout=layout)
+    return g
+
+
+def tree(name, root=None, label=None):
+    """A viz.Tree (default: a new empty one), or a function returning a root node with .left/.right.
+
+    Target: a node id (Tree) or a node object.
+    """
+    t = Tree() if root is None else root
+    _register(name, "tree", t, label)
+    return t
+
+
+# -- recording ---------------------------------------------------------------
+
+
+def step(title, explanation, line=None, hl=None, pointers=None, vars=None):
+    """Record one step: the current contents of every structure, plus what this step touches.
+
+    hl: [(structure, target, role), ...] or (structure, target, role, label);
+        roles: current, compare, swap, found, visited, window.
+    pointers: {"i": (structure, target), ...}; a target of None or out of range is skipped.
+    vars: {"name": value, ...}: the scalars the code tracks.
+    line: the 1-based line of the displayed solution this step executes.
+    """
+    if len(_steps) >= MAX_STEPS:
+        raise VizError(
+            f"more than {MAX_STEPS} steps: use a smaller example, or call viz.step only for meaningful operations"
+        )
+    if not str(title).strip() or not str(explanation).strip():
+        raise VizError("every step needs a title and an explanation")
+    if not _structures:
+        raise VizError("register a structure (viz.array, viz.graph, ...) before the first step")
+
+    states = {}
+    for s in _structures:
+        states[s.id] = s.snapshot()
+
+    highlights = []
+    if hl is not None:
+        if isinstance(hl, tuple):
+            hl = [hl]
+        for h in hl:
+            if not isinstance(h, (tuple, list)) or len(h) not in (3, 4):
+                raise VizError(f"a highlight is (structure, target, role) or (..., label), not {h!r}")
+            s = _of(h[0])
+            role = h[2]
+            if role not in ROLES:
+                raise VizError(f"highlight role {role!r} is not one of {', '.join(ROLES)}")
+            item = {"structure": s.id, "target": s.resolve(h[1], states[s.id]), "role": role}
+            if len(h) == 4 and h[3] is not None:
+                item["label"] = fmt(h[3])
+            highlights.append(item)
+
+    pointer_list = []
+    for pname, ref in (pointers or {}).items():
+        if not (isinstance(ref, (tuple, list)) and len(ref) == 2):
+            raise VizError(f"pointer {pname!r} is (structure, target), not {ref!r}")
+        s = _of(ref[0])
+        if ref[1] is None:
+            continue
+        try:
+            target = s.resolve(ref[1], states[s.id])
+        except VizError:
+            continue  # a pointer past the end (left > right, cur = None) just isn't drawn
+        pointer_list.append({"name": str(pname), "structure": s.id, "target": target})
+
+    variables = [{"name": str(k), "value": fmt(v)} for k, v in (vars or {}).items()]
+
+    record = {
+        "title": _text(title)[:80],
+        "explanation": _text(explanation),
+        "states": [{"structure": sid, **state} for sid, state in states.items()],
+        "highlights": highlights,
+        "pointers": pointer_list,
+        "variables": variables,
+    }
+    if line is not None:
+        if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+            raise VizError(f"line is a 1-based int, not {line!r}")
+        record["code_line"] = line
+    _steps.append(record)
+
+
+_EMPTY = {"hashmap": {"entries": []}, "grid": {"rows": []}, "board": {"rows": []},
+          "graph": {"nodes": [], "edges": []}, "tree": {"nodes": []}}
+
+
+def result():
+    """The recorded structures and steps, as the scene format wants them."""
+    if not _steps:
+        raise VizError("the program never called viz.step")
+    structures = []
+    for s in _structures:
+        spec = {"id": s.id, "type": s.kind, "label": s.label}
+        spec.update({k: v for k, v in s.spec.items() if v is not None})
+        structures.append(spec)
+    if any(st["variables"] for st in _steps):
+        structures.append({"id": "variables", "type": "variables", "label": "variables"})
+    steps = []
+    for n, st in enumerate(_steps):
+        st = dict(st)
+        present = {x["structure"] for x in st["states"]}
+        # A structure registered mid-run is shown empty before it existed.
+        early = [
+            {"structure": s.id, **_EMPTY.get(s.kind, {"items": []})} for s in _structures if s.id not in present
+        ]
+        order = {s.id: i for i, s in enumerate(_structures)}
+        st["states"] = sorted(st["states"] + early, key=lambda x: order[x["structure"]])
+        steps.append(st)
+    return {"structures": structures, "steps": steps}
+
+
+# ---------------------------------------------------------------------------
+# Running a program
+# ---------------------------------------------------------------------------
+
+ALLOWED_MODULES = frozenset({
+    "viz", "math", "heapq", "collections", "itertools", "functools", "bisect", "string",
+    "typing", "dataclasses", "re", "operator", "copy", "fractions", "enum", "__future__",
+})
+MAX_PROGRAM_CHARS = 10000
+# Introspection is how sandboxed Python reaches what it was denied
+# (`().__class__.__base__.__subclasses__()`), and algorithms never need it.
+ALLOWED_DUNDERS = frozenset({"__init__", "__name__", "__main__"})
+BLOCKED_NAMES = frozenset({
+    "eval", "exec", "compile", "open", "input", "globals", "locals", "vars", "getattr", "setattr",
+    "delattr", "breakpoint", "memoryview", "help", "exit", "quit",
+})
+
+
+def _dunder(name):
+    return name.startswith("__") and name.endswith("__") and name not in ALLOWED_DUNDERS
+
+
+def check(source):
+    """Why this program may not run, in one line; None if it may.
+
+    The same rules as backend/app/llm/program_check.py (a test keeps them in
+    step). This copy is the real gate: it runs in the browser, whatever sent
+    the program.
+    """
+    if len(source) > MAX_PROGRAM_CHARS:
+        return f"the program is {len(source)} characters; keep it under {MAX_PROGRAM_CHARS}"
+    try:
+        tree = _ast.parse(source)
+    except SyntaxError as e:
+        return f"SyntaxError on line {e.lineno}: {e.msg}"
+    calls_step = False
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, _ast.ImportFrom):
+            names = [node.module or ""] if node.level == 0 else ["."]
+        else:
+            names = []
+        for name in names:
+            if name.split(".")[0] not in ALLOWED_MODULES:
+                allowed = ", ".join(sorted(ALLOWED_MODULES))
+                return f"line {node.lineno}: import of {name!r} is not allowed (only {allowed})"
+        if isinstance(node, _ast.Attribute) and _dunder(node.attr):
+            return f"line {node.lineno}: `{node.attr}` is not allowed"
+        if isinstance(node, _ast.Name) and (_dunder(node.id) or node.id in BLOCKED_NAMES):
+            return f"line {node.lineno}: `{node.id}` is not allowed"
+        if isinstance(node, _ast.Call):
+            f = node.func
+            if (isinstance(f, _ast.Attribute) and f.attr == "step") or (isinstance(f, _ast.Name) and f.id == "step"):
+                calls_step = True
+    if not calls_step:
+        return "the program never calls viz.step"
+    return None
+
+
+_BLOCKED_BUILTINS = ("open", "input", "eval", "exec", "compile", "breakpoint", "exit", "quit", "help", "globals",
+                     "vars", "memoryview", "__loader__", "__spec__")
+
+
+def _import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level != 0 or name.split(".")[0] not in ALLOWED_MODULES:
+        raise ImportError(f"import of {name!r} is not allowed here (allowed: {', '.join(sorted(ALLOWED_MODULES))})")
+    return __import__(name, globals, locals, fromlist, level)
+
+
+def _sandbox_builtins():
+    safe = dict(vars(_builtins))
+    for name in _BLOCKED_BUILTINS:
+        safe.pop(name, None)
+    safe["__import__"] = _import
+    return safe
+
+
+def _where(exc, source):
+    """'line 7: `nums[i + 1]`' for the deepest frame inside the program, or ''."""
+    frames = [f for f in _traceback.extract_tb(exc.__traceback__) if f.filename == "<program>"]
+    if isinstance(exc, SyntaxError) and exc.filename == "<program>" and exc.lineno:
+        lineno = exc.lineno
+    elif frames:
+        lineno = frames[-1].lineno
+    else:
+        return ""
+    lines = source.splitlines()
+    text = lines[lineno - 1].strip() if 0 < lineno <= len(lines) else ""
+    return f"line {lineno}: `{text}`" if text else f"line {lineno}"
+
+
+def run(source):
+    """Run a program; return JSON: {"ok": true, "scene": {...}} or {"ok": false, "error": "..."}."""
+    reset()
+    _sys.modules["viz"] = _sys.modules[__name__]
+    refused = check(source)
+    if refused is not None:
+        return _json.dumps({"ok": False, "error": refused})
+    try:
+        code = compile(source, "<program>", "exec")
+        namespace = {"__name__": "__main__", "__builtins__": _sandbox_builtins()}
+        exec(code, namespace)
+        out = {"ok": True, "scene": result()}
+    except SystemExit:
+        out = {"ok": False, "error": "the program called exit(); let it finish normally"}
+    except RecursionError:
+        out = {"ok": False, "error": "RecursionError: recursion too deep; use a smaller example"}
+    except Exception as exc:  # report every failure to the repair step, in one line
+        where = _where(exc, source)
+        name = "VizError" if isinstance(exc, VizError) else type(exc).__name__
+        message = f"{name}: {exc}"
+        out = {"ok": False, "error": f"{message} (at {where})" if where else message}
+    finally:
+        reset()
+    return _json.dumps(out)
+
+
+def __getattr__(name):
+    """viz.set is set_: defining `set` here would hide the builtin from this module."""
+    if name == "set":
+        return set_
+    raise AttributeError(f"module 'viz' has no attribute {name!r}")

@@ -11,11 +11,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import * as React from "react";
 
-import type { Entry, Highlight, HighlightRole, Pointer, StructureState } from "../../lib/scene/types";
-import { PRIORITY, ROLE_CLASSES } from "./roles";
+import type { Entry, Highlight, HighlightRole, Pointer, StructureSpec, StructureState } from "../../lib/scene/types";
+import { ROLE_CLASSES, roleOf, spring, tagOf } from "./roles";
 import { cn } from "../../lib/utils";
 
-const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
 
 export interface RendererProps {
   /** Scopes animation ids, so `i` on two different arrays never cross over. */
@@ -25,22 +24,17 @@ export interface RendererProps {
   pointers: Pointer[];
   /** Stable identities for `state.items`, parallel to it. */
   ids: string[];
+  /** The structure's declaration (graph direction and layout). */
+  spec?: StructureSpec;
+  /** This structure's state at every step, for layouts that must not move between steps. */
+  history?: (StructureState | undefined)[];
 }
 
-function roleOf(highlights: Highlight[], target: string): HighlightRole | null {
-  const roles = highlights.filter((h) => h.target === target).map((h) => h.role);
-  return PRIORITY.find((r) => roles.includes(r)) ?? null;
-}
-
-function tagOf(highlights: Highlight[], target: string): string | undefined {
-  return highlights.find((h) => h.target === target && h.label)?.label;
-}
-
-const Empty: React.FC<{ children?: React.ReactNode }> = ({ children = "empty" }) => (
+export const Empty: React.FC<{ children?: React.ReactNode }> = ({ children = "empty" }) => (
   <p className="py-3 text-xs italic text-muted-foreground">({children})</p>
 );
 
-const Cell: React.FC<{
+export const Cell: React.FC<{
   role: HighlightRole | null;
   className?: string;
   children: React.ReactNode;

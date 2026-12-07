@@ -53,3 +53,38 @@ def test_ordinary_angle_brackets_are_not_held_back():
 
 def test_a_partial_marker_at_the_very_end_is_released():
     assert run(["x <vi"]) == ("x <vi", False)
+
+
+# --- Page markers: links to the site's own visualizers -----------------------
+
+PAGE_ANSWER = (
+    "TSP is NP-hard: checking a route is fast, finding the best is not.\n"
+    "```html\n<pre>a < b</pre>\n```\n"
+    "<viz/>\n<page key=\"pVsNp\"/>\n<page key='article:is-rsa-built-on-an-np-hard-problem'/>"
+)
+PAGE_SHOWN = PAGE_ANSWER.split("<viz/>")[0] + "\n\n"
+PAGE_KEYS = ["pVsNp", "article:is-rsa-built-on-an-np-hard-problem"]
+
+
+def run_pages(chunks):
+    f = VizTagFilter()
+    out = "".join(f.feed(c) for c in chunks) + f.finish()
+    return out, f.found, f.pages
+
+
+def test_page_markers_are_removed_and_collected():
+    assert run_pages([PAGE_ANSWER]) == (PAGE_SHOWN, True, PAGE_KEYS)
+
+
+def test_page_markers_survive_any_split():
+    for at in range(1, len(PAGE_ANSWER)):
+        assert run_pages([PAGE_ANSWER[:at], PAGE_ANSWER[at:]]) == (PAGE_SHOWN, True, PAGE_KEYS), f"split at {at}"
+
+
+def test_page_markers_one_character_at_a_time():
+    assert run_pages(list(PAGE_ANSWER)) == (PAGE_SHOWN, True, PAGE_KEYS)
+
+
+def test_html_that_starts_like_a_page_marker_is_shown():
+    text = "Use <p> for paragraphs, <pa and <page> are not markers, nor is <page key=x>."
+    assert run_pages(list(text)) == (text, False, [])
