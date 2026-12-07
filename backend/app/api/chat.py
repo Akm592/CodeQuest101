@@ -25,6 +25,7 @@ from app.core.rate_limit import check_rate_limit
 from app.database.supabase_client import SupabaseManager
 from app.llm import gemini_integration
 from app.llm.prompts import CS_TUTOR_PROMPT, GENERAL_PROMPT
+from app.llm.site_pages import find_page, page_suggestion_title, valid_keys
 from app.llm.viz_tag import VizTagFilter
 from app.memory.chat_memory import ChatMemory, ChatSession
 from app.schemas.chat_schemas import (
@@ -32,7 +33,7 @@ from app.schemas.chat_schemas import (
     ChatRequest,
     PendingContext,
 )
-from app.schemas.visualization_schemas import CONTEXT_SUGGESTION, VisualizeRequest
+from app.schemas.visualization_schemas import CONTEXT_SUGGESTION, Suggestion, VisualizeRequest
 from app.scrapers.leetcode_scraper import fetch_leetcode_question, scrape_leetcode_question
 
 router = APIRouter()
@@ -248,21 +249,39 @@ async def _stream_answer(
     yield "done", shown
 
 
-def _visualize_button(offer: bool) -> List[Dict[str, Any]]:
-    """Return the single "Visualize this with an example" button, if the answer earns one.
+def _suggestions(marker: VizTagFilter) -> List[Dict[str, Any]]:
+    """Build the buttons under an answer: "Visualize this", then links to site pages.
 
-    No model call happens here: whether to offer it was decided by the answer
-    itself (the marker), and nothing about the visualization is generated
-    until it is clicked. The answer is the only judge: if it decided the topic
-    can't be traced, there is no button, whatever the user asked.
+    No model call happens here: the answer itself decided, through its
+    invisible markers, whether a trace would help and which of the site's own
+    pages teach the topic. Nothing about a visualization is generated until it
+    is clicked. The answer is the only judge: if it decided the topic can't be
+    traced, there is no visualize button, whatever the user asked. The
+    visualize button always comes first, because the client auto-opens the
+    first suggestion when the user asked for a visualization.
     """
-    return [CONTEXT_SUGGESTION.model_dump(exclude_none=True)] if offer else []
+    out: List[Dict[str, Any]] = []
+    if marker.found:
+        out.append(CONTEXT_SUGGESTION.model_dump(exclude_none=True))
+    for key in valid_keys(marker.pages):
+        page = find_page(key)
+        out.append(
+            Suggestion(title=page_suggestion_title(page), kind="page", path=page["path"]).model_dump(
+                exclude_none=True
+            )
+        )
+    return out
+
+
+def _auto_open(suggestions: List[Dict[str, Any]], wanted: bool) -> bool:
+    """Open the first suggestion straight away only if the user asked to visualize and it's a trace."""
+    return wanted and bool(suggestions) and suggestions[0]["kind"] != "page"
 
 
 def _suggestion_metadata(suggestions: List[Dict[str, Any]], auto_open: bool) -> Dict[str, Any]:
     if not suggestions:
         return {}
-    return {"suggestions": suggestions, "auto_open": auto_open}
+    return {"suggestions": suggestions, "auto_open": _auto_open(suggestions, auto_open)}
 
 
 async def _persist(
@@ -339,9 +358,9 @@ async def _stream_solution(
     # Only the answer's own judgement (the marker) earns a button, even when the
     # user asked to visualize: a button that opens onto "this can't be shown"
     # is worse than no button.
-    suggestions = _visualize_button(marker.found)
+    suggestions = _suggestions(marker)
     if suggestions:
-        yield _sse({"type": "suggestions", "data": suggestions, "autoOpen": visualize})
+        yield _sse({"type": "suggestions", "data": suggestions, "autoOpen": _auto_open(suggestions, visualize)})
 
     await _persist(
         db,
@@ -500,9 +519,13 @@ async def stream_response(
 
         chat_session.add_message("bot", bot_text)
 
-        suggestions = _visualize_button(marker.found)
+        suggestions = _suggestions(marker)
         if suggestions:
-            yield _sse({"type": "suggestions", "data": suggestions, "autoOpen": wants_visualization})
+            yield _sse({
+                "type": "suggestions",
+                "data": suggestions,
+                "autoOpen": _auto_open(suggestions, wants_visualization),
+            })
 
         await _persist(
             db, session_id, "bot", bot_text, intent=intent,

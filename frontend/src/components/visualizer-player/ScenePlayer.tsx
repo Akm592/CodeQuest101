@@ -31,6 +31,7 @@ import {
   SetView,
   StackView,
 } from "./renderers";
+import { BoardView, GraphView, TreeView } from "./renderers-graph";
 import { ROLE_CLASSES, ROLE_LABELS } from "./roles";
 
 const RENDERERS = {
@@ -42,6 +43,9 @@ const RENDERERS = {
   queue: QueueView,
   linked_list: LinkedListView,
   grid: GridView,
+  graph: GraphView,
+  tree: TreeView,
+  board: BoardView,
 } as const;
 
 export type SceneSource =
@@ -107,6 +111,13 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
     return out;
   }, [scene]);
 
+  // Each structure's state at every step: graphs are laid out over all of them.
+  const history = React.useMemo(() => {
+    const out = new Map<string, (Scene["steps"][number]["states"][number] | undefined)[]>();
+    for (const s of scene.structures) out.set(s.id, scene.steps.map((step) => step.states.find((st) => st.structure === s.id)));
+    return out;
+  }, [scene]);
+
   const rolesUsed = React.useMemo(() => {
     const roles = new Set<HighlightRole>();
     for (const step of scene.steps) for (const h of step.highlights ?? []) roles.add(h.role);
@@ -133,6 +144,8 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
                     highlights={index < 0 ? [] : (shown.highlights ?? []).filter((h) => h.structure === spec.id)}
                     pointers={(shown.pointers ?? []).filter((p) => p.structure === spec.id)}
                     ids={ids.get(spec.id)?.[stepIndex] ?? []}
+                    spec={spec}
+                    history={history.get(spec.id)}
                   />
                 </section>
               );

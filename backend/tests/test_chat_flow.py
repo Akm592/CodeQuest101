@@ -300,6 +300,24 @@ def test_the_stored_answer_has_no_marker_and_keeps_the_button(client, leetcode_f
     assert bot_rows[-1]["metadata"]["suggestions"][0]["kind"] == "context"
 
 
+def test_page_markers_become_links_after_the_visualize_button(client, leetcode_flow):
+    events = visualize_request(
+        client, ["TSP checks routes.\n<viz/>\n<page key=\"pVsNp\"/>\n<page key=\"madeUp\"/>"], leetcode_flow
+    )
+    assert events[-1]["data"] == [
+        {"title": "Visualize this with an example", "kind": "context"},
+        {"title": "Open the interactive page: P vs NP", "kind": "page", "path": "/visualize/pVsNp"},
+    ]
+    assert events[-1]["autoOpen"] is True
+    assert "<page" not in answer_text(events)
+
+
+def test_a_page_link_alone_is_never_auto_opened(client, leetcode_flow):
+    events = visualize_request(client, ["P vs NP is open.\n<page key=\"pVsNp\"/>"], leetcode_flow)
+    assert [s["kind"] for s in events[-1]["data"]] == ["page"]
+    assert events[-1]["autoOpen"] is False
+
+
 def test_general_chit_chat_gets_no_button(client, leetcode_flow):
     leetcode_flow["chunks"] = ["Hi! <viz/>"]  # even if the model misbehaves
     with patch(

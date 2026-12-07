@@ -395,6 +395,16 @@ async def test_overload_is_named_as_the_cause(mock_genai_client):
 
 
 @pytest.mark.asyncio
+async def test_a_used_up_quota_is_not_called_overload(mock_genai_client, no_retry_pause):
+    mock_genai_client.aio.models.generate_content.side_effect = RuntimeError(
+        "429 RESOURCE_EXHAUSTED. You exceeded your current quota, please check your plan and billing details."
+    )
+    with pytest.raises(GenerationError, match="usage limit") as error:
+        await generate_scene(CONTEXT)
+    assert "minute" not in str(error.value)
+
+
+@pytest.mark.asyncio
 async def test_the_error_names_what_google_returned(mock_genai_client):
     mock_genai_client.aio.models.generate_content.side_effect = RuntimeError("403 API key not valid")
     with pytest.raises(GenerationError, match="403.*GEMINI_API_KEY"):

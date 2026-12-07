@@ -84,6 +84,21 @@ describe("parseScene", () => {
 });
 
 describe("parseSuggestions", () => {
+  it("accepts links to the site's own pages, and only those", () => {
+    expect(
+      parseSuggestions([
+        { title: "Open the interactive page: P vs NP", kind: "page", path: "/visualize/pVsNp" },
+        { title: "Read the article: RSA", kind: "page", path: "/articles/is-rsa-built-on-an-np-hard-problem" },
+        { title: "Off-site", kind: "page", path: "https://example.com/" },
+        { title: "Protocol-relative", kind: "page", path: "//example.com/x" },
+        { title: "No path", kind: "page" },
+      ]),
+    ).toEqual([
+      { title: "Open the interactive page: P vs NP", kind: "page", path: "/visualize/pVsNp" },
+      { title: "Read the article: RSA", kind: "page", path: "/articles/is-rsa-built-on-an-np-hard-problem" },
+    ]);
+  });
+
   it("accepts the single context button the backend now sends", () => {
     expect(parseSuggestions([{ title: "Visualize this with an example", kind: "context" }])).toEqual([
       { title: "Visualize this with an example", kind: "context" },
@@ -208,5 +223,48 @@ describe("toOutcome", () => {
 
   it("throws a readable error for a malformed scene", () => {
     expect(() => toOutcome({ feasible: true, scene: { title: "x" } })).toThrow(SceneError);
+  });
+});
+
+describe("graph, tree and board scenes", () => {
+  it.each(["dijkstra", "bstInsert", "nQueens4"])("the %s fixture parses without losing anything", async (name) => {
+    const raw = (await import(`./fixtures/${name}.json`)).default;
+    const parsed = parseScene(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.steps).toHaveLength(raw.steps.length);
+    expect(JSON.parse(JSON.stringify(parsed.value.steps[0].states))).toEqual(raw.steps[0].states);
+  });
+
+  it("drops edges to missing nodes, duplicate nodes and missing parents", () => {
+    const parsed = parseScene({
+      title: "g",
+      structures: [{ id: "g", type: "graph", label: "g", directed: true, layout: "nonsense" }, { id: "t", type: "tree", label: "t" }],
+      steps: [
+        {
+          explanation: "x",
+          states: [
+            { structure: "g", nodes: [{ id: "A" }, { id: "A" }, { id: 2, x: 1, y: 2 }], edges: [{ source: "A", target: 2, weight: 3 }, { source: "A", target: "Z" }] },
+            { structure: "t", nodes: [{ id: "r" }, { id: "c", parent: "nope" }] },
+          ],
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.structures[0]).toEqual({ id: "g", type: "graph", label: "g", directed: true });
+    const [g, t] = parsed.value.steps[0].states;
+    expect(g.nodes).toEqual([{ id: "A" }, { id: "2", x: 1, y: 2 }]);
+    expect(g.edges).toEqual([{ source: "A", target: "2", weight: "3" }]);
+    expect(t.nodes).toEqual([{ id: "r" }, { id: "c" }]);
+  });
+
+  it("rejects a graph with no nodes", () => {
+    const parsed = parseScene({
+      title: "g",
+      structures: [{ id: "g", type: "graph", label: "g" }],
+      steps: [{ explanation: "x", states: [{ structure: "g", items: ["A"] }] }],
+    });
+    expect(parsed).toEqual({ ok: false, error: 'Step 1: the graph "g" has no nodes.' });
   });
 });

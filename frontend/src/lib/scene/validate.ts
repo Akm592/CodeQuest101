@@ -7,6 +7,9 @@
 
 import {
   STRUCTURE_TYPES,
+  type GraphEdge,
+  type GraphLayout,
+  type GraphNode,
   type HighlightRole,
   type Scene,
   type SceneStep,
@@ -31,6 +34,51 @@ function normaliseItems(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
   const out = v.map(toText);
   return out.every((x) => x !== null) ? (out as string[]) : null;
+}
+
+const MAX_NODES = 40;
+const LAYOUTS: readonly GraphLayout[] = ["auto", "layered", "circle", "coords"];
+const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+function normaliseNodes(v: unknown): GraphNode[] | null {
+  if (!Array.isArray(v)) return null;
+  const seen = new Set<string>();
+  const out: GraphNode[] = [];
+  for (const raw of v.slice(0, MAX_NODES)) {
+    if (!isObject(raw)) continue;
+    const id = toText(raw.id);
+    if (id === null || seen.has(id)) continue;
+    seen.add(id);
+    const node: GraphNode = { id };
+    const label = toText(raw.label);
+    if (label !== null) node.label = label;
+    const value = toText(raw.value);
+    if (value !== null && value !== "") node.value = value;
+    const parent = toText(raw.parent);
+    if (parent !== null && parent !== "") node.parent = parent;
+    if (raw.side === "left" || raw.side === "right") node.side = raw.side;
+    const x = finite(raw.x);
+    const y = finite(raw.y);
+    if (x !== undefined && y !== undefined) Object.assign(node, { x, y });
+    out.push(node);
+  }
+  // A parent that isn't in the tree, or a node that is its own parent, makes it a root.
+  for (const node of out) if (node.parent !== undefined && (!seen.has(node.parent) || node.parent === node.id)) delete node.parent;
+  return out;
+}
+
+function normaliseEdges(v: unknown): GraphEdge[] {
+  if (!Array.isArray(v)) return [];
+  const out: GraphEdge[] = [];
+  for (const raw of v) {
+    if (!isObject(raw)) continue;
+    const source = toText(raw.source);
+    const target = toText(raw.target);
+    if (source === null || target === null) continue;
+    const weight = toText(raw.weight);
+    out.push(weight !== null && weight !== "" ? { source, target, weight } : { source, target });
+  }
+  return out;
 }
 
 export function parseScene(raw: unknown): ParseResult<Scene> {
@@ -87,7 +135,16 @@ export function parseScene(raw: unknown): ParseResult<Scene> {
           return fail(`Step ${n}: a hash map entry is malformed.`);
         }
         state.entries = entries as { key: string; value: string }[];
-      } else if (kind === "grid") {
+      } else if (kind === "graph" || kind === "tree") {
+        const nodes = normaliseNodes(st.nodes);
+        if (!nodes) return fail(`Step ${n}: the ${kind} "${st.structure}" has no nodes.`);
+        state.nodes = nodes;
+        if (kind === "graph") {
+          const known = new Set(nodes.map((node) => node.id));
+          // An edge to a node that isn't there can't be drawn; skip it rather than fail.
+          state.edges = normaliseEdges(st.edges).filter((e) => known.has(e.source) && known.has(e.target));
+        }
+      } else if (kind === "grid" || kind === "board") {
         if (!Array.isArray(st.rows)) return fail(`Step ${n}: the grid has no rows.`);
         const rows = st.rows.map((r) => (isObject(r) ? normaliseItems(r.cells) : null));
         if (rows.some((r) => r === null)) return fail(`Step ${n}: a grid row is malformed.`);
@@ -150,11 +207,15 @@ export function parseScene(raw: unknown): ParseResult<Scene> {
     value: {
       title: raw.title,
       summary: isString(raw.summary) ? raw.summary : "",
-      structures: (raw.structures as { id: string; type: string; label?: unknown }[]).map((s) => ({
-        id: s.id,
-        type: s.type as Scene["structures"][number]["type"],
-        label: isString(s.label) ? s.label : s.id,
-      })),
+      structures: (raw.structures as { id: string; type: string; label?: unknown; directed?: unknown; layout?: unknown }[]).map(
+        (s) => ({
+          id: s.id,
+          type: s.type as Scene["structures"][number]["type"],
+          label: isString(s.label) ? s.label : s.id,
+          ...(s.directed === true && { directed: true }),
+          ...(LAYOUTS.includes(s.layout as GraphLayout) && { layout: s.layout as GraphLayout }),
+        }),
+      ),
       code,
       steps,
     },
@@ -169,6 +230,9 @@ export function parseSuggestions(raw: unknown): Suggestion[] {
     if (!isObject(s) || !isString(s.title) || !s.title.trim()) continue;
     if (s.kind === "context") {
       out.push({ title: s.title, kind: "context" });
+    } else if (s.kind === "page" && isString(s.path) && /^\/(visualize|articles)\/[\w:.\-/]+$/.test(s.path)) {
+      // Site paths only: a stored or spoofed suggestion must never link off-site.
+      out.push({ title: s.title, kind: "page", path: s.path });
     } else if (s.kind === "trace" && isObject(s.trace)) {
       const { problem, input, approach } = s.trace;
       if (isString(problem) && isString(input) && isString(approach)) {

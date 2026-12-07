@@ -1,0 +1,644 @@
+{
+ "title": "Insert 5, 3, 8, 1, 4, 9 into a binary search tree",
+ "summary": "Each key walks down from the root: left when it is smaller than the node, right when it is larger, until it reaches an empty spot.",
+ "structures": [
+  {
+   "id": "t",
+   "type": "tree",
+   "label": "binary search tree"
+  }
+ ],
+ "code": {
+  "language": "python",
+  "lines": [
+   "def insert(root, key):",
+   "    if root is None:",
+   "        return Node(key)",
+   "    if key < root.val:",
+   "        root.left = insert(root.left, key)",
+   "    else:",
+   "        root.right = insert(root.right, key)",
+   "    return root"
+  ]
+ },
+ "steps": [
+  {
+   "title": "Insert 5",
+   "explanation": "The spot is empty, so 5 becomes the root. Every key in a left subtree is smaller and every key in a right subtree is larger.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "5"
+    }
+   ]
+  },
+  {
+   "title": "Compare 3 with 5",
+   "explanation": "3 < 5, so 3 belongs in 5's left subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "5"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "3"
+    }
+   ]
+  },
+  {
+   "title": "Insert 3",
+   "explanation": "The spot is empty, so 3 becomes the left child of 5.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "3",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "3"
+    }
+   ]
+  },
+  {
+   "title": "Compare 8 with 5",
+   "explanation": "8 > 5, so 8 belongs in 5's right subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "5"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "8"
+    }
+   ]
+  },
+  {
+   "title": "Insert 8",
+   "explanation": "The spot is empty, so 8 becomes the right child of 5.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "8",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "8"
+    }
+   ]
+  },
+  {
+   "title": "Compare 1 with 5",
+   "explanation": "1 < 5, so 1 belongs in 5's left subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "5"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "1"
+    }
+   ]
+  },
+  {
+   "title": "Compare 1 with 3",
+   "explanation": "1 < 3, so 1 belongs in 3's left subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "3",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "3"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "1"
+    }
+   ]
+  },
+  {
+   "title": "Insert 1",
+   "explanation": "The spot is empty, so 1 becomes the left child of 3.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "1",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "1"
+    }
+   ]
+  },
+  {
+   "title": "Compare 4 with 5",
+   "explanation": "4 < 5, so 4 belongs in 5's left subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "5"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "4"
+    }
+   ]
+  },
+  {
+   "title": "Compare 4 with 3",
+   "explanation": "4 > 3, so 4 belongs in 3's right subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "3",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "3"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "4"
+    }
+   ]
+  },
+  {
+   "title": "Insert 4",
+   "explanation": "The spot is empty, so 4 becomes the right child of 3.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      },
+      {
+       "id": "4",
+       "parent": "3",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "4",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "4"
+    }
+   ]
+  },
+  {
+   "title": "Compare 9 with 5",
+   "explanation": "9 > 5, so 9 belongs in 5's right subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      },
+      {
+       "id": "4",
+       "parent": "3",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "5",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "5"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "9"
+    }
+   ]
+  },
+  {
+   "title": "Compare 9 with 8",
+   "explanation": "9 > 8, so 9 belongs in 8's right subtree.",
+   "code_line": 4,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      },
+      {
+       "id": "4",
+       "parent": "3",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "8",
+     "role": "compare"
+    }
+   ],
+   "pointers": [
+    {
+     "name": "root",
+     "structure": "t",
+     "target": "8"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "9"
+    }
+   ]
+  },
+  {
+   "title": "Insert 9",
+   "explanation": "The spot is empty, so 9 becomes the right child of 8. All six keys are in place; an in-order walk now reads 1, 3, 4, 5, 8, 9.",
+   "code_line": 3,
+   "states": [
+    {
+     "structure": "t",
+     "nodes": [
+      {
+       "id": "5"
+      },
+      {
+       "id": "3",
+       "parent": "5",
+       "side": "left"
+      },
+      {
+       "id": "8",
+       "parent": "5",
+       "side": "right"
+      },
+      {
+       "id": "1",
+       "parent": "3",
+       "side": "left"
+      },
+      {
+       "id": "4",
+       "parent": "3",
+       "side": "right"
+      },
+      {
+       "id": "9",
+       "parent": "8",
+       "side": "right"
+      }
+     ]
+    }
+   ],
+   "highlights": [
+    {
+     "structure": "t",
+     "target": "9",
+     "role": "found"
+    }
+   ],
+   "variables": [
+    {
+     "name": "key",
+     "value": "9"
+    }
+   ]
+  }
+ ]
+}

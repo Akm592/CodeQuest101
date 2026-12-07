@@ -5,7 +5,8 @@ import remarkGfm from "remark-gfm";
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import { atomOneDark, atomOneLight } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import { useTheme } from '../../lib/theme';
-import { Copy, Check, Play, Sparkles, RotateCcw } from "lucide-react";
+import { Copy, Check, Play, Sparkles, RotateCcw, ArrowUpRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import VisualizationModal from "../Visualizer/VisualizationModal";
 import ScenePlayer, { type SceneSource } from "../visualizer-player/ScenePlayer";
 import { legacyToScene } from "../../lib/scene/legacy";
@@ -17,27 +18,43 @@ import type { ChatMessage, MessageActions } from "./types";
 // must open once per answer, not every time the bubble is mounted again.
 const autoOpened = new Set<string>();
 
-/** "▶ Hash map lookup for [2,7,11,15]" chips under an answer. */
+/**
+ * The buttons under an answer: "▶ Visualize this with an example", then links
+ * to the site's own pages on the same topic.
+ */
 const SuggestionChips: React.FC<{
   suggestions: Suggestion[];
   onOpen: (s: Suggestion) => void;
 }> = ({ suggestions, onOpen }) => (
   <div className="mt-4 w-full max-w-full" data-viz-suggestions="">
     <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-      <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" /> See it step by step
+      <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+      {suggestions.some((s) => s.kind !== "page") ? "See it step by step" : "Explore it on CodeQuest"}
     </p>
     <div className="flex flex-wrap gap-2">
-      {suggestions.map((s) => (
-        <button
-          key={s.title}
-          type="button"
-          onClick={() => onOpen(s)}
-          className="glass-pill glass-hover inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-foreground"
-        >
-          <Play className="h-3.5 w-3.5 shrink-0 fill-primary text-primary" aria-hidden="true" />
-          <span className="min-w-0">{s.title}</span>
-        </button>
-      ))}
+      {suggestions.map((s) =>
+        s.kind === "page" && s.path ? (
+          <Link
+            key={s.title}
+            to={s.path}
+            data-page-link=""
+            className="glass-pill glass-hover inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-foreground"
+          >
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="min-w-0">{s.title}</span>
+          </Link>
+        ) : (
+          <button
+            key={s.title}
+            type="button"
+            onClick={() => onOpen(s)}
+            className="glass-pill glass-hover inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-foreground"
+          >
+            <Play className="h-3.5 w-3.5 shrink-0 fill-primary text-primary" aria-hidden="true" />
+            <span className="min-w-0">{s.title}</span>
+          </button>
+        ),
+      )}
     </div>
   </div>
 );
@@ -194,7 +211,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   // suggestion as soon as it arrives instead of making them click.
   useEffect(() => {
     const first = message.suggestions?.[0];
-    if (!message.autoOpenSuggestion || !first || autoOpened.has(message.id)) return;
+    if (!message.autoOpenSuggestion || !first || first.kind === "page" || autoOpened.has(message.id)) return;
     autoOpened.add(message.id);
     openSuggestion(first);
   }, [message.autoOpenSuggestion, message.suggestions, message.id, openSuggestion]);

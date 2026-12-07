@@ -309,12 +309,28 @@ async def generate_scene(
                 break  # overloaded; another mode of the same model won't help
 
     logger.error(f"Every way of generating a scene was refused: {' | '.join(refusals)}")
+    if refusals and all(_is_quota(r) for r in refusals):
+        # Waiting a minute won't help here, so don't say it will.
+        raise GenerationError(
+            "The visualization service has reached its usage limit for now. Try again later."
+        )
     if statuses and all(s in TRANSIENT_STATUSES for s in statuses):
         raise GenerationError(
             "The visualization service is unavailable right now: Google's models are "
             "overloaded. Try again in a minute."
         )
     raise GenerationError(f"The visualization service is unavailable right now ({_cause(statuses)}).")
+
+
+def _is_quota(refusal: str) -> bool:
+    """Whether a refusal is a used-up quota (429 RESOURCE_EXHAUSTED "exceeded your current quota").
+
+    Google uses 429 both for a quota that is used up and for a burst of
+    requests; only the first is named "quota", and only the second passes in
+    a minute.
+    """
+    text = refusal.lower()
+    return "429" in text and "quota" in text
 
 
 def _cause(statuses: List[Optional[int]]) -> str:

@@ -1,0 +1,435 @@
+[
+ {
+  "key": "longestSubarray",
+  "title": "Longest Subarray Sum K",
+  "seoTitle": "Longest Subarray Sum K Visualizer",
+  "path": "/visualize/longestSubarray",
+  "description": "Visualize the longest subarray with sum K using a sliding window. Follow the left and right pointers and see when the window expands or shrinks."
+ },
+ {
+  "key": "spiralMatrix",
+  "title": "Spiral Matrix",
+  "seoTitle": "Spiral Matrix Traversal Visualizer",
+  "path": "/visualize/spiralMatrix",
+  "description": "Watch spiral matrix traversal step by step. Follow the shrinking boundaries and see how each row and column contributes to the output."
+ },
+ {
+  "key": "rotateImage",
+  "title": "Rotate Image",
+  "seoTitle": "Rotate Matrix 90 Degrees Visualizer",
+  "path": "/visualize/rotateImage",
+  "description": "Visualize rotating a matrix 90 degrees in place. Follow the transpose and row reversal steps with an interactive matrix animation."
+ },
+ {
+  "key": "sortingAlgorithms",
+  "title": "Sorting Algorithms",
+  "seoTitle": "Sorting Algorithm Visualizer",
+  "path": "/visualize/sortingAlgorithms",
+  "description": "Visualize bubble sort, selection sort, quicksort and merge sort. Step through comparisons, swaps and array updates to understand each algorithm."
+ },
+ {
+  "key": "binarySearch",
+  "title": "Binary Search",
+  "seoTitle": "Binary Search Visualizer: Step-by-Step Animation",
+  "path": "/visualize/binarySearch",
+  "description": "Explore binary search with an interactive sorted array. Follow low, mid and high pointers, try a target and understand logarithmic search."
+ },
+ {
+  "key": "hareTortoise",
+  "title": "Floyd's Algorithm",
+  "seoTitle": "Floyd Cycle Detection Visualizer",
+  "path": "/visualize/hareTortoise",
+  "description": "Watch Floyd's tortoise and hare algorithm detect a linked list cycle. Step through slow and fast pointers, find the cycle entry or the middle node."
+ },
+ {
+  "key": "dynamicProgramming",
+  "title": "Dynamic Programming",
+  "seoTitle": "Dynamic Programming Visualizer",
+  "path": "/visualize/dynamicProgramming",
+  "description": "Explore dynamic programming with interactive table updates and answer reconstruction. Follow each state transition and see how subproblems build a solution."
+ },
+ {
+  "key": "topologicalSort",
+  "title": "Topological Sort",
+  "seoTitle": "Topological Sort Visualizer: Kahn's Algorithm",
+  "path": "/visualize/topologicalSort",
+  "description": "Step through Kahn's topological sort, track in-degrees and detect cycles. Explore union-find with interactive graph examples on CodeQuest101."
+ },
+ {
+  "key": "nQueens",
+  "title": "N-Queens",
+  "seoTitle": "N-Queens Backtracking Visualizer",
+  "path": "/visualize/nQueens",
+  "description": "Visualize the N-Queens problem with step-by-step backtracking. Watch queen placements, conflicts and undo steps while exploring the search tree."
+ },
+ {
+  "key": "binaryTree",
+  "title": "Binary Tree Traversal",
+  "seoTitle": "Binary Tree Traversal Visualizer",
+  "path": "/visualize/binaryTree",
+  "description": "Explore binary tree traversals with interactive animations. Follow depth-first and breadth-first visits and compare traversal orders."
+ },
+ {
+  "key": "linkedList",
+  "title": "Linked List",
+  "seoTitle": "Linked List Visualizer",
+  "path": "/visualize/linkedList",
+  "description": "Explore linked list operations with an interactive pointer visualization. See how nodes connect and how links change during each operation."
+ },
+ {
+  "key": "stack",
+  "title": "Stack and Queue",
+  "seoTitle": "Stack and Queue Visualizer",
+  "path": "/visualize/stack",
+  "description": "Visualize stack and queue operations. Compare LIFO and FIFO behavior, track inserted and removed elements and explore each data structure interactively."
+ },
+ {
+  "key": "tree",
+  "title": "Tree Structures",
+  "seoTitle": "Binary Search Tree Visualizer",
+  "path": "/visualize/tree",
+  "description": "Explore tree insertion, deletion, search and traversal. Watch how binary search tree operations change nodes and follow the explanation for each step."
+ },
+ {
+  "key": "graph",
+  "title": "Graph Theory",
+  "seoTitle": "Graph Algorithm Visualizer: BFS and DFS",
+  "path": "/visualize/graph",
+  "description": "Build a graph and explore breadth-first and depth-first traversal. Follow visited nodes and edges to understand how BFS and DFS explore a graph."
+ },
+ {
+  "key": "heap",
+  "title": "Heaps",
+  "seoTitle": "Heap and Priority Queue Visualizer",
+  "path": "/visualize/heap",
+  "description": "Explore heap operations with an interactive priority queue visualization. See how parent-child ordering changes during insertion and removal."
+ },
+ {
+  "key": "trie",
+  "title": "Trie",
+  "seoTitle": "Trie Visualizer: Prefix Tree and Autocomplete",
+  "path": "/visualize/trie",
+  "description": "Insert words, search prefixes and explore autocomplete with an interactive trie visualizer. Follow each character through the prefix tree."
+ },
+ {
+  "key": "arraysHashing",
+  "title": "Arrays & Hashing",
+  "seoTitle": "Arrays and Hashing Interview Pattern Visualizer",
+  "path": "/visualize/arraysHashing",
+  "description": "Learn arrays and hashing through animated coding interview problems, including Two Sum and anagrams. Compare approaches and explore Python solutions."
+ },
+ {
+  "key": "twoPointers",
+  "title": "Two Pointers",
+  "seoTitle": "Two Pointers Visualizer: Step-by-Step Examples",
+  "path": "/visualize/twoPointers",
+  "description": "Learn the two pointers technique with interactive palindrome, 3Sum and trapping rain water examples. Follow pointer decisions and compare with brute force."
+ },
+ {
+  "key": "slidingWindow",
+  "title": "Sliding Window",
+  "seoTitle": "Sliding Window Visualizer: Step-by-Step Examples",
+  "path": "/visualize/slidingWindow",
+  "description": "Explore fixed and variable sliding windows with interactive substring and subarray examples. Follow pointer moves, compare brute force and study Python solutions."
+ },
+ {
+  "key": "stackPattern",
+  "title": "Stack",
+  "seoTitle": "Stack Interview Pattern Visualizer",
+  "path": "/visualize/stackPattern",
+  "description": "Learn stack interview patterns with animated bracket matching, reverse Polish notation and monotonic stack examples. Explore explanations and Python solutions."
+ },
+ {
+  "key": "binarySearchPattern",
+  "title": "Binary Search",
+  "seoTitle": "Binary Search Interview Pattern Visualizer",
+  "path": "/visualize/binarySearchPattern",
+  "description": "Explore binary search interview problems with animated rotated arrays, Koko eating bananas and median examples. Follow the search boundaries step by step."
+ },
+ {
+  "key": "linkedListPattern",
+  "title": "Linked List",
+  "seoTitle": "Linked List Interview Pattern Visualizer",
+  "path": "/visualize/linkedListPattern",
+  "description": "Learn linked list interview patterns with pointer animations for reversal, cycle detection and LRU cache problems. Explore explanations and Python solutions."
+ },
+ {
+  "key": "treesPattern",
+  "title": "Trees",
+  "seoTitle": "Tree Interview Pattern Visualizer",
+  "path": "/visualize/treesPattern",
+  "description": "Explore tree interview patterns with interactive DFS, BFS, binary search tree and path sum problems. Follow each step and study Python solutions."
+ },
+ {
+  "key": "triesPattern",
+  "title": "Tries",
+  "seoTitle": "Trie Interview Pattern Visualizer",
+  "path": "/visualize/triesPattern",
+  "description": "Explore trie interview patterns with interactive prefix trees, wildcard search and Word Search II. Follow each letter and study Python solutions."
+ },
+ {
+  "key": "heapPattern",
+  "title": "Heap / Priority Queue",
+  "seoTitle": "Heap and Priority Queue Interview Pattern Visualizer",
+  "path": "/visualize/heapPattern",
+  "description": "Explore heap interview patterns with animated top-k, task scheduling and running median problems. Watch values swap up and down and study Python solutions."
+ },
+ {
+  "key": "backtrackingPattern",
+  "title": "Backtracking",
+  "seoTitle": "Backtracking Interview Pattern Visualizer",
+  "path": "/visualize/backtrackingPattern",
+  "description": "Explore backtracking interview patterns with growing recursion trees for subsets, combinations, permutations and N-Queens. Watch choices get made, undone and pruned."
+ },
+ {
+  "key": "graphsPattern",
+  "title": "Graphs",
+  "seoTitle": "Graph Interview Pattern Visualizer",
+  "path": "/visualize/graphsPattern",
+  "description": "Explore graph interview patterns with animated BFS, DFS, union-find and topological sort on grids, courses and word ladders. Study each step and Python solutions."
+ },
+ {
+  "key": "advancedGraphsPattern",
+  "title": "Advanced Graphs",
+  "seoTitle": "Advanced Graph Interview Pattern Visualizer",
+  "path": "/visualize/advancedGraphsPattern",
+  "description": "Explore advanced graph interview patterns: Dijkstra, Prim's minimum spanning tree, Bellman-Ford with stops, alien dictionary and itineraries. Follow every heap pop and study Python solutions."
+ },
+ {
+  "key": "dp1Pattern",
+  "title": "1-D Dynamic Programming",
+  "seoTitle": "1-D Dynamic Programming Interview Pattern Visualizer",
+  "path": "/visualize/dp1Pattern",
+  "description": "Explore 1-D dynamic programming interview patterns: climbing stairs, house robber, coin change, word break and more. Watch the table fill and study Python solutions."
+ },
+ {
+  "key": "dp2Pattern",
+  "title": "2-D Dynamic Programming",
+  "seoTitle": "2-D Dynamic Programming Interview Pattern Visualizer",
+  "path": "/visualize/dp2Pattern",
+  "description": "Explore 2-D dynamic programming interview patterns: unique paths, LCS, edit distance, regex matching and burst balloons. Watch each table fill cell by cell."
+ },
+ {
+  "key": "greedyPattern",
+  "title": "Greedy",
+  "seoTitle": "Greedy Interview Pattern Visualizer",
+  "path": "/visualize/greedyPattern",
+  "description": "Explore greedy interview patterns: Kadane's maximum subarray, jump games, gas station, partition labels and more, each with the reason the greedy choice is safe."
+ },
+ {
+  "key": "intervalsPattern",
+  "title": "Intervals",
+  "seoTitle": "Intervals Interview Pattern Visualizer",
+  "path": "/visualize/intervalsPattern",
+  "description": "Explore interval interview patterns on an animated timeline: insert and merge intervals, meeting rooms and interval queries. Sort, sweep and study Python solutions."
+ },
+ {
+  "key": "mathPattern",
+  "title": "Math & Geometry",
+  "seoTitle": "Math and Geometry Interview Pattern Visualizer",
+  "path": "/visualize/mathPattern",
+  "description": "Explore math and geometry interview problems: rotate image, spiral matrix, fast powers, big-number multiplication and detect squares, animated step by step."
+ },
+ {
+  "key": "bitsPattern",
+  "title": "Bit Manipulation",
+  "seoTitle": "Bit Manipulation Interview Pattern Visualizer",
+  "path": "/visualize/bitsPattern",
+  "description": "Explore bit manipulation interview problems: XOR tricks, counting and reversing bits, and adding without plus, with every bit shown step by step."
+ },
+ {
+  "key": "gradientDescent",
+  "title": "Gradient Descent",
+  "seoTitle": "Gradient Descent Visualizer: Learning Rate and Optimizers",
+  "path": "/visualize/gradientDescent",
+  "description": "Explore gradient descent with interactive learning rates, loss contours and optimizer comparisons. See how SGD, momentum and Adam move toward a minimum."
+ },
+ {
+  "key": "linearRegression",
+  "title": "Linear Regression",
+  "seoTitle": "Linear Regression Visualizer",
+  "path": "/visualize/linearRegression",
+  "description": "Fit a line interactively and explore linear regression. See how predictions, residuals and loss change as the model learns from data."
+ },
+ {
+  "key": "logisticRegression",
+  "title": "Logistic Regression",
+  "seoTitle": "Logistic Regression Visualizer: Sigmoid, Log-Loss and Decision Boundaries",
+  "path": "/visualize/logisticRegression",
+  "description": "See why a straight line fails for yes/no answers and how the sigmoid fixes it. Fit a curve by hand, compare log-loss with squared error, train a decision boundary and read the weights as odds."
+ },
+ {
+  "key": "overfitting",
+  "title": "Overfitting & Regularisation",
+  "seoTitle": "Overfitting and Regularisation Visualized: Bias–Variance, L1/L2 and Cross-Validation",
+  "path": "/visualize/overfitting",
+  "description": "Watch a model memorise noise, then fix it. Compare training and validation error, see bias and variance, add data, apply L1 and L2 penalties and run k-fold cross-validation step by step."
+ },
+ {
+  "key": "evaluationMetrics",
+  "title": "Evaluation Metrics",
+  "seoTitle": "Evaluation Metrics Visualizer: Confusion Matrix, Precision, Recall and ROC",
+  "path": "/visualize/evaluationMetrics",
+  "description": "Move a threshold and watch a confusion matrix fill. Explore precision, recall, F1, ROC curves, AUC and the accuracy trap on imbalanced data."
+ },
+ {
+  "key": "pVsNp",
+  "title": "P vs NP",
+  "seoTitle": "P vs NP Visualized: P, NP, NP-Complete and NP-Hard Explained with the Travelling Salesman",
+  "path": "/visualize/pVsNp",
+  "description": "Understand the biggest open problem in computer science. Check a route instantly, watch brute force explode, explore the P, NP, NP-complete and NP-hard map, and see a SAT puzzle turn into a Clique."
+ },
+ {
+  "key": "knn",
+  "title": "K-Nearest Neighbours",
+  "seoTitle": "K-Nearest Neighbours (KNN) Visualizer: Distance, k and the Curse of Dimensionality",
+  "path": "/visualize/knn",
+  "description": "Classify a point by asking its nearest neighbours. Move it around, change k and the distance, see why features must be scaled and why distances break down in high dimensions."
+ },
+ {
+  "key": "naiveBayes",
+  "title": "Naive Bayes",
+  "seoTitle": "Naive Bayes Visualizer",
+  "path": "/visualize/naiveBayes",
+  "description": "Explore a Naive Bayes spam classifier interactively. See how word likelihoods and prior probabilities combine to classify a message."
+ },
+ {
+  "key": "decisionTree",
+  "title": "Decision Tree",
+  "seoTitle": "Decision Tree Visualizer",
+  "path": "/visualize/decisionTree",
+  "description": "Explore decision tree splits, Gini impurity and overfitting interactively. See how feature thresholds divide data and build a classifier."
+ },
+ {
+  "key": "randomForest",
+  "title": "Random Forest",
+  "seoTitle": "Random Forest Visualizer",
+  "path": "/visualize/randomForest",
+  "description": "Explore random forests through interactive decision trees, bootstrap samples and out-of-bag evaluation. See how individual trees vote on a prediction."
+ },
+ {
+  "key": "gradientBoosting",
+  "title": "Gradient Boosting",
+  "seoTitle": "Gradient Boosting Visualizer",
+  "path": "/visualize/gradientBoosting",
+  "description": "Visualize gradient boosting step by step. See how each new decision tree fits residual errors and improves the combined prediction."
+ },
+ {
+  "key": "svm",
+  "title": "Support Vector Machine",
+  "seoTitle": "SVM Visualizer: Margins, Support Vectors, C and the Kernel Trick",
+  "path": "/visualize/svm",
+  "description": "Find the widest street between two classes. Turn it yourself, remove points to see which ones matter, soften the margin with C and bend it with polynomial and RBF kernels."
+ },
+ {
+  "key": "kMeans",
+  "title": "K-Means Clustering",
+  "seoTitle": "K-Means Clustering Visualizer",
+  "path": "/visualize/kMeans",
+  "description": "Explore K-means clustering with interactive points and centroids. Follow cluster assignments and centroid updates to see how unlabeled data forms groups."
+ },
+ {
+  "key": "clustering",
+  "title": "DBSCAN & Hierarchical Clustering",
+  "seoTitle": "DBSCAN and Hierarchical Clustering Visualizer: Density, Noise, Dendrograms and Linkage",
+  "path": "/visualize/clustering",
+  "description": "Find clusters of any shape. Watch DBSCAN grow clusters from dense points and flag noise, pick ε from the k-distance plot, build a dendrogram merge by merge, cut it, and compare linkages."
+ },
+ {
+  "key": "pca",
+  "title": "Principal Component Analysis",
+  "seoTitle": "PCA Visualizer: Principal Components, Explained Variance and Eigenvectors",
+  "path": "/visualize/pca",
+  "description": "Find the directions your data spreads along. Spin a line to the best fit, watch power iteration find it, see why scaling matters and rebuild digits from a few components."
+ },
+ {
+  "key": "neuralNetwork",
+  "title": "Neural Network",
+  "seoTitle": "Neural Network Training Visualizer",
+  "path": "/visualize/neuralNetwork",
+  "description": "Train a neural network interactively. Explore forward propagation, backpropagation and weight updates to see how a model learns from data."
+ },
+ {
+  "key": "cnn",
+  "title": "Convolutional Neural Network",
+  "seoTitle": "CNN Visualizer: Convolution, Kernels, Pooling and a CNN Trained Live",
+  "path": "/visualize/cnn",
+  "description": "Slide a kernel over a handwritten digit and see edges light up. Step through stride and padding, pool a feature map, then train a tiny CNN in your browser and watch its filters learn."
+ },
+ {
+  "key": "tokenization",
+  "title": "Tokenization",
+  "seoTitle": "Tokenization Visualizer: How BPE Turns Text into Tokens",
+  "path": "/visualize/tokenization",
+  "description": "Train a byte-pair-encoding tokenizer merge by merge, then encode your own text into token ids. See why rare words split and why other languages cost more tokens."
+ },
+ {
+  "key": "embeddings",
+  "title": "Embeddings",
+  "seoTitle": "Embeddings Explained: Word Vectors and Cosine Similarity, Visualized",
+  "path": "/visualize/embeddings",
+  "description": "See how words become vectors and why similar meanings sit close together. Explore nearest-neighbour search, cosine similarity, word arithmetic and real MiniLM embeddings on a map."
+ },
+ {
+  "key": "attention",
+  "title": "Self-Attention",
+  "seoTitle": "Self-Attention Visualizer: Query, Key and Value",
+  "path": "/visualize/attention",
+  "description": "Explore transformer self-attention with interactive query, key and value matrices. Follow attention scores and see how tokens combine information."
+ },
+ {
+  "key": "transformer",
+  "title": "The Transformer",
+  "seoTitle": "Transformer Visualizer: Attention Is All You Need, Step by Step",
+  "path": "/visualize/transformer",
+  "description": "Follow one sentence through a real Transformer layer: embeddings, positional encoding, multi-head attention, Add & Norm and feed-forward. Explore masking, the full encoder–decoder and the 2017 paper's numbers."
+ },
+ {
+  "key": "sampling",
+  "title": "Next-Token Sampling",
+  "seoTitle": "LLM Sampling Visualizer: Temperature, Top-K and Top-P",
+  "path": "/visualize/sampling",
+  "description": "Explore LLM token sampling with interactive temperature, top-k and top-p controls. Follow logits, softmax probabilities, filtering and the final token draw."
+ },
+ {
+  "key": "vectorSearch",
+  "title": "Vector Search",
+  "seoTitle": "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH",
+  "path": "/visualize/vectorSearch",
+  "description": "How vector databases find nearest neighbours without checking everything. Step through HNSW, escape an NSW dead end, probe IVF cells, compress with PQ and compare recall against cost."
+ },
+ {
+  "key": "rag",
+  "title": "RAG: Retrieval-Augmented Generation",
+  "seoTitle": "RAG Visualizer: Embeddings, Similarity Search and the Full Pipeline",
+  "path": "/visualize/rag",
+  "description": "Learn RAG step by step with real embeddings and visual similarity search. Explore chunking, retrieval, prompts and cited answers in an offline teaching playground."
+ },
+ {
+  "key": "advancedRag",
+  "title": "Advanced RAG",
+  "seoTitle": "Advanced RAG: Interactive Chapter Studio",
+  "path": "/visualize/advancedRag",
+  "description": "Build a deeper understanding of RAG in eight compact chapters. Explore text preparation, dense and sparse retrieval, hybrid search, reranking, query strategies, GraphRAG and evidence evaluation."
+ },
+ {
+  "key": "aiAgents",
+  "title": "AI Agents & Tool Calling",
+  "seoTitle": "AI Agents and Tool Calling: Interactive Chapter Studio",
+  "path": "/visualize/aiAgents",
+  "description": "Follow tool calls, explore agent memory and retries, and configure a simulated agent in an interactive visual builder."
+ },
+ {
+  "key": "mcp",
+  "title": "MCP: Model Context Protocol",
+  "seoTitle": "What Is MCP? The Model Context Protocol Explained",
+  "path": "/visualize/mcp",
+  "description": "A short, direct guide to MCP: what it is, the host, client and server roles, tools, resources and prompts, one tool call message by message, and the protocol's safety principles."
+ },
+ {
+  "key": "article:is-rsa-built-on-an-np-hard-problem",
+  "title": "Is RSA built on an NP-hard problem? Not quite",
+  "path": "/articles/is-rsa-built-on-an-np-hard-problem",
+  "description": "RSA's security rests on factoring, which isn't known to be NP-hard. Build a toy RSA, watch factoring explode, and see what P = NP would and wouldn't change."
+ }
+]

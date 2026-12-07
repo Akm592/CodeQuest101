@@ -38,6 +38,9 @@ StructureType = Literal[
     "linked_list", # node values in list order
     "grid",        # 2-D matrix or DP table
     "variables",   # named scalars, shown as a watch list
+    "graph",       # nodes and edges, laid out automatically (or at given x, y)
+    "tree",        # rooted tree: each node names its parent
+    "board",       # puzzle board: N-Queens, Sudoku, mazes, islands
 ]
 
 HighlightRole = Literal[
@@ -66,12 +69,45 @@ class GridRow(BaseModel):
     cells: List[str]
 
 
+GraphLayout = Literal["auto", "layered", "circle", "coords"]
+
+
 class StructureSpec(BaseModel):
     """A data structure the scene draws."""
 
     id: str = Field(description="Short identifier, e.g. 'nums' or 'seen'.")
     type: StructureType
     label: str = Field(description="Caption shown above the structure, e.g. 'nums' or 'seen (value -> index)'.")
+    directed: Optional[bool] = Field(default=None, description="graph: true when edges have a direction.")
+    layout: Optional[GraphLayout] = Field(
+        default=None,
+        description="graph: 'auto' (default), 'layered' for DAGs and dependency orders, 'circle', "
+        "or 'coords' when every node gives x and y (cities on a map).",
+    )
+
+
+class Node(BaseModel):
+    """A graph or tree node."""
+
+    id: str = Field(description="Unique within the structure, e.g. 'A' or '5'.")
+    label: Optional[str] = Field(default=None, description="Text inside the node; defaults to the id.")
+    value: Optional[str] = Field(
+        default=None, description="Small badge next to the node, e.g. a distance '4' or a colour 'red'."
+    )
+    parent: Optional[str] = Field(default=None, description="tree: the parent's id; omit for the root.")
+    side: Optional[Literal["left", "right"]] = Field(
+        default=None, description="binary tree: which child of its parent this node is."
+    )
+    x: Optional[float] = Field(default=None, description="graph with layout 'coords': position, any scale.")
+    y: Optional[float] = Field(default=None, description="graph with layout 'coords': position, any scale.")
+
+
+class Edge(BaseModel):
+    """A graph edge."""
+
+    source: str = Field(description="A node id.")
+    target: str = Field(description="A node id.")
+    weight: Optional[str] = Field(default=None, description="Weight or cost label, e.g. '4'.")
 
 
 class StructureState(BaseModel):
@@ -83,7 +119,12 @@ class StructureState(BaseModel):
         description="array/bars/set/linked_list: values in order. stack: bottom to top. queue: front to back.",
     )
     entries: Optional[List[Entry]] = Field(default=None, description="hashmap: key/value pairs.")
-    rows: Optional[List[GridRow]] = Field(default=None, description="grid: rows of cells.")
+    rows: Optional[List[GridRow]] = Field(
+        default=None,
+        description="grid/board: rows of cells. board cells: '' empty, '#' wall, else the piece or digit.",
+    )
+    nodes: Optional[List[Node]] = Field(default=None, description="graph/tree: every node present now.")
+    edges: Optional[List[Edge]] = Field(default=None, description="graph: every edge present now.")
 
 
 class Highlight(BaseModel):
@@ -92,7 +133,8 @@ class Highlight(BaseModel):
     structure: str
     target: str = Field(
         description="array/bars/stack/queue/linked_list/set: index as a string. "
-        "hashmap: the key. grid: 'row,col'. variables: the variable name."
+        "hashmap: the key. grid/board: 'row,col'. graph/tree: a node id, or 'u->v' for an edge. "
+        "variables: the variable name."
     )
     role: HighlightRole
     label: Optional[str] = Field(default=None, description="Optional tiny tag, e.g. 'target - 2'.")
@@ -103,7 +145,7 @@ class Pointer(BaseModel):
 
     name: str = Field(description="e.g. 'i', 'left', 'right', 'slow', 'fast'.")
     structure: str
-    target: str = Field(description="Index as a string, or 'row,col' for a grid.")
+    target: str = Field(description="Index as a string, 'row,col' for a grid or board, or a node id.")
 
 
 class Variable(BaseModel):
@@ -220,6 +262,7 @@ class Scene(BaseModel):
                 if state.items is not None and len(state.items) > MAX_ITEMS:
                     repairs.append(f"step {n}: truncated '{state.structure}' to {MAX_ITEMS} items")
                     state.items = state.items[:MAX_ITEMS]
+                _repair_nodes(types[state.structure], state, n, repairs)
                 if _has_contents(types[state.structure], state):
                     states[state.structure] = state
 
@@ -242,7 +285,36 @@ class Scene(BaseModel):
         return self
 
 
-_FIELD_FOR = {"hashmap": "entries", "grid": "rows"}
+_FIELD_FOR = {"hashmap": "entries", "grid": "rows", "board": "rows", "graph": "nodes", "tree": "nodes"}
+MAX_NODES = 40
+
+
+def _repair_nodes(kind: str, state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Drop duplicate nodes, edges between missing nodes, and parents that don't exist."""
+    if kind not in ("graph", "tree") or state.nodes is None:
+        return
+    if len(state.nodes) > MAX_NODES:
+        repairs.append(f"step {n}: truncated '{state.structure}' to {MAX_NODES} nodes")
+        state.nodes = state.nodes[:MAX_NODES]
+    seen: set = set()
+    unique = []
+    for node in state.nodes:
+        if node.id in seen:
+            repairs.append(f"step {n}: dropped duplicate node '{node.id}'")
+            continue
+        seen.add(node.id)
+        unique.append(node)
+    state.nodes = unique
+    if kind == "graph":
+        kept = [e for e in state.edges or [] if e.source in seen and e.target in seen]
+        if state.edges is not None and len(kept) != len(state.edges):
+            repairs.append(f"step {n}: dropped edges of '{state.structure}' naming missing nodes")
+        state.edges = kept
+    else:
+        for node in state.nodes:
+            if node.parent is not None and (node.parent not in seen or node.parent == node.id):
+                repairs.append(f"step {n}: node '{node.id}' names a missing parent; drawn as a root")
+                node.parent = None
 
 
 def _is_number(value: str) -> bool:
@@ -258,8 +330,10 @@ def _has_contents(kind: str, state: "StructureState") -> bool:
         return True
     if kind == "hashmap":
         return state.entries is not None
-    if kind == "grid":
+    if kind in ("grid", "board"):
         return state.rows is not None
+    if kind in ("graph", "tree"):
+        return state.nodes is not None
     return state.items is not None
 
 
@@ -298,13 +372,17 @@ class Suggestion(BaseModel):
     title: str
     # "context": trace whatever the conversation is about, chosen on click.
     # "trace": a specific request, from suggestions saved by the first version.
-    kind: Literal["context", "trace"]
+    # "page": a link to one of the site's own visualizers or articles.
+    kind: Literal["context", "trace", "page"]
     trace: Optional[TraceRequest] = None
+    path: Optional[str] = None
 
     @model_validator(mode="after")
     def _matches_kind(self) -> "Suggestion":
         if self.kind == "trace" and self.trace is None:
             raise ValueError("a trace suggestion needs `trace`")
+        if self.kind == "page" and not (self.path or "").startswith("/"):
+            raise ValueError("a page suggestion needs a site path")
         return self
 
 

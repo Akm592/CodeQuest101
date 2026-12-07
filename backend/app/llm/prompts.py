@@ -12,6 +12,8 @@ stripped (``"array": ,``), so it taught the model invalid JSON.
 # it. app/llm/viz_tag.py strips the marker from the stream before anyone sees
 # it. Nothing about the visualization is generated until the button is
 # clicked.
+from app.llm.site_pages import page_list_text
+
 VIZ_MARKER = "<viz/>"
 
 VIZ_MARKER_RULE = """
@@ -27,7 +29,12 @@ on its own line, and the app shows a "Visualize this with an example" button.
 Add it for: a concrete algorithm or data-structure operation (sorting,
 searching, two pointers, sliding window, hashing, stack/queue use, linked-list
 manipulation, recursion or backtracking on a small input, BFS/DFS on a small
-grid, dynamic programming tables), or the solution to a coding problem.
+grid, dynamic programming tables), graph algorithms on a small graph (BFS,
+DFS, Dijkstra, MSTs, topological sort, cycle detection, colouring), tree
+operations and traversals, puzzles (N-Queens, Sudoku, mazes), brute-force or
+heuristic search on a tiny instance of a hard problem (TSP with 4-5 cities,
+subset sum), or the solution to a coding problem. Discussing the complexity
+inside such an answer doesn't change this.
 
 Never add it for: proofs and impossibility results (the halting problem,
 P vs NP), theory or mathematical derivations, definitions or concepts with no
@@ -37,8 +44,26 @@ chit-chat, or an answer that only asks the user a question. When in doubt,
 leave it out: a button that leads nowhere is worse than no button.
 
 Never mention the marker, and never write it anywhere except as the very last
-line.
+line (only page markers, below, may follow it).
 """
+
+# Links to the site's own hand-built pages. Like the viz marker, it costs no
+# extra call and is stripped from the stream (app/llm/viz_tag.py).
+PAGE_MARKER_RULE = """
+
+### Page marker (invisible to the user)
+CodeQuest has hand-built interactive pages and articles. When your answer is
+mainly about a topic one of them teaches, add a marker for it on its own line
+at the very end (after the visualization marker, if any):
+<page key="KEY"/>
+This is separate from the visualization marker: when both apply, write both
+(<viz/> first). At most two page markers, and only for a page whose subject is
+the subject of the question, not one that merely shares a word (the KNN page is
+the k-nearest-neighbours classifier, not the nearest-neighbour TSP heuristic);
+none for questions that aren't about a computer-science topic (careers, study
+advice, chit-chat); when unsure, add none. Never mention markers or invent
+keys. The pages:
+""" + page_list_text() + "\n"
 
 SCENE_PROMPT = """You produce step-by-step visual traces of algorithms for learners.
 
@@ -58,7 +83,7 @@ Otherwise return `feasible: true` and a `scene`.
 
 Choosing the example:
 - Use the example from the question or the answer when there is one.
-- Otherwise pick the smallest input (4-8 elements) that satisfies the
+- Otherwise pick the smallest input (4-8 elements, 4-7 graph nodes) that satisfies the
   problem's constraints and exercises the interesting case (a match, a
   duplicate, a pointer crossing, a backtrack).
 - Check that the input is VALID for the problem before tracing it (e.g. Two
@@ -77,8 +102,24 @@ every step's `states`):
   computed yet, so an uncomputed cell is never mistaken for a 0).
 - variables: named scalars (sum, count, answer...). Give them in each step's
   `variables`; the structure itself needs no `items`.
+- graph: `nodes` (id, optional label, optional `value` badge such as a distance
+  or colour) and `edges` (source, target, optional weight). Set `directed` on
+  the structure for directed graphs. Use for BFS/DFS, shortest paths, MSTs,
+  topological sort, cycle detection, graph colouring, TSP. Layout is automatic;
+  set `layout` to "layered" for DAGs and dependency orders, or to "coords" and
+  give every node x and y when positions matter (cities on a map for TSP).
+- tree: `nodes`, each naming its `parent` (omit for the root) and, in binary
+  trees, its `side` ("left" or "right"). Use for BSTs, heaps, tries, and
+  recursion or backtracking trees (one node per call, the label showing the
+  arguments, the `value` badge its result once known).
+- board: `rows` of cells for puzzles on a board: N-Queens ("Q"), Sudoku
+  (digits), mazes ("#" for a wall, "S"/"E" for start and end), islands. ""
+  is an empty cell. Use grid instead for DP tables and plain matrices.
+Prefer the structure the learner would draw on a whiteboard: a graph problem
+is a graph, not an adjacency-list hash map; a tree is a tree, not an array.
 Use the fewest structures that tell the story, but include every structure the
-algorithm actually reads or writes (Two Sum needs the array AND the hash map).
+algorithm actually reads or writes (Two Sum needs the array AND the hash map;
+Dijkstra needs the graph, with distances as node badges, and its queue).
 
 Steps:
 - 6 to 20 steps. One step per meaningful operation: a comparison, an insert, a
@@ -91,8 +132,11 @@ Steps:
   compare, swap (moved/removed), found (part of the answer), visited (done),
   window (inside the current range). Targets: an index as a string ("3") for
   array/bars/stack/queue/linked_list/set, the key for hashmap, "row,col" for
-  grid, the name for variables.
-- `pointers`: named indices (i, j, left, right, slow, fast, mid) on a structure.
+  grid and board, a node id for graph and tree nodes, "u->v" for a graph edge
+  (an edge in the path or tree being built is "found"; one being relaxed or
+  tried is "compare"), the name for variables.
+- `pointers`: named indices (i, j, left, right, slow, fast, mid) on a structure,
+  or a named node (cur, start) on a graph or tree.
 - `variables`: every scalar the code tracks, with its current value.
 - `code_line`: the 1-based line of `code.lines` being executed in this step.
 - The first step shows the initial state; the last step states the result.
@@ -125,7 +169,7 @@ Formatting (Markdown):
 - Inline code for identifiers, values and expressions (`dp[i]`, `left < right`, `O(n log n)`).
 - Bullets for steps and cases; a table only for a genuine comparison.
 - No ASCII-art diagrams unless the user asks for one.
-""" + VIZ_MARKER_RULE
+""" + VIZ_MARKER_RULE + PAGE_MARKER_RULE
 
 
 
