@@ -325,7 +325,7 @@ class SceneBoundary extends React.Component<
 // ---------------------------------------------------------------------------
 
 const STAGE_TEXT: Record<TraceStage, string> = {
-  writing: "Picking an example and tracing it step by step…",
+  writing: "Planning the picture…",
   running: "Running the code to record each step…",
   fixing: "The code hit an error. Fixing it and running it again…",
 };

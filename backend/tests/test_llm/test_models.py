@@ -63,6 +63,29 @@ async def test_non_text_and_non_flash_models_are_skipped():
 
 
 @pytest.mark.asyncio
+async def test_scenes_prefer_hydrogen_when_the_key_lists_it():
+    r = ModelResolver(lister([*KEY_MODELS, "gemini-4-hydrogen"]))
+    assert (await r.candidates(SCENE))[0] == "gemini-4-hydrogen"
+    # Answers keep the fast lite model; hydrogen is only a late fallback there.
+    assert (await r.candidates(ANSWER))[0] == "gemini-3.5-flash-lite"
+
+
+@pytest.mark.asyncio
+async def test_a_key_without_hydrogen_or_a_404_falls_back_to_the_automatic_choice():
+    assert (await ModelResolver(lister(KEY_MODELS)).candidates(SCENE))[0] == "gemini-3.8-flash"
+    r = ModelResolver(lister([*KEY_MODELS, "gemini-4-hydrogen"]))
+    r.mark_missing("gemini-4-hydrogen", SCENE, RuntimeError("404 not found"))
+    assert (await r.candidates(SCENE))[0] == "gemini-3.8-flash"
+
+
+@pytest.mark.asyncio
+async def test_a_pin_beats_the_preference(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_SCENE_MODEL", "my-scene-model")
+    r = ModelResolver(lister([*KEY_MODELS, "gemini-4-hydrogen"]))
+    assert (await r.candidates(SCENE))[:2] == ["my-scene-model", "gemini-4-hydrogen"]
+
+
+@pytest.mark.asyncio
 async def test_a_pinned_model_comes_first(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_MODEL", "my-model")
     assert (await ModelResolver(lister(KEY_MODELS)).candidates(ANSWER))[0] == "my-model"

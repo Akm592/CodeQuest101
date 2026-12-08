@@ -39,6 +39,11 @@ COOL_DOWN_S = 120.0
 _ALIASES = {ANSWER: ["gemini-flash-lite-latest", "gemini-flash-latest"]}
 _ALIASES[SCENE] = list(reversed(_ALIASES[ANSWER]))
 
+# Tried first for a role when this key lists it. Not a pin: a key without it,
+# or a 404 later, falls through to the automatic choice. gemini-4-hydrogen
+# drew the best visuals in the eval (backend/evals/viz_eval.py), 2026-12-08.
+PREFERRED = {SCENE: "gemini-4-hydrogen"}
+
 _HINT = re.compile(r"use models/([\w.\-]+)")
 
 
@@ -60,6 +65,8 @@ class ModelResolver:
         # Called each time a listing is needed, so a patched client is used.
         self._list_models = list_models
         self._listed: Optional[List[str]] = None
+        # Every text model the key lists, flash or not (PREFERRED may be neither).
+        self._listed_all: Set[str] = set()
         self._listed_failed_at: Optional[float] = None
         self._missing: Set[str] = set()
         self._learned: Dict[str, str] = {}
@@ -93,6 +100,7 @@ class ModelResolver:
             logger.error(f"Could not list Gemini models: {e}")
             return []
         names = sorted(set(names), key=version_key)
+        self._listed_all = set(names)
         # Flash models are the fast, cheap tier; others (pro) only if no flash.
         flash = [n for n in names if "flash" in n]
         self._listed = flash or names
@@ -107,10 +115,13 @@ class ModelResolver:
     async def candidates(self, role: str) -> List[str]:
         """Return the models to try for ``role``, best first, skipping known 404s."""
         other = SCENE if role == ANSWER else ANSWER
+        available = await self._available()
+        preferred = PREFERRED.get(role, "")
         ordered = [
             self._override(role),
+            preferred if preferred in self._listed_all else "",
             self._learned.get(role, ""),
-            *self._for_role(role, await self._available()),
+            *self._for_role(role, available),
             self._override(other),
             self._learned.get(other, ""),
             *_ALIASES[role],
