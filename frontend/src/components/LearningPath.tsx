@@ -35,7 +35,7 @@ export default function LearningPath() {
         <nav aria-label="Breadcrumb" className="mb-5 text-sm text-muted-foreground">
           <Link to="/" className="text-primary hover:underline">Home</Link>
           <span aria-hidden="true"> › </span>
-          NeetCode 150
+          Interview Patterns
         </nav>
 
         <div className="mb-12 flex flex-col gap-10 lg:flex-row lg:items-end">
@@ -44,12 +44,12 @@ export default function LearningPath() {
               Learning path · Coding interviews
             </p>
             <h1 className="mb-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-              NeetCode 150 visualized,
+              Interview patterns visualized,
               <br />
               <span className="text-foreground/55">pattern by pattern</span>
             </h1>
             <p className="mb-7 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-              Learn the {total} coding interview patterns behind the NeetCode 150 LeetCode problems. Each pattern has
+              Learn the {total} coding interview patterns behind 150 classic LeetCode problems. Each pattern has
               animated solutions, a brute-force comparison and Python code, so you learn the idea instead of
               memorizing answers.
             </p>
@@ -171,6 +171,15 @@ export default function LearningPath() {
             <ArrowRight className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           </Link>
         </section>
+
+        <p className="mt-12 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+          Problem selection and order based on the{" "}
+          <a className="text-primary underline-offset-2 hover:underline" href="https://neetcode.io/roadmap" target="_blank" rel="noreferrer">
+            NeetCode 150
+          </a>
+          . CodeQuest is an independent project and is not affiliated with or endorsed by NeetCode or LeetCode. NeetCode and
+          LeetCode are trademarks of their respective owners.
+        </p>
       </main>
       <Footer />
     </div>

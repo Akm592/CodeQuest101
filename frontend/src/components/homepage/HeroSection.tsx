@@ -53,7 +53,7 @@ export const HeroSection: React.FC = () => {
               className="glass-pill glass-hover inline-flex h-12 items-center justify-center gap-2 px-7 text-sm font-semibold text-foreground"
             >
               <Route className="h-4 w-4 text-primary" aria-hidden="true" />
-              Follow the NeetCode 150 path
+              Follow the interview patterns path
             </Link>
           </div>
 

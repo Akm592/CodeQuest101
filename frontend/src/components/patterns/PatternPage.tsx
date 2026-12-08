@@ -146,7 +146,7 @@ const PatternPage: React.FC<PatternPageProps> = ({ category, intro, problems }) 
       {intro}
 
       <section aria-labelledby="pattern-problems-title" className="space-y-4">
-        <SectionTitle id="pattern-problems-title" kicker={`NeetCode 150 · ${category}`} title={`All ${problems.length} problems`}>
+        <SectionTitle id="pattern-problems-title" kicker={`Interview Patterns · ${category}`} title={`All ${problems.length} problems`}>
           <p>Pick a problem to see it solved step by step. They're in NeetCode's order, roughly easiest first.</p>
         </SectionTitle>
         <div role="radiogroup" aria-label="Problem" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -185,7 +185,7 @@ const PatternPage: React.FC<PatternPageProps> = ({ category, intro, problems }) 
         <SectionTitle id="pattern-credits-title" kicker="Credits" title="Learn more from NeetCode" />
         <Surface variant="card" radius="2xl" className="space-y-2 p-4 text-sm leading-relaxed text-muted-foreground">
           <p>
-            The problem list and order come from the <span className="text-foreground">NeetCode 150</span> by NeetCode (
+            The problem selection and order are based on the <span className="text-foreground">NeetCode 150</span> by NeetCode (
             <a className="text-primary underline-offset-2 hover:underline" href="https://neetcode.io/roadmap" target="_blank" rel="noreferrer">
               neetcode.io
             </a>
@@ -193,6 +193,7 @@ const PatternPage: React.FC<PatternPageProps> = ({ category, intro, problems }) 
             CodeQuest. If these help, NeetCode's videos and site are well worth your time.
           </p>
           <p>Problem statements are summarised in our own words; the full versions are on LeetCode.</p>
+          <p>CodeQuest is an independent project and is not affiliated with or endorsed by NeetCode or LeetCode. NeetCode and LeetCode are trademarks of their respective owners.</p>
         </Surface>
       </section>
     </div>

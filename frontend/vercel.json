@@ -5,6 +5,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/visualize", "destination": "/visualizations", "permanent": true }
+    { "source": "/visualize", "destination": "/visualizations", "permanent": true },
+    { "source": "/learn/neetcode-150", "destination": "/learn/interview-patterns", "permanent": true }
   ]
 }

@@ -30,8 +30,8 @@ export const publicPages: SeoPage[] = [
   },
   {
     path: NEETCODE_PATH,
-    title: "NeetCode 150 Visualized: Coding Interview Patterns | CodeQuest101",
-    description: "Learn the NeetCode 150 coding interview patterns one at a time, from arrays and hashing to bit manipulation, with animated step-by-step visualizations and Python solutions.",
+    title: "Coding Interview Patterns Visualized, Step by Step | CodeQuest101",
+    description: "Learn 18 coding interview patterns one at a time across 150 classic problems, from arrays and hashing to bit manipulation, with animated step-by-step visualizations and Python solutions.",
     index: true,
   },
   {

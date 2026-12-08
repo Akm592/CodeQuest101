@@ -117,7 +117,7 @@ export const categories: Category[] = [
   },
   {
     title: "Interview Patterns",
-    description: "The NeetCode 150, pattern by pattern",
+    description: "150 classic problems, pattern by pattern",
     icon: <Puzzle className="h-6 w-6 text-primary" />,
     key: "interviewPatterns",
   },
