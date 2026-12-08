@@ -44,6 +44,9 @@ StructureType = Literal[
     "board",       # puzzle board: N-Queens, Sudoku, mazes, islands
     "diagram",     # concept boxes nested in regions, with labelled arrows
     "chart",       # numeric lines over a shared x axis
+    "sequence",    # actors side by side, messages between them going down in time order
+    "network",     # a neural network: layers of neurons, weighted connections
+    "timeline",    # lanes over a time axis with spans on them: CPU scheduling, a cache's TTLs
 ]
 
 HighlightRole = Literal[
@@ -117,6 +120,15 @@ class Edge(BaseModel):
     weight: Optional[str] = Field(default=None, description="Weight or cost label, e.g. '4'.")
 
 
+class Span(BaseModel):
+    """A bar on a timeline: something that happens on one lane from `start` to `end`."""
+
+    lane: str = Field(description="One of the timeline's lanes (its `items`).")
+    start: float
+    end: float
+    label: Optional[str] = Field(default=None, description="Text on the bar, e.g. 'P1' or 'key A cached'.")
+
+
 class Series(BaseModel):
     """One line of a chart: a number per x value, in order (it may stop early)."""
 
@@ -140,13 +152,21 @@ class StructureState(BaseModel):
     nodes: Optional[List[Node]] = Field(
         default=None,
         description="graph/tree: every node present now. diagram: every box; `parent` is the region it sits "
-        "inside, `value` a short note under the label.",
+        "inside, `value` a short note under the label. sequence: the actors, left to right; `value` is the "
+        "actor's state now (e.g. 'SYN_SENT'). network: each layer is a node with no parent "
+        "(label 'Hidden (ReLU)'), each neuron a node whose `parent` is its layer, `value` its activation.",
     )
     edges: Optional[List[Edge]] = Field(
-        default=None, description="graph: every edge present now. diagram: arrows; `weight` is the arrow's label."
+        default=None,
+        description="graph: every edge present now. diagram: arrows; `weight` is the arrow's label. "
+        "sequence: every message sent so far, oldest first (source == target for a step an actor does alone); "
+        "`weight` is the message. network: connections between neurons, `weight` the number.",
     )
     series: Optional[List[Series]] = Field(
         default=None, description="chart: the lines. `items` holds the x-axis values."
+    )
+    spans: Optional[List[Span]] = Field(
+        default=None, description="timeline: every span so far. `items` holds the lanes, top to bottom."
     )
 
 
@@ -158,6 +178,8 @@ class Highlight(BaseModel):
         description="array/bars/stack/queue/linked_list/set: index as a string. "
         "hashmap: the key. grid/board: 'row,col'. graph/tree/diagram: a node or box id, or 'u->v' for an "
         "edge or arrow. chart: a line name, 'name@i' for one point, or an x index. "
+        "sequence: an actor id, or '#i' for message i (from 0). network: a neuron or layer id, or 'u->v'. "
+        "timeline: a lane, or '#i' for span i (from 0). "
         "variables: the variable name."
     )
     role: HighlightRole
@@ -311,17 +333,31 @@ class Scene(BaseModel):
 
 _FIELD_FOR = {
     "hashmap": "entries", "grid": "rows", "board": "rows", "graph": "nodes", "tree": "nodes",
-    "diagram": "nodes", "chart": "series",
+    "diagram": "nodes", "chart": "series", "sequence": "nodes", "network": "nodes", "timeline": "spans",
 }
 MAX_NODES = 40
 MAX_DIAGRAM_BOXES = 16
 MAX_SERIES = 6
+MAX_ACTORS = 6
+MAX_MESSAGES = 20
+MAX_LAYERS = 6
+MAX_NEURONS = 8  # per layer
+MAX_SPANS = 30
 
 
 def _repair_nodes(kind: str, state: "StructureState", n: int, repairs: List[str]) -> None:
     """Drop duplicate nodes, edges between missing nodes, and parents that don't exist."""
     if kind == "chart":
         _repair_chart(state, n, repairs)
+        return
+    if kind == "sequence":
+        _repair_sequence(state, n, repairs)
+        return
+    if kind == "network":
+        _repair_network(state, n, repairs)
+        return
+    if kind == "timeline":
+        _repair_timeline(state, n, repairs)
         return
     if kind not in ("graph", "tree", "diagram") or state.nodes is None:
         return
@@ -349,6 +385,84 @@ def _repair_nodes(kind: str, state: "StructureState", n: int, repairs: List[str]
                 repairs.append(f"step {n}: node '{node.id}' names a missing parent; drawn as a root")
                 node.parent = None
         _break_parent_cycles(state, n, repairs)
+
+
+def _repair_sequence(state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Cap the actors and messages; drop messages between actors that aren't there."""
+    if state.nodes is None:
+        return
+    seen: set = set()
+    actors = []
+    for node in state.nodes:
+        if node.id not in seen:
+            seen.add(node.id)
+            node.parent = None
+            actors.append(node)
+    if len(actors) > MAX_ACTORS:
+        repairs.append(f"step {n}: kept the first {MAX_ACTORS} actors of '{state.structure}'")
+        actors = actors[:MAX_ACTORS]
+        seen = {a.id for a in actors}
+    state.nodes = actors
+    kept = [e for e in state.edges or [] if e.source in seen and e.target in seen]
+    if state.edges is not None and len(kept) != len(state.edges):
+        repairs.append(f"step {n}: dropped messages of '{state.structure}' naming missing actors")
+    if len(kept) > MAX_MESSAGES:
+        repairs.append(f"step {n}: kept the first {MAX_MESSAGES} messages of '{state.structure}'")
+        kept = kept[:MAX_MESSAGES]
+    state.edges = kept
+
+
+def _repair_network(state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Layers are nodes without a parent, neurons name their layer; drop what fits neither."""
+    if state.nodes is None:
+        return
+    layers, neurons, seen = [], [], set()
+    for node in state.nodes:
+        if node.id in seen:
+            continue
+        seen.add(node.id)
+        (neurons if node.parent is not None else layers).append(node)
+    if len(layers) > MAX_LAYERS:
+        repairs.append(f"step {n}: kept the first {MAX_LAYERS} layers of '{state.structure}'")
+        layers = layers[:MAX_LAYERS]
+    layer_ids = {layer.id for layer in layers}
+    count: dict = {}
+    kept = []
+    for neuron in neurons:
+        if neuron.parent not in layer_ids:
+            repairs.append(f"step {n}: dropped neuron '{neuron.id}': no layer '{neuron.parent}'")
+            continue
+        count[neuron.parent] = count.get(neuron.parent, 0) + 1
+        if count[neuron.parent] > MAX_NEURONS:
+            repairs.append(f"step {n}: layer '{neuron.parent}' keeps its first {MAX_NEURONS} neurons")
+            continue
+        kept.append(neuron)
+    state.nodes = layers + kept
+    ids = {neuron.id for neuron in kept}
+    edges = [e for e in state.edges or [] if e.source in ids and e.target in ids]
+    if state.edges is not None and len(edges) != len(state.edges):
+        repairs.append(f"step {n}: dropped connections of '{state.structure}' naming missing neurons")
+    state.edges = edges
+
+
+def _repair_timeline(state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Spans need a known lane and a finite start before their end."""
+    if state.spans is None:
+        return
+    if state.items is None:
+        state.items = list(dict.fromkeys(span.lane for span in state.spans))
+    kept = []
+    for span in state.spans:
+        if span.lane not in state.items or not (math.isfinite(span.start) and math.isfinite(span.end)):
+            repairs.append(f"step {n}: dropped a span of '{state.structure}' on unknown lane '{span.lane}'")
+            continue
+        if span.end < span.start:
+            span.start, span.end = span.end, span.start
+        kept.append(span)
+    if len(kept) > MAX_SPANS:
+        repairs.append(f"step {n}: kept the first {MAX_SPANS} spans of '{state.structure}'")
+        kept = kept[:MAX_SPANS]
+    state.spans = kept
 
 
 def _break_parent_cycles(state: "StructureState", n: int, repairs: List[str]) -> None:
@@ -413,8 +527,10 @@ def _has_contents(kind: str, state: "StructureState") -> bool:
         return state.entries is not None
     if kind in ("grid", "board"):
         return state.rows is not None
-    if kind in ("graph", "tree", "diagram"):
+    if kind in ("graph", "tree", "diagram", "sequence", "network"):
         return state.nodes is not None
+    if kind == "timeline":
+        return state.spans is not None
     if kind == "chart":
         return state.series is not None
     return state.items is not None

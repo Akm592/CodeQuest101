@@ -32,7 +32,7 @@ import {
   SetView,
   StackView,
 } from "./renderers";
-import { ChartView, DiagramView } from "./renderers-concept";
+import { ChartView, DiagramView, NetworkView, SequenceView, TimelineView } from "./renderers-concept";
 import { BoardView, GraphView, TreeView } from "./renderers-graph";
 import { ROLE_CLASSES, ROLE_LABELS } from "./roles";
 
@@ -50,6 +50,9 @@ const RENDERERS = {
   board: BoardView,
   diagram: DiagramView,
   chart: ChartView,
+  sequence: SequenceView,
+  network: NetworkView,
+  timeline: TimelineView,
 } as const;
 
 export type SceneSource =

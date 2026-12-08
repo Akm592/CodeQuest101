@@ -386,6 +386,78 @@ def test_a_chart_records_computed_lines():
     assert scene.steps[-1].pointers[0].target == "9"
 
 
+HANDSHAKE = """
+import viz
+s = viz.sequence("tcp", ["client", "server"], label="TCP handshake")
+s.set_state("server", "LISTEN")
+m = s.send("client", "server", "SYN seq=100")
+s.set_state("client", "SYN_SENT")
+viz.step("Client asks", "SYN carries the client's first sequence number.", hl=[("tcp", m, "current")])
+m = s.send("server", "client", "SYN-ACK seq=300 ack=101")
+s.set_state("server", "SYN_RCVD")
+viz.step("Server answers", "It acknowledges 100 + 1.", hl=[("tcp", m, "current"), ("tcp", "server", "compare")])
+s.send("client", "client", "ready to send")
+viz.step("Done", "Both sides know each other's numbers.", hl=[("tcp", -1, "found")])
+"""
+
+
+XOR_NET = """
+import viz
+net = viz.network("mlp", [2, 2, 1], names=["Input", "Hidden (ReLU)", "Output"])
+net.set_label(0, 0, "x1")
+net.set_value(0, 0, 1)
+net.set_value(0, 1, 0)
+net.set_weight(0, 0, 0, 0.5)
+viz.step("Inputs", "x1 = 1 and x2 = 0 enter.", hl=[(net, 0, "current")])
+h = max(0, 1 * 0.5)
+net.set_value(1, 0, h)
+viz.step("First hidden neuron", f"relu(1 * 0.5) = {h}.", hl=[(net, (0, 0, 0), "current"), (net, (1, 0), "found")])
+"""
+
+SCHEDULE = """
+import viz
+cpu = viz.timeline("cpu", ["P1", "P2"], label="round robin, quantum 2")
+a = cpu.span("P1", 0, 2, "P1")
+viz.step("P1 runs", "P1 gets the first quantum.", hl=[(cpu, a, "current")], pointers={"now": (cpu, 2)})
+b = cpu.span("P2", 2, 3, "P2")
+cpu.extend(b, 4)
+viz.step("P2 runs", "Then P2.", hl=[(cpu, "P2", "current"), (cpu, -1, "found")], pointers={"now": (cpu, 4)})
+"""
+
+
+def test_a_network_records_layers_neurons_and_weights():
+    scene = scene_of(XOR_NET)
+    state = scene.steps[1].states[0]
+    nodes = {node.id: node for node in state.nodes}
+    assert [nodes[f"L{i}"].label for i in range(3)] == ["Input", "Hidden (ReLU)", "Output"]
+    assert nodes["0:0"].parent == "L0" and nodes["0:0"].label == "x1" and nodes["0:0"].value == "1"
+    assert nodes["1:0"].value == "0.5" and nodes["2:0"].value is None
+    assert len(state.edges) == 2 * 2 + 2 * 1
+    assert next(e for e in state.edges if e.source == "0:0" and e.target == "1:0").weight == "0.5"
+    assert [h.target for h in scene.steps[1].highlights] == ["0:0->1:0", "1:0"]
+    assert scene.steps[0].highlights[0].target == "L0"
+
+
+def test_a_timeline_records_spans_and_a_now_marker():
+    scene = scene_of(SCHEDULE)
+    last = scene.steps[-1].states[0]
+    assert last.items == ["P1", "P2"]
+    assert [(x.lane, x.start, x.end, x.label) for x in last.spans] == [("P1", 0, 2, "P1"), ("P2", 2, 4, "P2")]
+    assert [h.target for h in scene.steps[-1].highlights] == ["P2", "#1"]
+    assert scene.steps[0].pointers[0].target == "2" and scene.steps[-1].pointers[0].target == "4"
+
+
+def test_a_sequence_records_messages_in_order_and_actor_states():
+    scene = scene_of(HANDSHAKE)
+    assert scene.structures[0].type == "sequence"
+    first, last = scene.steps[0].states[0], scene.steps[-1].states[0]
+    assert [(e.source, e.target, e.weight) for e in first.edges] == [("client", "server", "SYN seq=100")]
+    assert [e.weight for e in last.edges] == ["SYN seq=100", "SYN-ACK seq=300 ack=101", "ready to send"]
+    assert {n.id: n.value for n in last.nodes} == {"client": "SYN_SENT", "server": "SYN_RCVD"}
+    assert [h.target for h in scene.steps[1].highlights] == ["#1", "server"]
+    assert scene.steps[-1].highlights[0].target == "#2"
+
+
 @pytest.mark.parametrize(
     "source, message",
     [
@@ -395,6 +467,13 @@ def test_a_chart_records_computed_lines():
         ("c = viz.chart('c', x=[1])\nc.line('a', ['many'])\nviz.step('t', 'e')", "must hold finite numbers"),
         ("c = viz.chart('c', x=[1])\nc.line('a', [1])\nviz.step('t', 'e', hl=[('c', 'b', 'found')])", "line name"),
         ("d = viz.diagram('d')\nfor i in range(17):\n    d.box(i)\nviz.step('t', 'e')", "keep it to 16"),
+        ("q = viz.sequence('q', ['a'])\nq.send('a', 'b')\nviz.step('t', 'e')", "no actor 'b'"),
+        ("q = viz.sequence('q', ['a'])\nviz.step('t', 'e', hl=[('q', 0, 'current')])", "no message 0 yet"),
+        ("q = viz.sequence('q', 'abcdefg')\nviz.step('t', 'e')", "keep it to 6"),
+        ("n = viz.network('n', [2, 9])\nviz.step('t', 'e')", "keep it to 8"),
+        ("n = viz.network('n', [2, 1])\nn.set_value(1, 1, 3)\nviz.step('t', 'e')", "no neuron (1, 1)"),
+        ("t = viz.timeline('t', ['A'])\nt.span('B', 0, 1)\nviz.step('t', 'e')", "no lane 'B'"),
+        ("t = viz.timeline('t', ['A'])\nt.span('A', 3, 1)\nviz.step('t', 'e')", "ends (1) before it starts"),
     ],
 )
 def test_concept_mistakes_are_explained(source, message):
@@ -430,3 +509,63 @@ def test_the_schema_repairs_what_a_hand_written_concept_scene_gets_wrong():
     chart, diagram = scene.steps[0].states
     assert chart.items == ["1", "2"] and [s.name for s in chart.series] == ["b"]
     assert diagram.edges == [] and diagram.nodes[0].parent is None and diagram.nodes[1].parent == "A"
+
+
+def test_the_schema_repairs_a_hand_written_network_and_timeline():
+    scene = Scene.model_validate(
+        {
+            "title": "t",
+            "summary": "s",
+            "structures": [{"id": "n", "type": "network", "label": "n"}, {"id": "t", "type": "timeline", "label": "t"}],
+            "steps": [
+                {
+                    "title": "x",
+                    "explanation": "y",
+                    "states": [
+                        {
+                            "structure": "n",
+                            "nodes": [{"id": "L0"}, {"id": "a", "parent": "L0"}, {"id": "b", "parent": "L9"}],
+                            "edges": [{"source": "a", "target": "b"}],
+                        },
+                        {
+                            "structure": "t",
+                            "spans": [
+                                {"lane": "P1", "start": 3, "end": 1},
+                                {"lane": "P2", "start": 0, "end": 1},
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+    )
+    net, time = scene.steps[0].states
+    assert [n.id for n in net.nodes] == ["L0", "a"] and net.edges == []
+    assert time.items == ["P1", "P2"] and (time.spans[0].start, time.spans[0].end) == (1, 3)
+
+
+def test_the_schema_repairs_a_hand_written_sequence():
+    scene = Scene.model_validate(
+        {
+            "title": "t",
+            "summary": "s",
+            "structures": [{"id": "q", "type": "sequence", "label": "q"}],
+            "steps": [
+                {
+                    "title": "x",
+                    "explanation": "y",
+                    "states": [
+                        {
+                            "structure": "q",
+                            "nodes": [{"id": "a"}, {"id": "a"}, {"id": "b", "parent": "a"}],
+                            "edges": [{"source": "a", "target": "b"}, {"source": "a", "target": "z"}]
+                            + [{"source": "b", "target": "a"}] * 25,
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    state = scene.steps[0].states[0]
+    assert [n.id for n in state.nodes] == ["a", "b"] and state.nodes[1].parent is None
+    assert len(state.edges) == 20 and state.edges[0].target == "b"

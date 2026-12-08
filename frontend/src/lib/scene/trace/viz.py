@@ -39,6 +39,11 @@ MAX_NODES = 40
 MAX_TEXT = 400
 MAX_DIAGRAM_BOXES = 16
 MAX_SERIES = 6
+MAX_ACTORS = 6
+MAX_MESSAGES = 20
+MAX_LAYERS = 6
+MAX_NEURONS = 8
+MAX_SPANS = 30
 INF = float("inf")
 ROLES = ("current", "compare", "swap", "found", "visited", "window")
 
@@ -346,6 +351,163 @@ class Chart:
         return list(self._series)
 
 
+class Sequence:
+    """Actors side by side, and the messages they send each other, in time order.
+
+    For protocols and conversations: a TCP handshake, an HTTP request through
+    a load balancer, a client asking a cache before the database, two-phase
+    commit. Each actor has a lifeline; each send() adds the next message below
+    the last, so the order of events reads top to bottom.
+    """
+
+    def __init__(self, actors=()):
+        self._actors = {}
+        self._messages = []
+        for a in actors:
+            self.actor(a)
+
+    def actor(self, id, label=None, state=None):
+        """An actor (a lifeline), placed to the right of the others."""
+        if id in self._actors:
+            raise VizError(f"sequence already has an actor {id!r}")
+        self._actors[id] = {"label": label, "state": state}
+        return id
+
+    def _actor(self, id):
+        if id not in self._actors:
+            raise VizError(f"sequence has no actor {id!r} (actors: {', '.join(map(fmt, self._actors))})")
+        return self._actors[id]
+
+    def send(self, a, b, label=None):
+        """A message from a to b (a == b: something a does alone). Returns its index, for highlights."""
+        self._actor(a)
+        self._actor(b)
+        self._messages.append([a, b, label])
+        return len(self._messages) - 1
+
+    def set_state(self, id, state):
+        """The actor's state, shown under its name (e.g. "SYN_SENT"); None clears it."""
+        self._actor(id)["state"] = state
+
+    def set_label(self, id, label):
+        self._actor(id)["label"] = label
+
+    @property
+    def actors(self):
+        return list(self._actors)
+
+    @property
+    def messages(self):
+        return [tuple(m) for m in self._messages]
+
+
+class Network:
+    """A neural network: layers of neurons and the weighted connections between them.
+
+    Neuron (l, i) is neuron i of layer l. Values are activations; weights are
+    numbers on the connections, drawn thicker the larger they are.
+    """
+
+    def __init__(self, sizes, names=None, dense=True):
+        sizes = list(sizes)
+        if not sizes or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in sizes):
+            raise VizError("network sizes are positive ints, one per layer: [2, 3, 1]")
+        if len(sizes) > MAX_LAYERS:
+            raise VizError(f"network has {len(sizes)} layers; keep it to {MAX_LAYERS}")
+        if max(sizes) > MAX_NEURONS:
+            raise VizError(f"a network layer has {max(sizes)} neurons; keep it to {MAX_NEURONS}")
+        names = list(names) if names is not None else [None] * len(sizes)
+        if len(names) != len(sizes):
+            raise VizError(f"network has {len(sizes)} layers but {len(names)} names")
+        self.sizes = sizes
+        self.names = names
+        self._values = {}
+        self._labels = {}
+        self._weights = {}  # ((l, i), (m, j)) -> weight or None
+        if dense:
+            for l in range(len(sizes) - 1):
+                for i in range(sizes[l]):
+                    for j in range(sizes[l + 1]):
+                        self._weights[((l, i), (l + 1, j))] = None
+
+    def _check(self, l, i):
+        if not (isinstance(l, int) and 0 <= l < len(self.sizes) and isinstance(i, int) and 0 <= i < self.sizes[l]):
+            raise VizError(f"network has no neuron ({l!r}, {i!r}); layer sizes are {self.sizes}")
+        return (l, i)
+
+    def set_value(self, l, i, value):
+        """The neuron's activation, shown inside it; None clears it."""
+        self._values[self._check(l, i)] = value
+
+    def value(self, l, i):
+        return self._values.get(self._check(l, i))
+
+    def set_label(self, l, i, label):
+        """A name under the neuron ("x1", "h2", "y")."""
+        self._labels[self._check(l, i)] = label
+
+    def set_weight(self, l, i, j, weight):
+        """The weight from neuron i of layer l to neuron j of layer l + 1 (connecting them if needed)."""
+        self._weights[(self._check(l, i), self._check(l + 1, j))] = weight
+
+    def weight(self, l, i, j):
+        return self._weights.get((self._check(l, i), self._check(l + 1, j)))
+
+    def connect(self, a, b, weight=None):
+        """Connect any two neurons, given as (layer, index) pairs."""
+        self._weights[(self._check(*a), self._check(*b))] = weight
+
+    def disconnect(self, a, b):
+        key = (self._check(*a), self._check(*b))
+        if key not in self._weights:
+            raise VizError(f"network has no connection {a} -> {b}")
+        del self._weights[key]
+
+    def has(self, a, b):
+        return (tuple(a), tuple(b)) in self._weights
+
+
+class Timeline:
+    """Lanes over a time axis, with spans on them: who runs when, what is cached until when."""
+
+    def __init__(self, lanes=()):
+        self.lanes = []
+        self._spans = []
+        for lane in lanes:
+            self.lane(lane)
+
+    def lane(self, name):
+        """Add a lane below the others."""
+        if name in self.lanes:
+            raise VizError(f"timeline already has a lane {name!r}")
+        self.lanes.append(name)
+        return name
+
+    def span(self, lane, start, end, label=None):
+        """Something on `lane` from `start` to `end`. Returns its index, for highlights."""
+        if lane not in self.lanes:
+            raise VizError(f"timeline has no lane {lane!r} (lanes: {', '.join(map(fmt, self.lanes))})")
+        for v in (start, end):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (INF, -INF):
+                raise VizError(f"a span's start and end are finite numbers, not {v!r}")
+        if end < start:
+            raise VizError(f"a span ends ({end}) before it starts ({start})")
+        self._spans.append([lane, start, end, label])
+        return len(self._spans) - 1
+
+    def extend(self, index, end):
+        """Move a span's end, e.g. while a process keeps running."""
+        if not (isinstance(index, int) and -len(self._spans) <= index < len(self._spans)):
+            raise VizError(f"timeline has no span {index!r}")
+        if end < self._spans[index][1]:
+            raise VizError(f"a span ends ({end}) before it starts ({self._spans[index][1]})")
+        self._spans[index][2] = end
+
+    @property
+    def spans(self):
+        return [tuple(x) for x in self._spans]
+
+
 class Heap:
     """A min-heap (priority queue), shown smallest first."""
 
@@ -429,6 +591,12 @@ class _Structure:
             return self._diagram(value)
         if k == "chart":
             return self._chart(value)
+        if k == "sequence":
+            return self._sequence(value)
+        if k == "network":
+            return self._network(value)
+        if k == "timeline":
+            return self._timeline(value)
         raise VizError(f"unknown structure type {k!r}")
 
     def _cap(self, items):
@@ -570,6 +738,64 @@ class _Structure:
             series.append({"name": fmt(name), "values": [fmt(v) for v in values]})
         return {"items": [fmt(x) for x in c.x], "series": series}
 
+    def _sequence(self, q):
+        if not isinstance(q, Sequence):
+            raise VizError(f"sequence '{self.id}' must be made with viz.sequence")
+        if len(q._actors) > MAX_ACTORS:
+            raise VizError(f"sequence '{self.id}' has {len(q._actors)} actors; keep it to {MAX_ACTORS}")
+        if len(q._messages) > MAX_MESSAGES:
+            raise VizError(f"sequence '{self.id}' has {len(q._messages)} messages; keep it to {MAX_MESSAGES}")
+        nodes = []
+        for k, a in q._actors.items():
+            node = {"id": fmt(k), "label": fmt(a["label"] if a["label"] is not None else k)}
+            if a["state"] is not None:
+                node["value"] = _text(a["state"])[:40]
+            nodes.append(node)
+        edges = []
+        for a, b, label in q._messages:
+            edge = {"source": fmt(a), "target": fmt(b)}
+            if label is not None:
+                edge["weight"] = _text(label)[:48]
+            edges.append(edge)
+        return {"nodes": nodes, "edges": edges}
+
+    def _network(self, net):
+        if not isinstance(net, Network):
+            raise VizError(f"network '{self.id}' must be made with viz.network")
+        nodes = []
+        for l, size in enumerate(net.sizes):
+            nodes.append({"id": f"L{l}", "label": fmt(net.names[l]) if net.names[l] is not None else f"Layer {l}"})
+        for l, size in enumerate(net.sizes):
+            for i in range(size):
+                node = {"id": f"{l}:{i}", "parent": f"L{l}"}
+                if net._labels.get((l, i)) is not None:
+                    node["label"] = _text(net._labels[(l, i)])[:12]
+                if net._values.get((l, i)) is not None:
+                    node["value"] = fmt(net._values[(l, i)])[:8]
+                nodes.append(node)
+        edges = []
+        for (a, b), w in net._weights.items():
+            edge = {"source": f"{a[0]}:{a[1]}", "target": f"{b[0]}:{b[1]}"}
+            if w is not None:
+                edge["weight"] = fmt(w)
+            edges.append(edge)
+        return {"nodes": nodes, "edges": edges}
+
+    def _timeline(self, t):
+        if not isinstance(t, Timeline):
+            raise VizError(f"timeline '{self.id}' must be made with viz.timeline")
+        if len(t.lanes) > MAX_ITEMS:
+            raise VizError(f"timeline '{self.id}' has {len(t.lanes)} lanes; keep it to {MAX_ITEMS}")
+        if len(t._spans) > MAX_SPANS:
+            raise VizError(f"timeline '{self.id}' has {len(t._spans)} spans; keep it to {MAX_SPANS}")
+        spans = []
+        for lane, start, end, label in t._spans:
+            span = {"lane": fmt(lane), "start": start, "end": end}
+            if label is not None:
+                span["label"] = _text(label)[:24]
+            spans.append(span)
+        return {"items": [fmt(x) for x in t.lanes], "spans": spans}
+
     def _cap_nodes(self, nodes):
         if len(nodes) > MAX_NODES:
             raise VizError(f"tree '{self.id}' has {len(nodes)} nodes; keep it to {MAX_NODES}")
@@ -659,6 +885,42 @@ class _Structure:
             raise VizError(
                 f"target in chart '{self.id}' is a line name, (line, index) for a point, or an x index; not {target!r}"
             )
+        if k == "network":
+            net = self.current()
+            if isinstance(target, int) and not isinstance(target, bool):
+                if not 0 <= target < len(net.sizes):
+                    raise VizError(f"network '{self.id}' has no layer {target}")
+                return f"L{target}"
+            if isinstance(target, (tuple, list)) and len(target) == 2 and all(isinstance(x, int) for x in target):
+                net._check(*target)
+                return f"{target[0]}:{target[1]}"
+            if isinstance(target, (tuple, list)) and len(target) == 3:
+                l, i, j = target
+                if not net.has((l, i), (l + 1, j)):
+                    raise VizError(f"network '{self.id}' has no connection ({l}, {i}) -> ({l + 1}, {j})")
+                return f"{l}:{i}->{l + 1}:{j}"
+            raise VizError(
+                f"target in network '{self.id}' is a layer (int), (layer, i) for a neuron, "
+                f"or (layer, i, j) for a weight; not {target!r}"
+            )
+        if k == "timeline":
+            if isinstance(target, int) and not isinstance(target, bool):
+                i = target + len(state["spans"]) if target < 0 else target
+                if not 0 <= i < len(state["spans"]):
+                    raise VizError(f"timeline '{self.id}' has no span {target}")
+                return f"#{i}"
+            if fmt(target) not in state["items"]:
+                raise VizError(f"timeline '{self.id}' has no lane {target!r}")
+            return fmt(target)
+        if k == "sequence":
+            if isinstance(target, int) and not isinstance(target, bool):
+                i = target + len(state["edges"]) if target < 0 else target
+                if not 0 <= i < len(state["edges"]):
+                    raise VizError(f"sequence '{self.id}' has no message {target} yet ({len(state['edges'])} sent)")
+                return f"#{i}"
+            if fmt(target) not in {n["id"] for n in state["nodes"]}:
+                raise VizError(f"sequence '{self.id}' has no actor {target!r}")
+            return fmt(target)
         raise VizError(f"'{self.id}' can't be highlighted")
 
 
@@ -794,6 +1056,38 @@ def chart(name, x=(), log=False, label=None):
     return c
 
 
+def sequence(name, actors=(), label=None):
+    """A new viz.Sequence: actor(id, label, state), send(a, b, label) -> index, set_state(id, state).
+
+    Target: an actor id, or a message's index (int) as send() returned it.
+    """
+    q = Sequence(actors)
+    _register(name, "sequence", q, label)
+    return q
+
+
+def network(name, sizes, names=None, dense=True, label=None):
+    """A new viz.Network with `sizes` neurons per layer, fully connected unless dense=False.
+
+    Methods: set_value(l, i, v), set_label(l, i, s), set_weight(l, i, j, w), connect(a, b, w).
+    Target: a layer (int), (layer, i) for a neuron, or (layer, i, j) for the weight into layer + 1.
+    """
+    net = Network(sizes, names, dense)
+    _register(name, "network", net, label)
+    return net
+
+
+def timeline(name, lanes=(), label=None):
+    """A new viz.Timeline: lane(name), span(lane, start, end, label) -> index, extend(index, end).
+
+    Target: a lane name, or a span's index as span() returned it. A pointer's
+    target may be a time (a number) to mark "now".
+    """
+    t = Timeline(lanes)
+    _register(name, "timeline", t, label)
+    return t
+
+
 # -- recording ---------------------------------------------------------------
 
 
@@ -842,6 +1136,12 @@ def step(title, explanation, line=None, hl=None, pointers=None, vars=None):
         s = _of(ref[0])
         if ref[1] is None:
             continue
+        if s.kind == "timeline":
+            # On a timeline a pointer marks a moment: "now", a deadline.
+            if isinstance(ref[1], bool) or not isinstance(ref[1], (int, float)) or ref[1] != ref[1]:
+                raise VizError(f"a pointer on timeline '{s.id}' is a time (a number), not {ref[1]!r}")
+            pointer_list.append({"name": str(pname), "structure": s.id, "target": fmt(ref[1])})
+            continue
         try:
             target = s.resolve(ref[1], states[s.id])
         except VizError:
@@ -867,7 +1167,8 @@ def step(title, explanation, line=None, hl=None, pointers=None, vars=None):
 
 _EMPTY = {"hashmap": {"entries": []}, "grid": {"rows": []}, "board": {"rows": []},
           "graph": {"nodes": [], "edges": []}, "tree": {"nodes": []},
-          "diagram": {"nodes": [], "edges": []}, "chart": {"items": [], "series": []}}
+          "diagram": {"nodes": [], "edges": []}, "sequence": {"nodes": [], "edges": []}, "network": {"nodes": [], "edges": []},
+          "timeline": {"items": [], "spans": []}, "chart": {"items": [], "series": []}}
 
 
 def result():

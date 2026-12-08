@@ -96,10 +96,22 @@ interact, adding or animating one part per step (4 to 12 steps), on one tiny
 concrete example whenever there is one (three tokens "the cat sat" for
 attention; a 3-variable formula for SAT; two clients and a server for a
 handshake). Map the idea onto the structures you have:
-- diagram: components, stages and flows (a transformer block's sublayers, a
-  client and a server, the nodes of a distributed system, sets of problems),
-  regions for "inside" and labelled arrows for messages, data flow and
-  reductions; notes for what each part does;
+- diagram: components, stages and flows (a transformer block's sublayers,
+  the nodes of a distributed system, sets of problems), regions for "inside"
+  and labelled arrows for data flow and reductions; notes for what each part
+  does. A pipeline of many stages is fine: it is drawn top to bottom;
+- sequence: who says what to whom, in order (a TCP handshake, an HTTP request
+  through a load balancer and a cache, two-phase commit, a login with a token):
+  one lifeline per actor, one message per step, each actor's state shown
+  under its name;
+- network: ONLY for neural networks (never computer networks: use a sequence
+  or a diagram for those): layers of neurons and weighted connections, the
+  first choice for a forward pass lighting up layer by layer, a perceptron,
+  or backpropagation's gradients flowing back, with real activations and
+  weights;
+- timeline: intervals of time on lanes (CPU scheduling as a Gantt chart,
+  cache entries until they expire, a lock held by threads, rate-limit
+  windows), filling in left to right with a "now" marker;
 - grid: matrices and tables (attention weights, a confusion matrix, a page
   table), with the real numbers;
 - array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
@@ -154,6 +166,22 @@ every step's `states`):
   polynomial time") and an optional `parent`: the id of the region box it sits
   inside (P's parent is NP). `edges` are arrows with an optional `weight` as the
   arrow's label ("reduces to"). At most 16 boxes; layout is automatic.
+- sequence: actors and the messages between them, in time order. `nodes` are
+  the actors, left to right, each with an optional `value`: its state now
+  ("SYN_SENT", "waiting"). `edges` are EVERY message sent so far, oldest first
+  (source, target, `weight` = the message, e.g. "SYN seq=100"); add one per
+  step. source == target is something an actor does alone ("write to log").
+  At most 6 actors and 20 messages.
+- network: a neural network. `nodes`: one per layer with no `parent` (id "L0",
+  label "Input"), then one per neuron with `parent` = its layer's id (id
+  "0:1"), an optional short `label` ("x1") and `value` (its activation, e.g.
+  "0.73"). `edges`: connections (source and target neuron ids, `weight` the
+  number). At most 6 layers of 8 neurons. Highlight a layer, a neuron or
+  "u->v".
+- timeline: `items` are the lanes, top to bottom ("CPU", or "P1", "P2");
+  `spans` are EVERY interval so far: {lane, start, end, label} with numeric
+  times. Highlight a lane or "#i" for span i; a pointer's target is a time
+  ("now" at "6").
 - chart: lines over a shared x axis. `items` are the x values (e.g. n = "1" to
   "10"), `series` the lines, each {name, values} with one number per x value
   (a line may stop early and grow in later steps). Set `scale` to "log" on the
@@ -180,8 +208,8 @@ Steps:
   grid and board, a node id for graph and tree nodes, "u->v" for a graph edge
   (an edge in the path or tree being built is "found"; one being relaxed or
   tried is "compare"), the name for variables, a box id or "a->b" arrow for a
-  diagram, and for a chart a line's name, "name@i" for its point at x index
-  i, or an x index.
+  diagram, an actor id or "#i" for message i (from 0) of a sequence, and for
+  a chart a line's name, "name@i" for its point at x index i, or an x index.
 - `pointers`: named indices (i, j, left, right, slow, fast, mid) on a structure,
   or a named node (cur, start) on a graph or tree.
 - `variables`: every scalar the code tracks, with its current value.
@@ -229,10 +257,22 @@ interact, adding or animating one part per step (4 to 12 steps), on one tiny
 concrete example whenever there is one (three tokens "the cat sat" for
 attention; a 3-variable formula for SAT; two clients and a server for a
 handshake). Map the idea onto the structures you have:
-- diagram: components, stages and flows (a transformer block's sublayers, a
-  client and a server, the nodes of a distributed system, sets of problems),
-  regions for "inside" and labelled arrows for messages, data flow and
-  reductions; notes for what each part does;
+- diagram: components, stages and flows (a transformer block's sublayers,
+  the nodes of a distributed system, sets of problems), regions for "inside"
+  and labelled arrows for data flow and reductions; notes for what each part
+  does. A pipeline of many stages is fine: it is drawn top to bottom;
+- sequence: who says what to whom, in order (a TCP handshake, an HTTP request
+  through a load balancer and a cache, two-phase commit, a login with a token):
+  one lifeline per actor, one message per step, each actor's state shown
+  under its name;
+- network: ONLY for neural networks (never computer networks: use a sequence
+  or a diagram for those): layers of neurons and weighted connections, the
+  first choice for a forward pass lighting up layer by layer, a perceptron,
+  or backpropagation's gradients flowing back, with real activations and
+  weights;
+- timeline: intervals of time on lanes (CPU scheduling as a Gantt chart,
+  cache entries until they expire, a lock held by threads, rate-limit
+  windows), filling in left to right with a "now" marker;
 - grid: matrices and tables (attention weights, a confusion matrix, a page
   table), with the real numbers;
 - array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
@@ -283,6 +323,9 @@ The program:
     g = viz.graph("g", ["A", "B", "C"], [("A", "B", 4), ("B", "C", 1)], directed=False)
     t = viz.tree("calls")                         # a viz.Tree you build node by node
     d = viz.diagram("classes")                    # concept boxes, regions and arrows
+    s = viz.sequence("tcp", ["client", "server"]) # actors and messages in time order
+    net = viz.network("mlp", [2, 3, 1], names=["Input", "Hidden (ReLU)", "Output"])
+    cpu = viz.timeline("cpu", ["P1", "P2", "P3"])  # lanes over time
     c = viz.chart("growth", x=list(range(1, 11)), log=False)  # lines over x
   A value that gets rebuilt or rebound must be registered as a function:
     viz.array("window", lambda: nums[lo:hi + 1])
@@ -304,6 +347,21 @@ The program:
   same call, for readability: d.region("NP"); d.box("P", inside="NP"));
   d.arrow(a, b, label=None), d.set_note(id, s), d.set_label(id, s),
   d.remove(id), d.remove_arrow(a, b). At most 16 boxes; layout is automatic.
+- Sequence (viz.Sequence), for protocols: s.send(a, b, label) adds the next
+  message below the last and returns its index (a == b: something a does
+  alone); s.set_state(id, s) shows an actor's state under its name ("SYN_SENT";
+  None clears); s.actor(id, label=None, state=None) adds an actor to the right.
+  Send one message per step. At most 6 actors and 20 messages.
+- Network (viz.Network), for neural networks: fully connected by default
+  (dense=False to connect by hand). net.set_value(l, i, v) shows neuron i of
+  layer l's activation (compute it); net.set_label(l, i, "x1");
+  net.set_weight(l, i, j, w) is the weight from (l, i) to (l + 1, j);
+  net.connect((l, i), (m, j), w). At most 6 layers of 8 neurons. Round shown
+  numbers (round(v, 2)).
+- Timeline (viz.Timeline), for intervals of time: t.span(lane, start, end,
+  label) adds a bar and returns its index; t.extend(index, end) moves its end;
+  t.lane(name) adds a lane. Mark "now" with a pointer whose target is a time:
+  pointers={"now": (cpu, 6)}. At most 30 spans.
 - Chart (viz.Chart): c.line(name, values) sets a whole line (compute it:
   [n * n for n in c.x]); c.point(name, value) appends its next value;
   c.add_x(v) extends the axis. Lines may be shorter than x and grow step by
@@ -333,6 +391,9 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
   node id, or (u, v) for an edge, for a graph (an edge in the path or tree
   being built is "found"; one being relaxed or tried is "compare"); a node id
   or node object for a tree; a box id, or (a, b) for an arrow, for a diagram;
+  an actor id, or a message's index as send() returned it, for a sequence;
+  a layer (int), (layer, i) for a neuron or (layer, i, j) for a weight, for a
+  network; a lane, or a span's index as span() returned it, for a timeline;
   for a chart, a line's name, (name, i) for its point at x index i, or an x
   index.
 - pointers: {"i": (nums, i), "cur": (g, "A")}: named positions. A pointer that
@@ -376,8 +437,12 @@ Return:
   changes and why it matters. Build the picture up; end on the takeaway.
 - `structures`: the structures to draw with, from: array, bars, hashmap, set,
   stack, queue, linked_list, grid, variables, graph, tree, board, diagram,
-  chart. diagram = labelled boxes, regions and arrows (components, stages,
-  messages, sets); grid = matrices and tables with real numbers; tree =
+  sequence, network, timeline, chart. diagram = labelled boxes, regions and
+  arrows (components, stages, data flow, sets); sequence = actors exchanging
+  messages in order (protocols, request flows); network = a NEURAL network's
+  layers and weights (the choice for any forward pass or perceptron; never
+  for computer networks); timeline = intervals on lanes over time (scheduling,
+  expiry, locks); grid = matrices and tables with real numbers; tree =
   branching and recursion; graph = networks and state machines; chart = a
   quantity changing.
 
