@@ -6,6 +6,10 @@
 //    contents of every structure at each step.
 // 3. If it fails (an exception, a bad highlight, an endless loop) the error
 //    goes to POST /chat/visualize/repair, up to MAX_REPAIRS times.
+// 4. If it runs, check.ts measures the picture. Problems a learner would see
+//    (a drawing shrunk until unreadable, text spilling out of its box) go to
+//    the same repair endpoint. If a repair makes things worse or fails, the
+//    best picture so far is shown: a slightly cramped scene beats none.
 //
 // If it still fails, or Python can't load here, this throws TraceFailed or
 // PythonUnavailable and fetchScene falls back to the older way: the model
@@ -13,6 +17,7 @@
 
 import { api } from "../../api";
 import type { Scene, SceneOutcome, TraceRequest } from "../types";
+import { checkScene, repairNote } from "../check";
 import { parseScene } from "../validate";
 import { preloadPython, runProgram, type RunResult } from "./runner";
 
@@ -83,16 +88,38 @@ export async function traceScene(
   onStage?.("writing");
   let reply = readReply(await deps.post("/chat/visualize/program", { context, ...(trace && { trace }) }));
 
+  // The best scene that ran so far, with how many fixable problems it has.
+  let best: { scene: Scene; problems: number } | null = null;
   for (let repairs = 0; ; repairs++) {
-    if (!reply.feasible) return reply;
+    if (!reply.feasible) {
+      if (best) return { feasible: true, scene: best.scene };
+      return reply;
+    }
     onStage?.("running");
     const ran = await deps.run(reply.trace.program);
     const built = ran.ok ? sceneFrom(reply.trace, ran.scene) : ran;
-    if (built.ok) return { feasible: true, scene: built.scene };
-    if (repairs >= MAX_REPAIRS) throw new TraceFailed(built.error);
+    let error: string;
+    if (built.ok) {
+      const problems = checkScene(built.scene);
+      const note = repairNote(problems);
+      const count = problems.filter((p) => p.fix).length;
+      if (!best || count < best.problems) best = { scene: built.scene, problems: count };
+      if (note === null) return { feasible: true, scene: built.scene };
+      error = note;
+    } else {
+      error = built.error;
+    }
+    if (repairs >= MAX_REPAIRS) {
+      if (best) return { feasible: true, scene: best.scene };
+      throw new TraceFailed(error);
+    }
     onStage?.("fixing");
-    reply = readReply(
-      await deps.post("/chat/visualize/repair", { context, trace: reply.trace, error: built.error.slice(0, 2000) }),
-    );
+    try {
+      reply = readReply(await deps.post("/chat/visualize/repair", { context, trace: reply.trace, error: error.slice(0, 2000) }));
+    } catch (e) {
+      // A failed repair costs the polish, not the picture.
+      if (best) return { feasible: true, scene: best.scene };
+      throw e;
+    }
   }
 }
