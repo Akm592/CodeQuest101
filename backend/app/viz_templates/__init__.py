@@ -38,6 +38,9 @@ class Template:
     body: str
     #: What each param means, for the planner: name -> description.
     param_notes: Dict[str, str] = field(default_factory=dict)
+    #: Whether it already runs the learner's example with real values. Then a
+    #: "trace a tiny example" follow-up would only repeat it, so none is offered.
+    concrete: bool = False
 
     def read_params(self, raw: Dict[str, str]) -> BaseModel:
         """Read the params the planner gave, keeping each only if valid (else its default)."""

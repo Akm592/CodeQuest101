@@ -15,7 +15,9 @@ from app.core.logger import logger
 from app.llm.models import ANSWER, SCENE, ModelResolver
 from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, PLAN_PROMPT, SCENE_PROMPT, TRACE_PROMPT
 from app.schemas.visualization_schemas import (
+    ProgramReply,
     ProgramResult,
+    SceneReply,
     SceneResult,
     TraceProgram,
     TraceRequest,
@@ -396,7 +398,8 @@ async def generate_scene(
     plan = await _planned(context, trace)
     if plan is not None and plan.mode == "none":
         return SceneResult(feasible=False, reason=plan.reason)
-    return await _generate_result(_SCENE, [_user(_scene_request_text(context, trace, plan))], language)
+    result = await _generate_result(_SCENE, [_user(_scene_request_text(context, trace, plan))], language)
+    return SceneReply(**dict(result), follow_up=_follow_up(result, plan))
 
 
 async def generate_program(
@@ -412,10 +415,24 @@ async def generate_program(
     plan = await _planned(context, trace)
     if plan is not None and plan.mode == "none":
         return ProgramResult(feasible=False, reason=plan.reason)
-    ready = _from_template(plan)
-    if ready is not None:
-        return ready
-    return await _generate_result(_TRACE, [_user(_scene_request_text(context, trace, plan))], language)
+    result = _from_template(plan)
+    if result is None:
+        result = await _generate_result(_TRACE, [_user(_scene_request_text(context, trace, plan))], language)
+    return ProgramReply(**dict(result), follow_up=_follow_up(result, plan))
+
+
+def _follow_up(result: Any, plan: Optional[VisualPlan]) -> Optional[TraceRequest]:
+    """Return the plan's tiny case to trace next, offered under a concept picture that was drawn.
+
+    None after a ready-made visual that already ran the learner's own numbers:
+    tracing a tiny case would only show the same thing again.
+    """
+    if plan is None or not result.feasible:
+        return None
+    template = TEMPLATES.get(plan.template.strip()) if plan.template else None
+    if template is not None and template.concrete:
+        return None
+    return plan.follow_up
 
 
 def _from_template(plan: Optional[VisualPlan]) -> Optional[ProgramResult]:

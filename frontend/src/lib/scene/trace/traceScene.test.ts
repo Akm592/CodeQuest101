@@ -176,6 +176,16 @@ describe("traceScene", () => {
     expect(outcome.feasible && outcome.scene.structures[0].type).toBe("tree");
   });
 
+  it("keeps the first reply's follow-up through repairs", async () => {
+    const followUp = { problem: "two sum", input: "[2, 7], target 9", approach: "map of complements" };
+    const { fake } = deps([
+      { feasible: true, trace: program(BROKEN), follow_up: followUp },
+      { feasible: true, trace: program(GOOD) },
+    ]);
+    const outcome = await traceScene("ctx", undefined, undefined, fake);
+    expect(outcome.feasible && outcome.followUp).toEqual(followUp);
+  });
+
   it("passes the specific trace request on", async () => {
     const { fake, posts } = deps([{ feasible: false, reason: "x" }]);
     const trace = { problem: "Two Sum", input: "[2,7]", approach: "map" };

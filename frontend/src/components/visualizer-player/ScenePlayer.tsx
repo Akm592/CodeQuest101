@@ -10,7 +10,7 @@
 // visualizer listened on the whole page, so typing a space in the chat box
 // stepped every visualization in the conversation.
 
-import { Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Info, Loader2, Play, RotateCcw, Sparkles, X } from "lucide-react";
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -100,7 +100,29 @@ const VariablesPanel: React.FC<{ variables: Variable[]; previous: Variable[] }> 
   );
 };
 
-const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId }) => {
+/** After a concept picture: the tiny case the learner can watch run next. */
+const FollowUpCard: React.FC<{ followUp: TraceRequest; onTrace: () => void }> = ({ followUp, onTrace }) => (
+  <section className="rounded-2xl border border-ink/10 p-4" data-scene-follow-up="">
+    <h3 className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next: see it run</h3>
+    <p className="mt-2 text-sm leading-relaxed text-foreground">
+      Trace {followUp.problem} step by step on {followUp.input}, with the real values.
+    </p>
+    <button
+      type="button"
+      onClick={onTrace}
+      className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+    >
+      <Play className="h-4 w-4" aria-hidden="true" /> Trace a tiny example
+    </button>
+  </section>
+);
+
+const SceneView: React.FC<{
+  scene: Scene;
+  titleId: string;
+  followUp?: TraceRequest;
+  onFollowUp?: () => void;
+}> = ({ scene, titleId, followUp, onFollowUp }) => {
   const player = useAlgorithmPlayer(scene.steps, { initialDelayMs: 1800 });
   const index = player.index;
   // Before the first step, show the initial state under the overview.
@@ -205,6 +227,8 @@ const SceneView: React.FC<{ scene: Scene; titleId: string }> = ({ scene, titleId
                 activeLine={index >= 0 ? shown.code_line : undefined}
               />
             )}
+
+            {followUp && onFollowUp && <FollowUpCard followUp={followUp} onTrace={onFollowUp} />}
           </div>
         </div>
       </div>
@@ -311,16 +335,20 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState<
     | { status: "loading"; stage?: TraceStage }
-    | { status: "ready"; scene: Scene }
+    | { status: "ready"; scene: Scene; followUp?: TraceRequest }
     | { status: "declined"; reason: string }
     | { status: "error"; message: string }
   >(source.kind === "ready" ? { status: "ready", scene: source.scene } : { status: "loading" });
   const [attempt, setAttempt] = React.useState(0);
+  // The concept picture's tiny case, once the learner chose to trace it.
+  // Going back is instant: fetchScene keeps both results for the visit.
+  const [following, setFollowing] = React.useState<TraceRequest | null>(null);
+  const trace = following ?? (source.kind === "fetch" ? source.trace : undefined);
 
   // Load the scene (or reuse the cached request).
   // Keyed by value: a re-rendering parent passing an equal-but-new object
   // must not restart the request.
-  const requestKey = source.kind === "fetch" ? JSON.stringify([source.context, source.trace ?? null]) : null;
+  const requestKey = source.kind === "fetch" ? JSON.stringify([source.context, trace ?? null]) : null;
   React.useEffect(() => {
     if (!requestKey) return;
     const [context, trace] = JSON.parse(requestKey) as [string, TraceRequest | null];
@@ -332,7 +360,7 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
         alive &&
         setState(
           outcome.feasible
-            ? { status: "ready", scene: outcome.scene }
+            ? { status: "ready", scene: outcome.scene, followUp: outcome.followUp }
             : { status: "declined", reason: outcome.reason },
         ),
       (error: Error) => alive && setState({ status: "error", message: error.message }),
@@ -380,6 +408,16 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
       >
         <header className="flex shrink-0 items-start gap-3 border-b border-ink/10 px-4 py-3 sm:px-6">
           <Sparkles className="mt-1 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          {following && (
+            <button
+              type="button"
+              onClick={() => setFollowing(null)}
+              aria-label="Back to the concept picture"
+              className="-ml-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/10 hover:text-foreground"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-base font-semibold leading-snug sm:text-lg">{sceneTitle}</h2>
             {aiGenerated && state.status === "ready" && (
@@ -442,7 +480,14 @@ export const ScenePlayer: React.FC<ScenePlayerProps> = ({ title, source, onClose
 
         {state.status === "ready" && (
           <SceneBoundary onClose={onClose}>
-            <SceneView scene={state.scene} titleId={titleId} />
+            <SceneView
+              // A new scene starts from its first step, not where the last one was.
+              key={state.scene.title}
+              scene={state.scene}
+              titleId={titleId}
+              followUp={following ? undefined : state.followUp}
+              onFollowUp={source.kind === "fetch" && state.followUp ? () => setFollowing(state.followUp ?? null) : undefined}
+            />
           </SceneBoundary>
         )}
       </div>
