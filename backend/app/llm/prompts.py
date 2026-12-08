@@ -409,7 +409,7 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
 
 # Asked first when "Visualize" is clicked, on a fast model. The plan goes to
 # the scene or program prompt, which builds what it describes.
-PLAN_PROMPT = """You plan a short animated visual for a computer-science learner.
+_PLAN_PROMPT = """You plan a short animated visual for a computer-science learner.
 
 You are given a conversation: the learner's question and the tutor's answer.
 Decide what single picture, built up step by step, would make the idea behind
@@ -448,6 +448,14 @@ Return:
 
 Keep everything small enough to read at a glance: at most about a dozen boxes,
 a 6x6 grid, 8 items in a row.
+
+Ready-made visuals: these concepts have a tested visual. When the question is
+about one of them in general (not a specific different problem, and not code
+the learner wrote), set `template` to its id and fill `params` with values
+from the learner's own example, each as {"name", "value"} with the value as
+JSON ("[\"the\", \"cat\"]", "8"); leave out a param to use its default.
+Still give `mode`, `idea` and `beats`. Leave `template` empty when none fits.
+{templates}
 """
 
 
@@ -589,3 +597,13 @@ User Query: "{user_query}"
 
 
 # Basic RAG prompt
+
+
+def _with_templates(prompt: str) -> str:
+    # Imported here: the catalogue imports the schemas, which this module must not need first.
+    from app.viz_templates import catalogue_text
+
+    return prompt.replace("{templates}", catalogue_text())
+
+
+PLAN_PROMPT = _with_templates(_PLAN_PROMPT)

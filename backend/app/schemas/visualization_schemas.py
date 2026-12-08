@@ -562,6 +562,13 @@ VisualArea = Literal["algorithms", "ml", "systems", "math"]
 MAX_BEATS = 12
 
 
+class TemplateParam(BaseModel):
+    """One parameter of a ready-made visual, its value written as JSON."""
+
+    name: str
+    value: str
+
+
 class VisualPlan(BaseModel):
     """What to show for a "Visualize this" click, decided before anything is built.
 
@@ -579,6 +586,10 @@ class VisualPlan(BaseModel):
     example: str = Field(default="", description="The tiny concrete example to draw.")
     beats: List[str] = Field(default_factory=list, description="4-10 short lines, one per step, in order.")
     structures: List[StructureType] = Field(default_factory=list, description="The structures to draw with.")
+    template: str = Field(default="", description="The id of a ready-made visual that fits, or empty.")
+    params: List["TemplateParam"] = Field(
+        default_factory=list, description="For a template: values from the learner's example, as JSON."
+    )
 
     @model_validator(mode="after")
     def _usable(self) -> "VisualPlan":

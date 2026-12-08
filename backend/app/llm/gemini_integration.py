@@ -21,6 +21,7 @@ from app.schemas.visualization_schemas import (
     TraceRequest,
     VisualPlan,
 )
+from app.viz_templates import TEMPLATES
 
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
@@ -411,7 +412,32 @@ async def generate_program(
     plan = await _planned(context, trace)
     if plan is not None and plan.mode == "none":
         return ProgramResult(feasible=False, reason=plan.reason)
+    ready = _from_template(plan)
+    if ready is not None:
+        return ready
     return await _generate_result(_TRACE, [_user(_scene_request_text(context, trace, plan))], language)
+
+
+def _from_template(plan: Optional[VisualPlan]) -> Optional[ProgramResult]:
+    """Return the ready-made visual the plan picked, filled with its params, or None.
+
+    No model call: a template is a tested program, so it is instant and
+    can't fail to run. An unknown id, or one that fails to build, falls back
+    to the model writing the program.
+    """
+    if plan is None or not plan.template:
+        return None
+    template = TEMPLATES.get(plan.template.strip())
+    if template is None:
+        logger.info(f"Plan named an unknown template {plan.template!r}; writing the program instead")
+        return None
+    try:
+        program = template.build({p.name: p.value for p in plan.params})
+    except ValueError as exc:  # a TraceProgram that fails its own checks: a bug in the template
+        logger.error(f"Template {template.id} failed to build: {exc}")
+        return None
+    logger.info(f"Serving template {template.id}")
+    return ProgramResult(feasible=True, trace=program)
 
 
 async def repair_program(context: str, broken: TraceProgram, error: str, language: str = "python") -> ProgramResult:

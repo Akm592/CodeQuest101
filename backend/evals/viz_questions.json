@@ -47,6 +47,7 @@
  {"id": "tcp-handshake", "category": "systems", "question": "How does the TCP three-way handshake work?", "expect": "concept", "wants": ["sequence", "diagram"]},
  {"id": "forward-pass", "category": "ml", "question": "How does a neural network turn inputs into an output? Walk me through a forward pass.", "expect": "concept", "wants": ["network"]},
  {"id": "round-robin", "category": "systems", "question": "How does round-robin CPU scheduling work?", "expect": "concept", "wants": ["timeline"]},
+ {"id": "hash-collisions", "category": "concept", "question": "How does a hash map handle collisions?", "expect": "concept", "wants": ["hashmap"]},
  {"id": "consistent-hashing", "category": "systems", "question": "How does consistent hashing spread keys across servers?", "expect": "concept", "wants": ["diagram", "graph", "array"]},
  {"id": "paging", "category": "systems", "question": "How does virtual memory paging translate an address?", "expect": "concept", "wants": ["diagram", "grid", "array", "hashmap"]},
  {"id": "bayes", "category": "math", "question": "Explain Bayes' theorem intuitively", "expect": "concept", "wants": ["diagram", "grid", "chart"]},

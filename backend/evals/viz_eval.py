@@ -199,7 +199,8 @@ async def run_one(q: Dict[str, Any], out_dir: Path, traced: bool = False) -> Dic
     (out_dir / f"{q['id']}.json").write_text(json.dumps(record, indent=1, ensure_ascii=False))
     mark = "PASS" if record["score"]["pass"] else "FAIL"
     fixes = f" ({len(scene['errors'])} repair(s))" if scene.get("errors") and record["score"]["pass"] else ""
-    planned = f" [plan: {plan.mode}]" if plan is not None else ""
+    planned = f" [plan: {plan.mode}{', template ' + plan.template if plan is not None and plan.template else ''}]" \
+        if plan is not None else ""
     # Layout problems to fix in each scene that ran, e.g. "layout 2 -> 0".
     counts = [sum(p["fix"] for p in x["problems"]) for x in scene.get("layout", []) if x["problems"] is not None]
     looked = f" [layout {' -> '.join(map(str, counts))}]" if counts and any(counts) else ""
