@@ -565,41 +565,6 @@ async def stream_response(
 # --- Endpoints -------------------------------------------------------------
 
 
-@router.post("/scrape_leetcode")
-async def scrape_leetcode_endpoint(
-    request: Request,
-    user: Optional[AuthenticatedUser] = Depends(get_current_user),
-):
-    """Look up a LeetCode question by URL, number or title.
-
-    Each lookup calls LeetCode, so guests share the chat's rate limit here.
-    """
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid JSON request body")
-
-    identifier = body.get("identifier")
-    if not identifier or not isinstance(identifier, str):
-        raise HTTPException(
-            status_code=400, detail="Missing or invalid 'identifier' (string) in request body"
-        )
-
-    if user is None:
-        check_rate_limit(request)
-
-    scraped = await scrape_leetcode_question(identifier)
-    if not scraped:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                "Could not find that LeetCode question. Check the identifier "
-                "(URL, number or title) and try again."
-            ),
-        )
-    return {"question_details": scraped}
-
-
 # Generated scenes, keyed by the request. Reopening a suggestion, or two people
 # clicking the same one, should not pay for generation twice.
 _SCENE_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()

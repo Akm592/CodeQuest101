@@ -61,7 +61,7 @@ const Footer = () => {
               </li>
               <li>
                 <Link to={NEETCODE_PATH} className="transition-colors hover:text-primary">
-                  NeetCode 150 path
+                  Interview patterns path
                 </Link>
               </li>
               <li>

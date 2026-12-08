@@ -22,9 +22,6 @@ The `app/api/chat.py` module is the core of the chatbot's functionality. It hand
 
 ## API Endpoints
 
-### `POST /scrape_leetcode`
-- **Purpose**: Scrapes a LeetCode question based on a given identifier (URL, number, or title).
-
 ### `POST /chat`
 - **Purpose**: The main endpoint for handling user chat interactions.
 

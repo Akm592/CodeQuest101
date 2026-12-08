@@ -19,7 +19,7 @@ import ScrollToHash from "./components/ScrollToHash";
 import Seo from "./components/Seo";
 import VisualizationDirectory from "./components/VisualizationDirectory";
 import LearningPath from "./components/LearningPath";
-import { NEETCODE_PATH } from "./lib/learningPath";
+import { NEETCODE_PATH, OLD_NEETCODE_PATH } from "./lib/learningPath";
 import VisualizerPage from "./components/Visualizer/VisualizerPage";
 import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
 import { canGoBack, directoryFor } from "./lib/navigation";
@@ -247,6 +247,7 @@ function App() {
               <Route path="/about" element={<About />} />
               <Route path="/visualizations" element={<VisualizationDirectory />} />
               <Route path={NEETCODE_PATH} element={<LearningPath />} />
+              <Route path={OLD_NEETCODE_PATH} element={<Navigate to={NEETCODE_PATH} replace />} />
               <Route path="/articles" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading articles…</p>}><ArticlesIndex /></Suspense>} />
               <Route path="/articles/:slug" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading article…</p>}><ArticlePage /></Suspense>} />
 
