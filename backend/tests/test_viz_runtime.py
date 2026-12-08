@@ -302,6 +302,11 @@ CHECK_SAMPLES = [
     "import viz\nviz.array('a', [1])",
     "x = = 1",
     "import viz\n" + "#" * 10001,
+    "import viz, random\nos = random._os\nviz.step('a', 'b')",
+    "import viz, collections\nsys = collections._sys\nviz.step('a', 'b')",
+    "import viz\nb = viz._builtins\nviz.step('a', 'b')",
+    "from collections import _sys\nimport viz\nviz.step('a', 'b')",
+    "import viz\nclass Box:\n    def __init__(self):\n        self._items = []\nviz.step('a', 'b')",
 ]
 
 
@@ -315,6 +320,10 @@ def test_the_check_refuses_escapes_and_allows_algorithms():
     assert viz.check(BST) is None
     assert "__class__" in viz.check(CHECK_SAMPLES[5])
     assert "getattr" in viz.check(CHECK_SAMPLES[7])
+    # Private names of modules lead out of the sandbox; an object's own are fine.
+    for escape in CHECK_SAMPLES[13:17]:
+        assert "not allowed" in viz.check(escape), escape
+    assert viz.check(CHECK_SAMPLES[17]) is None
     assert program_check.ALLOWED_MODULES == viz.ALLOWED_MODULES
 
 

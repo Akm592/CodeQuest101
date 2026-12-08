@@ -73,11 +73,14 @@ def test_a_supported_preferred_language_is_normalised():
     assert ChatRequest(user_input="hi", preferred_language="  Java ").preferred_language == "java"
 
 
-def test_the_marker_rule_excludes_what_cannot_be_traced():
-    """The button should never lead to "this can't be shown"."""
+def test_the_marker_rule_offers_concepts_and_excludes_what_has_nothing_to_draw():
+    """Concepts across CS get a button; topics with nothing to draw never do."""
     from app.llm.prompts import CS_TUTOR_PROMPT
 
     rule = " ".join(CS_TUTOR_PROMPT.split("### Visualization marker", 1)[1].split())
-    for excluded in ("halting problem", "proofs", "system design", "definitions"):
-        assert excluded in rule
+    included, excluded = rule.split("Never add it for", 1)
+    for topic in ("transformers", "system design", "backtracking", "diagonal argument", "Bayes", "tiny instance"):
+        assert topic in included
+    for topic in ("careers", "chit-chat", "history", "formal proof"):
+        assert topic in excluded
     assert "When in doubt" in rule

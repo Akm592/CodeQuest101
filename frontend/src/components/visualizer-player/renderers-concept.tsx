@@ -14,7 +14,10 @@ import {
   contains,
   diagramLayout,
   exitPoint,
+  labelLines,
+  LABEL_LINE,
   parsePoint,
+  routeArrow,
   tickLabel,
   wrapNote,
   yFraction,
@@ -40,8 +43,9 @@ const BoxShape: React.FC<{ node: GraphNode; rect: Rect; region: boolean; role: H
   pointers,
 }) => {
   const svg = ROLE_SVG[role ?? "none"];
-  const label = node.label ?? node.id;
+  const label = labelLines(node);
   const note = wrapNote(node.value);
+  const extra = (Math.max(1, label.length) - 1) * LABEL_LINE;
   return (
     <motion.g {...fade}>
       {/* An opaque base under a leaf box, so arrows never show through its tint. */}
@@ -58,22 +62,26 @@ const BoxShape: React.FC<{ node: GraphNode; rect: Rect; region: boolean; role: H
       />
       {region ? (
         <>
-          <text x={rect.x + 14} y={rect.y + 20} className="fill-foreground text-[13px] font-semibold">
-            {label}
-          </text>
+          {label.map((line, i) => (
+            <text key={`l${i}`} x={rect.x + 14} y={rect.y + 20 + i * LABEL_LINE} className="fill-foreground text-[13px] font-semibold">
+              {line}
+            </text>
+          ))}
           {note.map((line, i) => (
-            <text key={i} x={rect.x + 14} y={rect.y + 36 + i * 14} className="fill-muted-foreground text-[11px]">
+            <text key={i} x={rect.x + 14} y={rect.y + 36 + extra + i * 14} className="fill-muted-foreground text-[11px]">
               {line}
             </text>
           ))}
         </>
       ) : (
         <>
-          <text x={rect.x + rect.w / 2} y={rect.y + 24} textAnchor="middle" className="fill-foreground text-[13px] font-semibold">
-            {label}
-          </text>
+          {label.map((line, i) => (
+            <text key={`l${i}`} x={rect.x + rect.w / 2} y={rect.y + 24 + i * LABEL_LINE} textAnchor="middle" className="fill-foreground text-[13px] font-semibold">
+              {line}
+            </text>
+          ))}
           {note.map((line, i) => (
-            <text key={i} x={rect.x + rect.w / 2} y={rect.y + 40 + i * 14} textAnchor="middle" className="fill-muted-foreground text-[11px]">
+            <text key={i} x={rect.x + rect.w / 2} y={rect.y + 40 + extra + i * 14} textAnchor="middle" className="fill-muted-foreground text-[11px]">
               {line}
             </text>
           ))}
@@ -120,37 +128,42 @@ function arrowEnds(from: Rect, to: Rect, toHeader: number, fromHeader: number): 
   return { a: exitPoint(from, to), b: exitPoint(to, from) };
 }
 
-const ArrowShape: React.FC<{ edge: GraphEdge; from: Rect; to: Rect; fromHeader: number; toHeader: number; role: HighlightRole | null }> = ({
-  edge,
-  from,
-  to,
-  fromHeader,
-  toHeader,
-  role,
-}) => {
-  const { a, b } = arrowEnds(from, to, toHeader, fromHeader);
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
+const ArrowShape: React.FC<{
+  edge: GraphEdge;
+  from: Rect;
+  to: Rect;
+  fromHeader: number;
+  toHeader: number;
+  others: Rect[];
+  /** Sideways shift, so an arrow and its reverse (SYN, then SYN-ACK) don't overlap. */
+  shift: number;
+  role: HighlightRole | null;
+}> = ({ edge, from, to, fromHeader, toHeader, others, shift, role }) => {
+  const ends = arrowEnds(from, to, toHeader, fromHeader);
+  const len = Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y) || 1;
+  const px = (-(ends.b.y - ends.a.y) / len) * shift;
+  const py = ((ends.b.x - ends.a.x) / len) * shift;
+  const a = { x: ends.a.x + px, y: ends.a.y + py };
+  const b = { x: ends.b.x + px, y: ends.b.y + py };
+  const route = routeArrow(from, to, others, a, b);
+  // Labels sit on the outer side of a shifted pair: above one arrow, below the other.
+  const labelY = route.label.y + (shift > 0 ? 22 : 0);
+  const { tip, dir } = route;
   const head = 10;
-  const tip = { x: b.x - ux * 2, y: b.y - uy * 2 };
-  const bx = tip.x - ux * head;
-  const by = tip.y - uy * head;
+  const bx = tip.x - dir.x * head;
+  const by = tip.y - dir.y * head;
   const svg = ROLE_SVG[role ?? "none"];
-  const mid = { x: (a.x + tip.x) / 2, y: (a.y + tip.y) / 2 };
   return (
     <motion.g {...fade}>
-      <line x1={a.x} y1={a.y} x2={bx} y2={by} className={cn("transition-colors duration-300", role ? svg.edge : "stroke-ink/45")} strokeWidth={role ? 3 : 1.75} strokeLinecap="round" />
+      <path d={route.d} className={cn("fill-none transition-colors duration-300", role ? svg.edge : "stroke-ink/45")} strokeWidth={role ? 3 : 1.75} strokeLinecap="round" />
       <polygon
-        points={`${tip.x},${tip.y} ${bx - uy * head * 0.5},${by + ux * head * 0.5} ${bx + uy * head * 0.5},${by - ux * head * 0.5}`}
+        points={`${tip.x},${tip.y} ${bx - dir.y * head * 0.5},${by + dir.x * head * 0.5} ${bx + dir.y * head * 0.5},${by - dir.x * head * 0.5}`}
         className={role ? svg.arrow : "fill-ink/45"}
       />
       {edge.weight && (
         <text
-          x={mid.x}
-          y={mid.y - 6}
+          x={route.label.x}
+          y={labelY}
           textAnchor="middle"
           className="fill-foreground stroke-popover text-[11px] font-medium"
           strokeWidth={4}
@@ -221,6 +234,8 @@ export const DiagramView: React.FC<RendererProps> = ({ state, highlights, pointe
                 to={to}
                 fromHeader={layout.headers.get(e.source) ?? 0}
                 toHeader={layout.headers.get(e.target) ?? 0}
+                shift={edges.some((r) => r.source === e.target && r.target === e.source) ? (e.source < e.target ? -6 : 6) : 0}
+                others={leaves.filter((n) => n.id !== e.source && n.id !== e.target).map((n) => layout.boxes.get(n.id)).filter((r): r is Rect => !!r)}
                 role={edgeRole(e)}
               />
             );

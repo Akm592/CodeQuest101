@@ -11,7 +11,7 @@
 import { motion } from "framer-motion";
 import * as React from "react";
 
-import { edgeMatches, graphLayout, NODE_RADIUS, treeEdges, treeLayout, type Layout, type Point } from "../../lib/scene/layout";
+import { edgeMatches, graphLayout, NODE_RADIUS, nodeWidth, treeEdges, treeLayout, type Layout, type Point } from "../../lib/scene/layout";
 import type { GraphEdge, GraphNode, Highlight, HighlightRole, Pointer } from "../../lib/scene/types";
 import { cn } from "../../lib/utils";
 import { Cell, Empty, type RendererProps } from "./renderers";
@@ -21,7 +21,7 @@ const NODE_H = NODE_RADIUS * 2;
 
 /** Circles for short labels; pills for longer ones such as "fib(3)". */
 function nodeSize(text: string): { w: number; h: number } {
-  return text.length <= 3 ? { w: NODE_H, h: NODE_H } : { w: Math.min(140, text.length * 8 + 18), h: NODE_H - 6 };
+  return text.length <= 3 ? { w: NODE_H, h: NODE_H } : { w: nodeWidth(text), h: NODE_H - 6 };
 }
 
 /** Distance from a node's centre to its outline in the direction (dx, dy). */

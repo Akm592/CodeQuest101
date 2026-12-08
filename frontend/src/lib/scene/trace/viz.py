@@ -901,7 +901,7 @@ def result():
 
 ALLOWED_MODULES = frozenset({
     "viz", "math", "heapq", "collections", "itertools", "functools", "bisect", "string",
-    "typing", "dataclasses", "re", "operator", "copy", "fractions", "enum", "__future__",
+    "typing", "dataclasses", "re", "operator", "copy", "fractions", "enum", "random", "__future__",
 })
 MAX_PROGRAM_CHARS = 10000
 # Introspection is how sandboxed Python reaches what it was denied
@@ -944,6 +944,17 @@ def check(source):
                 return f"line {node.lineno}: import of {name!r} is not allowed (only {allowed})"
         if isinstance(node, _ast.Attribute) and _dunder(node.attr):
             return f"line {node.lineno}: `{node.attr}` is not allowed"
+        # A module's private names lead out of the sandbox (random._os,
+        # collections._sys, viz._builtins), so `_name` is only for an object's
+        # own attributes, through self or cls.
+        private = node.attr.startswith("_") and not (node.attr.startswith("__") and node.attr.endswith("__")) \
+            if isinstance(node, _ast.Attribute) else False
+        if private:
+            owner = node.value
+            if not (isinstance(owner, _ast.Name) and owner.id in ("self", "cls")):
+                return f"line {node.lineno}: `.{node.attr}` is not allowed (private names only on self)"
+        if isinstance(node, _ast.ImportFrom) and any(a.name.startswith("_") for a in node.names):
+            return f"line {node.lineno}: importing private names is not allowed"
         if isinstance(node, _ast.Name) and (_dunder(node.id) or node.id in BLOCKED_NAMES):
             return f"line {node.lineno}: `{node.id}` is not allowed"
         if isinstance(node, _ast.Call):

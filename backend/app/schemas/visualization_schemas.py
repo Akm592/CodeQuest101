@@ -441,6 +441,53 @@ class SceneResult(BaseModel):
         return self
 
 
+VisualMode = Literal["concept", "trace", "none"]
+VisualArea = Literal["algorithms", "ml", "systems", "math"]
+MAX_BEATS = 12
+
+
+class VisualPlan(BaseModel):
+    """What to show for a "Visualize this" click, decided before anything is built.
+
+    Planning first, on a fast model, keeps the expensive call on one clear
+    idea: draw the mechanism (concept), run a tiny instance (trace), or
+    nothing. The scene or program prompt then builds what the plan describes.
+    """
+
+    mode: VisualMode = Field(
+        description="concept: draw the mechanism; trace: run one tiny instance; none: nothing to draw."
+    )
+    area: Optional[VisualArea] = None
+    reason: str = Field(default="", description="mode none: one sentence to the learner saying why.")
+    idea: str = Field(default="", description="One sentence: what the learner should SEE.")
+    example: str = Field(default="", description="The tiny concrete example to draw.")
+    beats: List[str] = Field(default_factory=list, description="4-10 short lines, one per step, in order.")
+    structures: List[StructureType] = Field(default_factory=list, description="The structures to draw with.")
+
+    @model_validator(mode="after")
+    def _usable(self) -> "VisualPlan":
+        if self.mode == "none":
+            if not self.reason.strip():
+                self.reason = "There isn't a picture that would make this clearer."
+            return self
+        if not self.idea.strip():
+            raise ValueError("a plan needs the idea to make visible")
+        self.beats = [b.strip() for b in self.beats if b.strip()][:MAX_BEATS]
+        return self
+
+    def as_text(self) -> str:
+        """Render the plan as the scene and program prompts read it."""
+        lines = [f"Visual plan (mode: {self.mode}):", f"- Idea to make visible: {self.idea}"]
+        if self.example:
+            lines.append(f"- Example: {self.example}")
+        if self.structures:
+            lines.append(f"- Draw with: {', '.join(self.structures)}")
+        if self.beats:
+            lines.append("- Beats, one step each:")
+            lines += [f"  {i}. {beat}" for i, beat in enumerate(self.beats, start=1)]
+        return "\n".join(lines)
+
+
 class TraceRequest(BaseModel):
     """A specific trace. Sent by suggestions saved before the single "Visualize this" button."""
 

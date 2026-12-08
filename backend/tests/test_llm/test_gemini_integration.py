@@ -8,7 +8,10 @@ import pytest
 from app.core.config import settings
 from app.llm import gemini_integration
 from app.llm.gemini_integration import GenerationError, generate_scene, stream_chat_response
-from app.schemas.visualization_schemas import SceneResult, TraceRequest
+from app.schemas.visualization_schemas import SceneResult, TraceRequest, VisualPlan
+
+# The real planner, kept before the fixture below stands it in for every test.
+REAL_PLAN_VISUAL = gemini_integration.plan_visual
 
 ANSWER_MODEL = "answer-model"
 SCENE_MODEL = "scene-model"
@@ -34,6 +37,15 @@ def no_retry_pause():
     """Retries back off with real sleeps; tests shouldn't wait for them."""
     with patch("app.llm.gemini_integration.asyncio.sleep", AsyncMock()) as sleep:
         yield sleep
+
+
+@pytest.fixture(autouse=True)
+def no_plan(monkeypatch):
+    """Most tests count generation calls; planning is tested on its own below."""
+    planner = AsyncMock(return_value=None)
+    monkeypatch.setattr(gemini_integration, "plan_visual", planner)
+    gemini_integration._PLANS.clear()
+    return planner
 
 
 @pytest.fixture(autouse=True)
@@ -517,3 +529,70 @@ async def test_an_overloaded_answer_model_hands_over_before_any_text(mock_genai_
     assert [c async for c in stream_chat_response("q", "sys", [])] == ["hi"]
     last = mock_genai_client.aio.models.generate_content_stream.call_args.kwargs["model"]
     assert last != ANSWER_MODEL
+
+
+# --- Planning ------------------------------------------------------------------
+
+PLAN = {
+    "mode": "concept",
+    "area": "ml",
+    "idea": "Each token's new vector is a weighted mix of every token's value vector.",
+    "example": "three tokens: the cat sat",
+    "beats": ["Show the three tokens", "Score query against keys", "Softmax the scores", "Mix the values"],
+    "structures": ["array", "grid", "diagram"],
+}
+
+
+@pytest.mark.asyncio
+async def test_a_plan_is_made_on_the_quick_model_and_reused(mock_genai_client):
+    mock_genai_client.aio.models.generate_content.return_value = response(json.dumps(PLAN))
+    plan = await REAL_PLAN_VISUAL(CONTEXT)
+    again = await REAL_PLAN_VISUAL(CONTEXT)
+    assert plan is again and plan.mode == "concept" and len(plan.beats) == 4
+    calls = mock_genai_client.aio.models.generate_content.call_args_list
+    assert len(calls) == 1
+    assert calls[0].kwargs["model"] == ANSWER_MODEL
+
+
+@pytest.mark.asyncio
+async def test_a_failed_plan_is_not_fatal_and_not_remembered(mock_genai_client):
+    mock_genai_client.aio.models.generate_content.side_effect = RuntimeError("503 UNAVAILABLE")
+    assert await REAL_PLAN_VISUAL(CONTEXT) is None
+    assert gemini_integration._PLANS == {}
+
+
+@pytest.mark.asyncio
+async def test_the_plan_is_handed_to_the_program_prompt(mock_genai_client, no_plan):
+    no_plan.return_value = VisualPlan(**PLAN)
+    mock_genai_client.aio.models.generate_content.return_value = response(
+        json.dumps({"feasible": False, "reason": "x"})
+    )
+    await gemini_integration.generate_program(CONTEXT)
+    sent = mock_genai_client.aio.models.generate_content.call_args.kwargs["contents"][0].parts[0].text
+    assert "Visual plan (mode: concept)" in sent
+    assert "2. Score query against keys" in sent
+    assert "Draw with: array, grid, diagram" in sent
+
+
+@pytest.mark.asyncio
+async def test_a_plan_with_nothing_to_draw_declines_without_another_call(mock_genai_client, no_plan):
+    no_plan.return_value = VisualPlan(mode="none", reason="Career advice has nothing to draw.")
+    result = await gemini_integration.generate_program(CONTEXT)
+    scene = await generate_scene(CONTEXT)
+    assert not result.feasible and result.reason == "Career advice has nothing to draw."
+    assert not scene.feasible
+    mock_genai_client.aio.models.generate_content.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_saved_specific_trace_skips_planning(mock_genai_client, no_plan):
+    ok = response(json.dumps({"feasible": True, "scene": VALID_SCENE}))
+    mock_genai_client.aio.models.generate_content.return_value = ok
+    await generate_scene(CONTEXT, TRACE)
+    no_plan.assert_not_called()
+
+
+def test_a_concept_plan_needs_its_idea():
+    with pytest.raises(ValueError):
+        VisualPlan(mode="concept", idea=" ")
+    assert VisualPlan(mode="none").reason

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import dijkstra from "./fixtures/dijkstra.json";
-import { edgeMatches, graphLayout, NODE_RADIUS, tangle, treeEdges, treeLayout } from "./layout";
+import { edgeMatches, graphLayout, NODE_RADIUS, nodeWidth, tangle, treeEdges, treeLayout } from "./layout";
 import type { GraphNode, StructureState } from "./types";
 
 const states = (dijkstra as { steps: { states: StructureState[] }[] }).steps.map((s) => s.states.find((st) => st.structure === "g"));
@@ -105,5 +105,32 @@ describe("untangling", () => {
     const { positions } = graphLayout(states);
     const edges = states[0]!.edges!;
     expect(tangle(positions, edges)).toBeLessThan(1);
+  });
+});
+
+describe("tree spacing", () => {
+  it("never overlaps long labels", () => {
+    const nodes = [
+      { id: "r", label: "[]" },
+      { id: "a", label: "[2]", parent: "r" },
+      { id: "b", label: "[3]", parent: "r" },
+      { id: "c", label: "[2, 3] (solution)", parent: "a" },
+      { id: "d", label: "[2, 5] (pruned)", parent: "a" },
+      { id: "e", label: "[3, 5] (pruned)", parent: "b" },
+    ];
+    const l = treeLayout(nodes);
+    const byDepth = new Map<number, { x: number; w: number }[]>();
+    for (const n of nodes) {
+      const p = l.positions.get(n.id)!;
+      const row = byDepth.get(p.y) ?? [];
+      row.push({ x: p.x, w: nodeWidth(n.label) });
+      byDepth.set(p.y, row);
+      expect(p.x - nodeWidth(n.label) / 2).toBeGreaterThanOrEqual(0);
+      expect(p.x + nodeWidth(n.label) / 2).toBeLessThanOrEqual(l.width);
+    }
+    for (const row of byDepth.values()) {
+      row.sort((u, v) => u.x - v.x);
+      for (let i = 1; i < row.length; i++) expect(row[i].x - row[i].w / 2).toBeGreaterThanOrEqual(row[i - 1].x + row[i - 1].w / 2);
+    }
   });
 });

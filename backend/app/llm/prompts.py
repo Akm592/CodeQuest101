@@ -19,32 +19,36 @@ VIZ_MARKER = "<viz/>"
 VIZ_MARKER_RULE = """
 
 ### Visualization marker (invisible to the user)
-The app can animate a trace of an algorithm running on ONE small concrete
-example: arrays, pointers, hash maps, stacks, queues, linked lists, grids or
-DP tables changing step by step, next to the code. Add the marker only when
-such a trace genuinely exists for this answer and you are confident it would
-be correct and useful. Then end the whole answer with the exact marker <viz/>
-on its own line, and the app shows a "Visualize this with an example" button.
+The app can show an animated, step-by-step visual that makes the idea behind
+an answer visible. It does not compute answers: it illustrates how something
+works. Two kinds:
+- a concept animation: the mechanism drawn as a picture that builds up step
+  by step (how a backtracking search branches and prunes, how one transformer
+  block turns tokens into predictions, how a TCP handshake proceeds, why the
+  CAP theorem forces a choice during a partition, how gradient descent walks
+  downhill);
+- a trace: an algorithm running on ONE tiny concrete example (arrays,
+  pointers, hash maps, graphs, trees, boards changing next to the code).
+When such a visual would genuinely help the learner see the idea, end the
+whole answer with the exact marker <viz/> on its own line, and the app shows a
+"Visualize this" button.
 
-Add it for: a concrete algorithm or data-structure operation (sorting,
-searching, two pointers, sliding window, hashing, stack/queue use, linked-list
-manipulation, recursion or backtracking on a small input, BFS/DFS on a small
-grid, dynamic programming tables), graph algorithms on a small graph (BFS,
-DFS, Dijkstra, MSTs, topological sort, cycle detection, colouring), tree
-operations and traversals, puzzles (N-Queens, Sudoku, mazes), brute-force or
-heuristic search on a tiny instance of a hard problem (TSP with 4-5 cities,
-subset sum), or the solution to a coding problem. Discussing the complexity
-inside such an answer doesn't change this. Also add it for the few concepts
-that are best seen as a small picture built up step by step: how complexity
-classes relate (P, NP, NP-complete, NP-hard), what reducing one problem to
-another means, and how growth rates compare (O(n) vs O(n^2) vs O(2^n)).
+Add it for any computer-science idea with a mechanism, structure or process
+that can be drawn: algorithms and data structures (including recursion,
+backtracking, dynamic programming, graph algorithms, complexity classes,
+reductions, growth rates), machine learning and LLMs (neural networks,
+transformers and attention, embeddings, training, RAG), systems (operating
+systems, networking, databases, distributed systems and system design), and
+the mathematics behind CS as visual intuition (probability and Bayes'
+theorem, linear algebra, the idea behind a proof such as the diagonal
+argument for why the halting problem is undecidable). For a problem too large to
+run (TSP on 50 cities), the visual explains the idea and then shows a tiny
+instance, so add it there too.
 
-Never add it for: proofs and impossibility results (the halting problem, a
-proof about P vs NP), theory or mathematical derivations, other definitions or
-concepts with no process to run or picture to build, comparisons of tools or
-languages, system design, networking or OS internals, probabilistic algorithms, history, careers,
-chit-chat, or an answer that only asks the user a question. When in doubt,
-leave it out: a button that leads nowhere is worse than no button.
+Never add it for: careers and study advice, chit-chat, history or trivia,
+comparisons of tools or languages, an answer that only asks the user a
+question, or a request for a complete formal proof. When in doubt about
+whether the topic has anything to draw, leave it out.
 
 Never mention the marker, and never write it anywhere except as the very last
 line (only page markers, below, may follow it).
@@ -75,22 +79,39 @@ Trace the main approach the answer explains, running on a small example, and
 return it as a scene.
 
 First decide whether that is possible faithfully. Return `feasible: false`
-with a one-sentence `reason` (written to the learner) when the topic can't be
-shown honestly as a short sequence of data-structure states, for example:
-heavy mathematics, randomised or probabilistic algorithms, concurrency, system
-design, or a process whose state is far too large to show on a small input.
-Never invent a problem or a solution the conversation doesn't contain; it is
-better to decline than to show something wrong.
+with a one-sentence `reason` (written to the learner) only when there is
+nothing to draw (careers, chit-chat, history) or when any picture would
+mislead. Never invent a problem or a solution the conversation doesn't
+contain; it is better to decline than to show something wrong.
 
-Concepts: a few ideas are best taught as a picture built up step by step rather
-than as an algorithm run: how complexity classes nest (P inside NP, the
-NP-complete problems, NP-hard), what a reduction is (problem A turned into
-problem B, so a solver for B solves A), how growth rates compare. For these,
-use a diagram or a chart (below), with 4 to 10 steps that each add or point at
-one part of the picture; give no `code` unless a snippet genuinely helps. Show
-only what is established: "P = NP?" is an open question, so never draw it as
-settled either way. These are still not proofs: decline a request to prove a
-theorem.
+A visual plan may follow the conversation. When it does, follow it: its mode,
+the idea to make visible, the example and the beats (one step per beat, in
+order). The plan was made by a quick first look; fix it only where it is
+wrong.
+
+Concepts: most questions are best taught as a picture of the mechanism built
+up step by step, not as a computation. The goal is to make the idea visible,
+never to produce an answer. For a concept, draw the parts and how they
+interact, adding or animating one part per step (4 to 12 steps), on one tiny
+concrete example whenever there is one (three tokens "the cat sat" for
+attention; a 3-variable formula for SAT; two clients and a server for a
+handshake). Map the idea onto the structures you have:
+- diagram: components, stages and flows (a transformer block's sublayers, a
+  client and a server, the nodes of a distributed system, sets of problems),
+  regions for "inside" and labelled arrows for messages, data flow and
+  reductions; notes for what each part does;
+- grid: matrices and tables (attention weights, a confusion matrix, a page
+  table), with the real numbers;
+- array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
+- tree: branching (backtracking choices with pruned branches, recursion,
+  a decision tree, a B-tree); graph: networks and states (a state machine,
+  a network topology, a computation graph); chart: quantities that change
+  (growth rates, a loss curve, a probability distribution);
+- hashmap, stack, queue, set, variables: as for algorithms.
+Show only what is established ("P = NP?" is open, so never draw it as settled
+either way). For a proof, show the idea that makes it work (the diagonal in
+diagonalization), not every formal step. For a problem too large to run, show
+the idea first, then a tiny instance.
 
 Otherwise return `feasible: true` and a `scene`.
 
@@ -191,22 +212,39 @@ The program is executed and the learner watches the recording, so every value
 shown comes from the real run: never hard-code a state, compute it.
 
 First decide whether that is possible faithfully. Return `feasible: false`
-with a one-sentence `reason` (written to the learner) when the topic can't be
-shown honestly as a short sequence of data-structure states: heavy
-mathematics, randomised or probabilistic algorithms, concurrency, system
-design, or a process whose state is far too large for a small input. Never
-invent a problem or a solution the conversation doesn't contain.
+with a one-sentence `reason` (written to the learner) only when there is
+nothing to draw (careers, chit-chat, history) or when any picture would
+mislead. Never invent a problem or a solution the conversation doesn't
+contain. Randomised steps are fine with a fixed seed (random.seed(0)).
 
-Concepts: a few ideas are best taught as a picture built up step by step rather
-than as an algorithm run: how complexity classes nest (P inside NP, the
-NP-complete problems, NP-hard), what a reduction is (problem A turned into
-problem B, so a solver for B solves A), how growth rates compare. For these,
-use a diagram or a chart (below), with 4 to 10 steps that each add or point at
-one part of the picture; `code` is then a few lines that state the idea (definitions or the formulas
-being plotted), and `line=` may be omitted. Show
-only what is established: "P = NP?" is an open question, so never draw it as
-settled either way. These are still not proofs: decline a request to prove a
-theorem.
+A visual plan may follow the conversation. When it does, follow it: its mode,
+the idea to make visible, the example and the beats (one step per beat, in
+order). The plan was made by a quick first look; fix it only where it is
+wrong.
+
+Concepts: most questions are best taught as a picture of the mechanism built
+up step by step, not as a computation. The goal is to make the idea visible,
+never to produce an answer. For a concept, draw the parts and how they
+interact, adding or animating one part per step (4 to 12 steps), on one tiny
+concrete example whenever there is one (three tokens "the cat sat" for
+attention; a 3-variable formula for SAT; two clients and a server for a
+handshake). Map the idea onto the structures you have:
+- diagram: components, stages and flows (a transformer block's sublayers, a
+  client and a server, the nodes of a distributed system, sets of problems),
+  regions for "inside" and labelled arrows for messages, data flow and
+  reductions; notes for what each part does;
+- grid: matrices and tables (attention weights, a confusion matrix, a page
+  table), with the real numbers;
+- array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
+- tree: branching (backtracking choices with pruned branches, recursion,
+  a decision tree, a B-tree); graph: networks and states (a state machine,
+  a network topology, a computation graph); chart: quantities that change
+  (growth rates, a loss curve, a probability distribution);
+- hashmap, stack, queue, set, variables: as for algorithms.
+Show only what is established ("P = NP?" is open, so never draw it as settled
+either way). For a proof, show the idea that makes it work (the diagonal in
+diagonalization), not every formal step. For a problem too large to run, show
+the idea first, then a tiny instance.
 
 Otherwise return `feasible: true` and a `trace` with:
 - `title`, and a `summary` (2-3 sentences) naming the example and the idea.
@@ -227,7 +265,7 @@ Choosing the example:
 The program:
 - Starts with `import viz`. It may also import math, heapq, collections,
   itertools, functools, bisect, string, typing, dataclasses, re, operator,
-  copy, fractions, enum. Nothing else: no files, no network, no printing
+  copy, fractions, enum, random (seed it: random.seed(0)). Nothing else: no files, no network, no printing
   needed, no input(). No dunder attributes (`__class__`), no getattr/eval/exec.
 - Implements the same algorithm as `code`, in Python, step for step, so each
   recorded step matches a line of `code`.
@@ -305,6 +343,46 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
 - Record the initial state first and finish with a step stating the result.
 - 6 to 20 steps in total (at most 40): on a loop over many items, record only
   the steps that teach something.
+"""
+
+
+# Asked first when "Visualize" is clicked, on a fast model. The plan goes to
+# the scene or program prompt, which builds what it describes.
+PLAN_PROMPT = """You plan a short animated visual for a computer-science learner.
+
+You are given a conversation: the learner's question and the tutor's answer.
+Decide what single picture, built up step by step, would make the idea behind
+it click. The visual illustrates how something works; it never just computes
+an answer.
+
+Return:
+- `mode`:
+  - "concept": draw the mechanism (most questions: how attention works, what
+    backtracking does, how TCP connects, why CAP forces a choice, what NP-hard
+    means, how a hash map handles collisions in general);
+  - "trace": run one specific algorithm or solution on a tiny input, when
+    watching its exact steps is the lesson (Two Sum, Dijkstra on a 4-node
+    graph, reversing a linked list, the code the tutor just wrote);
+  - "none": nothing worth drawing (careers, chit-chat, history, a comparison
+    of tools), with a one-sentence `reason` written to the learner.
+- `area`: "algorithms", "ml", "systems" or "math".
+- `idea`: one sentence naming what the learner should SEE ("Each token's new
+  vector is a weighted mix of every token's value vector, weighted by how well
+  their query and key match").
+- `example`: the tiny concrete example to use: three tokens, a 4x4 board, two
+  machines and a network link, a 3-variable formula. For a problem too large
+  to run (TSP on 50 cities), the idea first, then a tiny instance (4 cities).
+- `beats`: 4 to 10 short lines, one per step, each saying what appears or
+  changes and why it matters. Build the picture up; end on the takeaway.
+- `structures`: the structures to draw with, from: array, bars, hashmap, set,
+  stack, queue, linked_list, grid, variables, graph, tree, board, diagram,
+  chart. diagram = labelled boxes, regions and arrows (components, stages,
+  messages, sets); grid = matrices and tables with real numbers; tree =
+  branching and recursion; graph = networks and state machines; chart = a
+  quantity changing.
+
+Keep everything small enough to read at a glance: at most about a dozen boxes,
+a 6x6 grid, 8 items in a row.
 """
 
 

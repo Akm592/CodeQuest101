@@ -1,7 +1,9 @@
 import asyncio
+import hashlib
 import json
 import re
 import time
+from collections import OrderedDict
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 from google import genai
@@ -11,12 +13,13 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.logger import logger
 from app.llm.models import ANSWER, SCENE, ModelResolver
-from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, SCENE_PROMPT, TRACE_PROMPT
+from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, PLAN_PROMPT, SCENE_PROMPT, TRACE_PROMPT
 from app.schemas.visualization_schemas import (
     ProgramResult,
     SceneResult,
     TraceProgram,
     TraceRequest,
+    VisualPlan,
 )
 
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
@@ -183,8 +186,10 @@ async def stream_chat_response(
     raise GenerationError("The model could not generate a response.") from last_error
 
 
-def _scene_request_text(context: str, trace: Optional[TraceRequest]) -> str:
+def _scene_request_text(context: str, trace: Optional[TraceRequest], plan: Optional[VisualPlan] = None) -> str:
     text = f"The conversation:\n{context[:MAX_CONTEXT_CHARS]}\n"
+    if plan is not None and trace is None:
+        text += f"\n{plan.as_text()}\n"
     if trace is not None:
         # Suggestions saved by the first version named a specific trace.
         text += (
@@ -197,16 +202,18 @@ def _scene_request_text(context: str, trace: Optional[TraceRequest]) -> str:
 class _Kind:
     """One kind of visualization result: its prompt and the model it must validate as."""
 
-    def __init__(self, label: str, prompt: str, result: type):
+    def __init__(self, label: str, prompt: str, result: type, role: str = SCENE):
         self.label = label
         self.prompt = prompt
         self.result = result
+        self.role = role  # which models to ask: the plan is a quick call, so lite first
         # The JSON Schema the plain-JSON fallback asks for in words. Built once.
         self.json_schema = json.dumps(result.model_json_schema(), separators=(",", ":"))
 
 
 _SCENE = _Kind("Scene", SCENE_PROMPT, SceneResult)
 _TRACE = _Kind("Trace", TRACE_PROMPT, ProgramResult)
+_PLAN = _Kind("Plan", PLAN_PROMPT, VisualPlan, role=ANSWER)
 
 
 def _result_config(kind: _Kind, language: str, structured: bool) -> types.GenerateContentConfig:
@@ -291,7 +298,7 @@ async def _generate_result(kind: _Kind, contents: List[types.Content], language:
     statuses: List[Optional[int]] = []
     first = True
 
-    async for model in _each_model(SCENE):
+    async for model in _each_model(kind.role):
         # Structured output first, on the first model only: the API can refuse
         # a schema it thinks too large, and plain JSON mode with the schema in
         # the instructions avoids that. Later models go straight to JSON mode.
@@ -310,7 +317,7 @@ async def _generate_result(kind: _Kind, contents: List[types.Content], language:
             statuses.append(_status(outcome))
             status = _status(outcome)
             if status == 404:
-                resolver.mark_missing(model, SCENE, outcome)
+                resolver.mark_missing(model, kind.role, outcome)
                 break  # this model doesn't exist; another mode won't help
             if status in TRANSIENT_STATUSES:
                 resolver.cool_down(model)
@@ -334,6 +341,43 @@ def _user(text: str) -> types.Content:
     return types.Content(role="user", parts=[types.Part(text=text)])
 
 
+# Plans, keyed by the conversation: the program, its repairs and the fallback
+# scene all follow the same plan, which is made once.
+_PLANS: "OrderedDict[str, Optional[VisualPlan]]" = OrderedDict()
+PLAN_CACHE_SIZE = 200
+
+
+def _plan_key(context: str) -> str:
+    return hashlib.sha256(context[:MAX_CONTEXT_CHARS].encode()).hexdigest()
+
+
+async def plan_visual(context: str) -> Optional[VisualPlan]:
+    """Decide what to show for this conversation, or None if planning failed.
+
+    The plan is advice: when it can't be made (quota, overload, an unusable
+    answer), generation goes ahead without one, as it did before planning.
+    """
+    key = _plan_key(context)
+    if key in _PLANS:
+        _PLANS.move_to_end(key)
+        return _PLANS[key]
+    try:
+        plan = await _generate_result(_PLAN, [_user(f"The conversation:\n{context[:MAX_CONTEXT_CHARS]}\n")], "python")
+    except GenerationError as exc:
+        logger.warning(f"Planning failed; generating without a plan: {exc}")
+        return None  # not cached: the next click may plan fine
+    logger.info(f"Visual plan: {plan.mode}, {plan.idea[:120]!r}, {len(plan.beats)} beats")
+    _PLANS[key] = plan
+    if len(_PLANS) > PLAN_CACHE_SIZE:
+        _PLANS.popitem(last=False)
+    return plan
+
+
+async def _planned(context: str, trace: Optional[TraceRequest]) -> Optional[VisualPlan]:
+    # A specific trace (old saved suggestions) needs no plan.
+    return None if trace is not None else await plan_visual(context)
+
+
 async def generate_scene(
     context: str, trace: Optional[TraceRequest] = None, language: str = "python"
 ) -> SceneResult:
@@ -348,7 +392,10 @@ async def generate_scene(
     Since traced programs, this is the fallback: used when the browser can't
     run a program (see ``generate_program``).
     """
-    return await _generate_result(_SCENE, [_user(_scene_request_text(context, trace))], language)
+    plan = await _planned(context, trace)
+    if plan is not None and plan.mode == "none":
+        return SceneResult(feasible=False, reason=plan.reason)
+    return await _generate_result(_SCENE, [_user(_scene_request_text(context, trace, plan))], language)
 
 
 async def generate_program(
@@ -361,13 +408,16 @@ async def generate_program(
     doesn't parse, or uses what the sandbox forbids, is sent back to the
     model here, before the browser ever sees it.
     """
-    return await _generate_result(_TRACE, [_user(_scene_request_text(context, trace))], language)
+    plan = await _planned(context, trace)
+    if plan is not None and plan.mode == "none":
+        return ProgramResult(feasible=False, reason=plan.reason)
+    return await _generate_result(_TRACE, [_user(_scene_request_text(context, trace, plan))], language)
 
 
 async def repair_program(context: str, broken: TraceProgram, error: str, language: str = "python") -> ProgramResult:
     """Fix a program that failed in the browser, given the error it raised."""
     contents = [
-        _user(_scene_request_text(context, None)),
+        _user(_scene_request_text(context, None, await plan_visual(context))),
         types.Content(
             role="model",
             parts=[types.Part(text=ProgramResult(feasible=True, trace=broken).model_dump_json())],

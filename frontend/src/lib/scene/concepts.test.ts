@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chartFrame, contains, diagramLayout, exitPoint, parsePoint, tickLabel, wrapNote, yFraction, type Rect } from "./concepts";
+import { blockers, chartFrame, contains, diagramLayout, exitPoint, parsePoint, routeArrow, tickLabel, wrapNote, yFraction, type Rect } from "./concepts";
 import { parseScene } from "./validate";
 import type { GraphEdge, GraphNode, StructureState } from "./types";
 
@@ -78,6 +78,27 @@ describe("diagram layout", () => {
     ]);
     expect(l.boxes.size).toBe(3);
     for (const r of l.boxes.values()) expect(Number.isFinite(r.x + r.y + r.w + r.h)).toBe(true);
+  });
+
+  it("arcs a skip connection over the box it would cross, with room above", () => {
+    const chain = state(
+      [{ id: "in", label: "Input X\n(3 x d)" }, { id: "attn", label: "Attention" }, { id: "add", label: "Add & Norm" }],
+      [
+        { source: "in", target: "attn" },
+        { source: "attn", target: "add" },
+        { source: "in", target: "add", weight: "residual" },
+      ],
+    );
+    const l = diagramLayout([chain]);
+    const box = (id: string) => l.boxes.get(id)!;
+    expect(box("in").h).toBeGreaterThan(box("attn").h); // two label lines
+    expect(blockers(box("in"), box("add"), [box("attn")])).toHaveLength(1);
+    const route = routeArrow(box("in"), box("add"), [box("attn")], { x: 0, y: 0 }, { x: 0, y: 0 });
+    expect(route.d).toContain("Q");
+    expect(route.label.y).toBeGreaterThan(0); // the arc and its label stay inside the drawing
+    expect(route.label.y).toBeLessThan(box("attn").y);
+    const straight = routeArrow(box("in"), box("attn"), [box("add")], { x: 1, y: 1 }, { x: 9, y: 1 });
+    expect(straight.d).not.toContain("Q");
   });
 
   it("starts an arrow on the box outline", () => {

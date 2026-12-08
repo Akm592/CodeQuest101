@@ -60,16 +60,23 @@ export function wrapNote(note: string | undefined): string[] {
   return lines.slice(0, 3);
 }
 
+/** A box's label as lines: models write "Input X\n(3 x d)" for a two-line label. */
+export function labelLines(node: GraphNode): string[] {
+  return (node.label ?? node.id).split(/\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3);
+}
+export const LABEL_LINE = 16;
+
 /** Height of a region's header: its label, then its note. */
 export function headerHeight(node: GraphNode): number {
-  return 28 + wrapNote(node.value).length * 14;
+  return 28 + (Math.max(1, labelLines(node).length) - 1) * LABEL_LINE + wrapNote(node.value).length * 14;
 }
 
 function leafSize(node: GraphNode): { w: number; h: number } {
-  const label = node.label ?? node.id;
+  const label = labelLines(node);
   const note = wrapNote(node.value);
-  const widest = Math.max(label.length * LABEL_PX, ...note.map((l) => l.length * NOTE_PX));
-  return { w: Math.min(240, Math.max(76, widest + 28)), h: 40 + note.length * 14 };
+  const widest = Math.max(...label.map((l) => l.length * LABEL_PX), ...note.map((l) => l.length * NOTE_PX));
+  const extra = (Math.max(1, label.length) - 1) * LABEL_LINE;
+  return { w: Math.min(240, Math.max(76, widest + 28)), h: 40 + extra + note.length * 14 };
 }
 
 /** Longest-path rank from the sources; null on a cycle. */
@@ -175,16 +182,22 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
       columns = [];
       const rows: string[][] = [];
       kids.forEach((kid, i) => (rows[Math.floor(i / ROW_WRAP)] ??= []).push(kid));
+      // Two neighbours with an arrow between them (either way) get room for its label.
+      const between = (p: string, q: string) => {
+        const labels = links.filter(([a, b]) => (a === p && b === q) || (a === q && b === p)).map(([, , l]) => l ?? "");
+        if (labels.length === 0) return GAP_X / 2;
+        return Math.max(GAP_X, ...labels.map((l) => l.length * NOTE_PX + 28));
+      };
       let y = 0;
       let width = 0;
       for (const row of rows) {
         const h = Math.max(...row.map((k) => size.get(k)!.h));
         let x = 0;
-        for (const k of row) {
+        row.forEach((k, i) => {
           offset.set(k, { x, y: y + (h - size.get(k)!.h) / 2 });
-          x += size.get(k)!.w + GAP_X / 2;
-        }
-        width = Math.max(width, x - GAP_X / 2);
+          x += size.get(k)!.w + (i < row.length - 1 ? between(k, row[i + 1]) : 0);
+        });
+        width = Math.max(width, x);
         y += h + GAP_Y;
       }
       return { w: width, h: y - GAP_Y };
@@ -215,7 +228,7 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
     }
     const inner = arrange(id, kids);
     const labelW = Math.max(
-      ...all.map((v) => Math.max((v.label ?? v.id).length * LABEL_PX, ...wrapNote(v.value).map((l) => l.length * NOTE_PX))),
+      ...all.map((v) => Math.max(...labelLines(v).map((l) => l.length * LABEL_PX), ...wrapNote(v.value).map((l) => l.length * NOTE_PX))),
     );
     size.set(id, { w: Math.max(inner.w, labelW) + 2 * PAD, h: header(id) + inner.h + PAD });
   };
@@ -235,9 +248,24 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
       place(kid, x + PAD + o.x, y + header(id) + o.y, d + 1);
     }
   };
+  // Arrows that would cross a box arc over the top instead: leave room for them.
+  const leaves = () => [...boxes].filter(([id]) => (children.get(id) ?? []).length === 0);
+  const arcsNeeded = (): boolean => {
+    for (const e of edges) {
+      const a = boxes.get(e.source);
+      const b = boxes.get(e.target);
+      if (a && b && blockers(a, b, leaves().filter(([id]) => id !== e.source && id !== e.target).map(([, r]) => r)).length) return true;
+    }
+    return false;
+  };
+  let top0 = MARGIN;
   for (const id of top) {
     const o = offset.get(id)!;
     place(id, MARGIN + o.x, MARGIN + o.y, 0);
+  }
+  if (arcsNeeded()) {
+    top0 += ARC_ROOM;
+    for (const r of boxes.values()) r.y += ARC_ROOM;
   }
 
   return {
@@ -246,8 +274,65 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
     depth,
     headers: new Map(nodes.map((n) => [n.id, header(n.id)])),
     width: whole.w + 2 * MARGIN,
-    height: whole.h + 2 * MARGIN,
+    height: whole.h + MARGIN + top0,
   };
+}
+
+const ARC_ROOM = 40;
+
+/** The boxes the straight segment between the centres of `a` and `b` passes through. */
+export function blockers(a: Rect, b: Rect, others: Rect[]): Rect[] {
+  const ax = a.x + a.w / 2;
+  const ay = a.y + a.h / 2;
+  const bx = b.x + b.w / 2;
+  const by = b.y + b.h / 2;
+  return others.filter((r) => {
+    if (contains(r, a) || contains(r, b) || contains(a, r) || contains(b, r)) return false;
+    for (let i = 1; i < 24; i++) {
+      const x = ax + ((bx - ax) * i) / 24;
+      const y = ay + ((by - ay) * i) / 24;
+      if (x > r.x - 3 && x < r.x + r.w + 3 && y > r.y - 3 && y < r.y + r.h + 3) return true;
+    }
+    return false;
+  });
+}
+
+export interface ArrowRoute {
+  /** SVG path for the shaft, ending where the arrowhead starts. */
+  d: string;
+  /** The arrowhead's tip, and the unit direction it points. */
+  tip: { x: number; y: number };
+  dir: { x: number; y: number };
+  /** Where the label goes. */
+  label: { x: number; y: number };
+}
+
+/**
+ * A straight arrow, or, when a straight one would cross another box (a
+ * residual connection skipping a stage), an arc over the top of everything
+ * in between.
+ */
+export function routeArrow(from: Rect, to: Rect, others: Rect[], a: { x: number; y: number }, b: { x: number; y: number }): ArrowRoute {
+  const head = 10;
+  const blocked = blockers(from, to, others);
+  if (blocked.length === 0) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const tip = { x: b.x - dir.x * 2, y: b.y - dir.y * 2 };
+    const end = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
+    return { d: `M${a.x},${a.y} L${end.x},${end.y}`, tip, dir, label: { x: (a.x + tip.x) / 2, y: (a.y + tip.y) / 2 - 6 } };
+  }
+  // Leave from the top of one box and land on the top of the other.
+  const start = { x: from.x + from.w / 2, y: from.y };
+  const land = { x: to.x + to.w / 2, y: to.y };
+  const ceiling = Math.min(start.y, land.y, ...blocked.map((r) => r.y)) - 18;
+  const c = { x: (start.x + land.x) / 2, y: 2 * ceiling - (start.y + land.y) / 2 };
+  const tlen = Math.hypot(land.x - c.x, land.y - c.y) || 1;
+  const dir = { x: (land.x - c.x) / tlen, y: (land.y - c.y) / tlen };
+  const tip = { x: land.x - dir.x * 2, y: land.y - dir.y * 2 };
+  const end = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
+  const peak = { x: 0.25 * start.x + 0.5 * c.x + 0.25 * land.x, y: 0.25 * start.y + 0.5 * c.y + 0.25 * land.y };
+  return { d: `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`, tip, dir, label: { x: peak.x, y: peak.y - 6 } };
 }
 
 /** Where the segment from the centre of `a` towards the centre of `b` leaves `a`'s outline. */
