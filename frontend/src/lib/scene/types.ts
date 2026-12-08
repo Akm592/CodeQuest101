@@ -20,7 +20,10 @@ export type StructureType =
   | "tree"
   | "board"
   | "diagram"
-  | "chart";
+  | "chart"
+  | "sequence"
+  | "network"
+  | "timeline";
 
 export const STRUCTURE_TYPES: readonly StructureType[] = [
   "array",
@@ -37,6 +40,9 @@ export const STRUCTURE_TYPES: readonly StructureType[] = [
   "board",
   "diagram",
   "chart",
+  "sequence",
+  "network",
+  "timeline",
 ];
 
 export type GraphLayout = "auto" | "layered" | "circle" | "coords";
@@ -63,8 +69,9 @@ export interface StructureSpec {
 }
 
 /**
- * A graph or tree node, or a diagram box. In a diagram, `parent` is the
- * region the box sits inside and `value` a short note under its label.
+ * A graph or tree node, a diagram box, or a sequence's actor. In a diagram,
+ * `parent` is the region the box sits inside and `value` a short note under
+ * its label; for an actor, `value` is its state now ("SYN_SENT").
  */
 export interface GraphNode {
   id: string;
@@ -86,6 +93,14 @@ export interface GraphEdge {
   weight?: string;
 }
 
+/** A bar on a timeline: something on one lane from `start` to `end`. */
+export interface Span {
+  lane: string;
+  start: number;
+  end: number;
+  label?: string;
+}
+
 /** One line of a chart: a number per x value, from the first (it may stop early). */
 export interface Series {
   name: string;
@@ -98,10 +113,12 @@ export interface StructureState {
   entries?: Entry[];
   rows?: { cells: string[] }[];
   nodes?: GraphNode[];
-  /** diagram: arrows, `weight` being the arrow's label. */
+  /** diagram: arrows, `weight` being the arrow's label. sequence: the messages so far, oldest first. */
   edges?: GraphEdge[];
   /** chart: the lines; `items` holds the x values. */
   series?: Series[];
+  /** timeline: the spans so far; `items` holds the lanes. */
+  spans?: Span[];
 }
 
 export interface Highlight {

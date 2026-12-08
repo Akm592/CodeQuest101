@@ -101,6 +101,39 @@ describe("diagram layout", () => {
     expect(straight.d).not.toContain("Q");
   });
 
+  it("runs a long chain downwards, with skip connections arcing round the right", () => {
+    const ids = ["in", "attn", "add1", "ffn", "add2", "out"];
+    const chain = state(
+      ids.map((id) => ({ id })),
+      [
+        ...ids.slice(1).map((id, i) => ({ source: ids[i], target: id })),
+        { source: "in", target: "add1", weight: "residual" },
+        { source: "add1", target: "add2", weight: "residual" },
+      ],
+    );
+    const l = diagramLayout([chain]);
+    const box = (id: string) => l.boxes.get(id)!;
+    // Top to bottom, one stage per row, none overlapping.
+    for (let i = 1; i < ids.length; i++) expect(box(ids[i]).y).toBeGreaterThan(box(ids[i - 1]).y + box(ids[i - 1]).h);
+    expect(l.height).toBeGreaterThan(l.width);
+    const route = routeArrow(box("in"), box("add1"), [box("attn")], { x: 0, y: 0 }, { x: 0, y: 0 });
+    expect(route.d).toContain("Q");
+    expect(route.anchor).toBe("start");
+    // The arc and its label stay right of the stage it skips, and inside the drawing.
+    expect(route.label.x).toBeGreaterThan(box("attn").x + box("attn").w);
+    expect(route.label.x + "residual".length * 6.3).toBeLessThanOrEqual(l.width);
+    // Labels on downward arrows sit beside them.
+    const down = routeArrow(box("in"), box("attn"), [], { x: 50, y: 40 }, { x: 50, y: 100 });
+    expect(down.anchor).toBe("start");
+    expect(down.label.x).toBeGreaterThan(50);
+  });
+
+  it("keeps a short chain left to right", () => {
+    const l = diagramLayout([state([{ id: "a" }, { id: "b" }, { id: "c" }], [{ source: "a", target: "b" }, { source: "b", target: "c" }])]);
+    expect(l.boxes.get("b")!.x).toBeGreaterThan(l.boxes.get("a")!.x);
+    expect(l.boxes.get("b")!.y).toBe(l.boxes.get("a")!.y);
+  });
+
   it("starts an arrow on the box outline", () => {
     const a = { x: 0, y: 0, w: 100, h: 40 };
     const b = { x: 200, y: 0, w: 100, h: 40 };

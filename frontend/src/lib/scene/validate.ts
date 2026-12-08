@@ -39,6 +39,7 @@ function normaliseItems(v: unknown): string[] | null {
 
 const MAX_NODES = 40;
 const MAX_SERIES = 6;
+const MAX_SPANS = 30;
 const SCALES: readonly ChartScale[] = ["linear", "log"];
 const LAYOUTS: readonly GraphLayout[] = ["auto", "layered", "circle", "coords"];
 const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -155,11 +156,27 @@ export function parseScene(raw: unknown): ParseResult<Scene> {
         }
         state.items = x;
         state.series = series;
-      } else if (kind === "graph" || kind === "tree" || kind === "diagram") {
+      } else if (kind === "timeline") {
+        const lanes = normaliseItems(st.items ?? []);
+        if (!lanes || !Array.isArray(st.spans)) return fail(`Step ${n}: the timeline "${st.structure}" is malformed.`);
+        const spans = [];
+        for (const raw of st.spans.slice(0, MAX_SPANS)) {
+          if (!isObject(raw)) continue;
+          const lane = toText(raw.lane);
+          const start = finite(raw.start);
+          const end = finite(raw.end);
+          if (lane === null || start === undefined || end === undefined) continue;
+          if (!lanes.includes(lane)) lanes.push(lane);
+          const label = toText(raw.label);
+          spans.push({ lane, start: Math.min(start, end), end: Math.max(start, end), ...(label ? { label } : {}) });
+        }
+        state.items = lanes;
+        state.spans = spans;
+      } else if (kind === "graph" || kind === "tree" || kind === "diagram" || kind === "sequence" || kind === "network") {
         const nodes = normaliseNodes(st.nodes);
         if (!nodes) return fail(`Step ${n}: the ${kind} "${st.structure}" has no nodes.`);
         state.nodes = nodes;
-        if (kind === "graph" || kind === "diagram") {
+        if (kind === "graph" || kind === "diagram" || kind === "sequence" || kind === "network") {
           const known = new Set(nodes.map((node) => node.id));
           // An edge to a node that isn't there can't be drawn; skip it rather than fail.
           state.edges = normaliseEdges(st.edges).filter((e) => known.has(e.source) && known.has(e.target));

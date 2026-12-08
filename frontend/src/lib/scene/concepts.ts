@@ -10,6 +10,8 @@
 // * a box with boxes inside it is a region, sized to hold its children;
 // * siblings with arrows between them (or between their contents) go in
 //   columns by longest-path rank, so a chain A -> B -> C reads left to right;
+//   a longer chain (a transformer block's six stages) runs top to bottom
+//   instead, as such stacks are drawn in textbooks, and stays readable;
 // * siblings without arrows go in a row, wrapping after four.
 
 import type { GraphEdge, GraphNode, Series, StructureState } from "./types";
@@ -38,6 +40,8 @@ const PAD = 14; // inside a region, around its contents
 const GAP_X = 64; // between columns: room for an arrow and its label
 const GAP_Y = 20;
 const ROW_WRAP = 4;
+const FLOW_WRAP = 4; // a chain with more stages than this runs downwards
+const GAP_FLOW = 40; // between stages of a downward chain
 const MARGIN = 12;
 export const LABEL_PX = 8.2; // per character, 13px semibold
 export const NOTE_PX = 6.3; // per character, 11px
@@ -202,6 +206,22 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
       }
       return { w: width, h: y - GAP_Y };
     }
+    if (columns.length > FLOW_WRAP) {
+      // Downwards: each rank a row, centred under the widest.
+      const widths = columns.map((row) => row.reduce((a, k) => a + size.get(k)!.w, 0) + GAP_X / 2 * (row.length - 1));
+      const widest = Math.max(...widths);
+      let y = 0;
+      columns.forEach((row, r) => {
+        const h = Math.max(...row.map((k) => size.get(k)!.h));
+        let x = (widest - widths[r]) / 2;
+        for (const k of row) {
+          offset.set(k, { x, y: y + (h - size.get(k)!.h) / 2 });
+          x += size.get(k)!.w + GAP_X / 2;
+        }
+        y += h + (r < columns.length - 1 ? GAP_FLOW : 0);
+      });
+      return { w: widest, h: y };
+    }
     const heights = columns.map((col) => col.reduce((a, k) => a + size.get(k)!.h, 0) + GAP_Y * (col.length - 1));
     const tallest = Math.max(...heights);
     let x = 0;
@@ -250,20 +270,25 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
   };
   // Arrows that would cross a box arc over the top instead: leave room for them.
   const leaves = () => [...boxes].filter(([id]) => (children.get(id) ?? []).length === 0);
-  const arcsNeeded = (): boolean => {
+  /** Room arcs need: above the drawing, and to its right (with the widest arc label there). */
+  const arcsNeeded = (): { top: boolean; right: number } => {
+    const need = { top: false, right: 0 };
     for (const e of edges) {
       const a = boxes.get(e.source);
       const b = boxes.get(e.target);
-      if (a && b && blockers(a, b, leaves().filter(([id]) => id !== e.source && id !== e.target).map(([, r]) => r)).length) return true;
+      if (!a || !b || !blockers(a, b, leaves().filter(([id]) => id !== e.source && id !== e.target).map(([, r]) => r)).length) continue;
+      if (arcSide(a, b) === "top") need.top = true;
+      else need.right = Math.max(need.right, ARC_ROOM + (e.weight ? e.weight.length * NOTE_PX + 8 : 0));
     }
-    return false;
+    return need;
   };
   let top0 = MARGIN;
   for (const id of top) {
     const o = offset.get(id)!;
     place(id, MARGIN + o.x, MARGIN + o.y, 0);
   }
-  if (arcsNeeded()) {
+  const arcs = arcsNeeded();
+  if (arcs.top) {
     top0 += ARC_ROOM;
     for (const r of boxes.values()) r.y += ARC_ROOM;
   }
@@ -273,7 +298,7 @@ export function diagramLayout(states: (StructureState | undefined)[]): DiagramLa
     regions: new Set(nodes.filter((n) => (children.get(n.id) ?? []).length > 0).map((n) => n.id)),
     depth,
     headers: new Map(nodes.map((n) => [n.id, header(n.id)])),
-    width: whole.w + 2 * MARGIN,
+    width: whole.w + 2 * MARGIN + arcs.right,
     height: whole.h + MARGIN + top0,
   };
 }
@@ -297,14 +322,22 @@ export function blockers(a: Rect, b: Rect, others: Rect[]): Rect[] {
   });
 }
 
+/** Which way a blocked arrow goes around: over the top of a row, or round the right of a column. */
+export function arcSide(from: Rect, to: Rect): "top" | "right" {
+  const dx = Math.abs(to.x + to.w / 2 - (from.x + from.w / 2));
+  const dy = Math.abs(to.y + to.h / 2 - (from.y + from.h / 2));
+  return dy > dx ? "right" : "top";
+}
+
 export interface ArrowRoute {
   /** SVG path for the shaft, ending where the arrowhead starts. */
   d: string;
   /** The arrowhead's tip, and the unit direction it points. */
   tip: { x: number; y: number };
   dir: { x: number; y: number };
-  /** Where the label goes. */
+  /** Where the label goes, and which way its text runs from there. */
   label: { x: number; y: number };
+  anchor: "middle" | "start";
 }
 
 /**
@@ -320,7 +353,24 @@ export function routeArrow(from: Rect, to: Rect, others: Rect[], a: { x: number;
     const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
     const tip = { x: b.x - dir.x * 2, y: b.y - dir.y * 2 };
     const end = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
-    return { d: `M${a.x},${a.y} L${end.x},${end.y}`, tip, dir, label: { x: (a.x + tip.x) / 2, y: (a.y + tip.y) / 2 - 6 } };
+    // A label on a downward arrow sits beside it, not across it.
+    if (Math.abs(dir.y) > 0.8) {
+      return { d: `M${a.x},${a.y} L${end.x},${end.y}`, tip, dir, label: { x: (a.x + tip.x) / 2 + 8, y: (a.y + tip.y) / 2 + 4 }, anchor: "start" };
+    }
+    return { d: `M${a.x},${a.y} L${end.x},${end.y}`, tip, dir, label: { x: (a.x + tip.x) / 2, y: (a.y + tip.y) / 2 - 6 }, anchor: "middle" };
+  }
+  if (arcSide(from, to) === "right") {
+    // Leave from the right of one box and come back into the right of the other.
+    const start = { x: from.x + from.w, y: from.y + from.h / 2 };
+    const land = { x: to.x + to.w, y: to.y + to.h / 2 };
+    const wall = Math.max(start.x, land.x, ...blocked.map((r) => r.x + r.w)) + 22;
+    const c = { x: 2 * wall - (start.x + land.x) / 2, y: (start.y + land.y) / 2 };
+    const tlen = Math.hypot(land.x - c.x, land.y - c.y) || 1;
+    const dir = { x: (land.x - c.x) / tlen, y: (land.y - c.y) / tlen };
+    const tip = { x: land.x - dir.x * 2, y: land.y - dir.y * 2 };
+    const end = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
+    const peak = { x: 0.25 * start.x + 0.5 * c.x + 0.25 * land.x, y: 0.25 * start.y + 0.5 * c.y + 0.25 * land.y };
+    return { d: `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`, tip, dir, label: { x: peak.x + 6, y: peak.y + 4 }, anchor: "start" };
   }
   // Leave from the top of one box and land on the top of the other.
   const start = { x: from.x + from.w / 2, y: from.y };
@@ -332,7 +382,7 @@ export function routeArrow(from: Rect, to: Rect, others: Rect[], a: { x: number;
   const tip = { x: land.x - dir.x * 2, y: land.y - dir.y * 2 };
   const end = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
   const peak = { x: 0.25 * start.x + 0.5 * c.x + 0.25 * land.x, y: 0.25 * start.y + 0.5 * c.y + 0.25 * land.y };
-  return { d: `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`, tip, dir, label: { x: peak.x, y: peak.y - 6 } };
+  return { d: `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`, tip, dir, label: { x: peak.x, y: peak.y - 6 }, anchor: "middle" };
 }
 
 /** Where the segment from the centre of `a` towards the centre of `b` leaves `a`'s outline. */
