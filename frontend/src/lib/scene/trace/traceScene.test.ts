@@ -40,6 +40,19 @@ for i in range(len(nums) + 1):
     viz.step("Look", "Next element.", hl=[(nums, i, "current")])
 `;
 
+// Runs fine, but its recursion tree is far wider than the panel: 16 leaves with long labels.
+const WIDE = `import viz
+t = viz.tree("calls")
+t.add("r", "solve(all)")
+for i in range(4):
+    t.add(f"a{i}", f"solve(part {i})", parent="r")
+    for j in range(4):
+        t.add(f"b{i}{j}", f"leaf({i}, {j})", parent=f"a{i}")
+viz.step("All calls", "Every call the recursion makes.", hl=[("calls", "r", "current")])
+viz.step("Root", "The first call.", hl=[("calls", "r", "found")])
+viz.step("Leaves", "The base cases.", hl=[("calls", "b00", "found")])
+`;
+
 function program(source: string): TraceProgram {
   return {
     title: "Two Sum",
@@ -127,6 +140,40 @@ describe("traceScene", () => {
     const outcome = await traceScene("ctx", undefined, undefined, fake);
     expect(outcome.feasible).toBe(true);
     expect(posts[1].body.error).toMatch(/recorded scene is invalid/);
+  });
+
+  it("sends a picture with layout problems back for repair, and shows the fix", async () => {
+    const { fake, posts } = deps([
+      { feasible: true, trace: program(WIDE) },
+      { feasible: true, trace: program(GOOD) },
+    ]);
+    const stages: TraceStage[] = [];
+    const outcome = await traceScene("ctx", undefined, (s) => stages.push(s), fake);
+    expect(outcome.feasible && outcome.scene.title).toBe("Two Sum");
+    expect(outcome.feasible && outcome.scene.structures[0].type).toBe("array");
+    expect(posts[1].path).toBe("/chat/visualize/repair");
+    expect(posts[1].body.error).toMatch(/picture has problems a learner would see[\s\S]*tree 'calls' is \d+px wide/);
+    expect(stages).toEqual(["writing", "running", "fixing", "running"]);
+  });
+
+  it("keeps the best picture when the repairs don't help", async () => {
+    const replies = [{ feasible: true, trace: program(WIDE) }, { feasible: true, trace: program(BROKEN) }, { feasible: true, trace: program(BROKEN) }];
+    const { fake, posts } = deps(replies);
+    const outcome = await traceScene("ctx", undefined, undefined, fake);
+    // Cramped beats nothing: the wide tree is shown, not an error.
+    expect(outcome.feasible && outcome.scene.structures[0].type).toBe("tree");
+    expect(posts.filter((p) => p.path.endsWith("/repair"))).toHaveLength(MAX_REPAIRS);
+  });
+
+  it("keeps the best picture when a repair request fails", async () => {
+    let calls = 0;
+    const fake: TraceDeps = {
+      post: () => (calls++ === 0 ? Promise.resolve({ feasible: true, trace: program(WIDE) }) : Promise.reject(new Error("quota"))),
+      run: runPython,
+      preload: vi.fn(),
+    };
+    const outcome = await traceScene("ctx", undefined, undefined, fake);
+    expect(outcome.feasible && outcome.scene.structures[0].type).toBe("tree");
   });
 
   it("passes the specific trace request on", async () => {
