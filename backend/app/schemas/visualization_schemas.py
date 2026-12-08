@@ -590,6 +590,11 @@ class VisualPlan(BaseModel):
     params: List["TemplateParam"] = Field(
         default_factory=list, description="For a template: values from the learner's example, as JSON."
     )
+    follow_up: Optional["TraceRequest"] = Field(
+        default=None,
+        description="mode concept: one tiny concrete case to trace next, step by step with real values; "
+        "null when no run would teach more than the picture.",
+    )
 
     @model_validator(mode="after")
     def _usable(self) -> "VisualPlan":
@@ -600,6 +605,8 @@ class VisualPlan(BaseModel):
         if not self.idea.strip():
             raise ValueError("a plan needs the idea to make visible")
         self.beats = [b.strip() for b in self.beats if b.strip()][:MAX_BEATS]
+        if self.follow_up is not None and (self.mode != "concept" or not self.follow_up.complete()):
+            self.follow_up = None  # a trace has nothing further to trace
         return self
 
     def as_text(self) -> str:
@@ -621,6 +628,13 @@ class TraceRequest(BaseModel):
     problem: str = Field(description="The problem or algorithm, e.g. 'Two Sum'.")
     input: str = Field(description="Concrete small input, e.g. 'nums = [2,7,11,15], target = 9'.")
     approach: str = Field(description="The approach to trace, e.g. 'one-pass hash map of complements'.")
+
+    def complete(self) -> bool:
+        """Whether every part is given (a follow-up with a blank part can't be traced)."""
+        return all(part.strip() for part in (self.problem, self.input, self.approach))
+
+
+VisualPlan.model_rebuild()  # its follow_up refers to TraceRequest, defined below it
 
 
 class Suggestion(BaseModel):
@@ -706,6 +720,20 @@ class ProgramResult(BaseModel):
             self.reason = "This one doesn't break down into clear steps on a small example."
         return self
 
+
+
+class _FollowUp(BaseModel):
+    # Not part of what the model writes: the plan's tiny case to trace after a
+    # concept picture, added to the reply by the backend.
+    follow_up: Optional[TraceRequest] = None
+
+
+class SceneReply(SceneResult, _FollowUp):
+    """What /chat/visualize returns: the model's result plus the follow-up."""
+
+
+class ProgramReply(ProgramResult, _FollowUp):
+    """What /chat/visualize/program returns: the model's result plus the follow-up."""
 
 class RepairRequest(BaseModel):
     """Body of POST /chat/visualize/repair: a program the browser ran, and how it failed."""

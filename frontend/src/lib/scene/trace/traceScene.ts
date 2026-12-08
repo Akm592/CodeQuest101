@@ -18,6 +18,7 @@
 import { api } from "../../api";
 import type { Scene, SceneOutcome, TraceRequest } from "../types";
 import { checkScene, repairNote } from "../check";
+import { readFollowUp } from "../outcome";
 import { parseScene } from "../validate";
 import { preloadPython, runProgram, type RunResult } from "./runner";
 
@@ -86,13 +87,17 @@ export async function traceScene(
   // Python downloads while the model writes the program.
   deps.preload();
   onStage?.("writing");
-  let reply = readReply(await deps.post("/chat/visualize/program", { context, ...(trace && { trace }) }));
+  const first = await deps.post("/chat/visualize/program", { context, ...(trace && { trace }) });
+  let reply = readReply(first);
+  // Offered with whatever scene is shown in the end; repairs don't repeat it.
+  const followUp = readFollowUp((typeof first === "object" && first !== null ? first : {}) as Record<string, unknown>);
+  const shown = (scene: Scene): SceneOutcome => ({ feasible: true, scene, ...(followUp && { followUp }) });
 
   // The best scene that ran so far, with how many fixable problems it has.
   let best: { scene: Scene; problems: number } | null = null;
   for (let repairs = 0; ; repairs++) {
     if (!reply.feasible) {
-      if (best) return { feasible: true, scene: best.scene };
+      if (best) return shown(best.scene);
       return reply;
     }
     onStage?.("running");
@@ -104,13 +109,13 @@ export async function traceScene(
       const note = repairNote(problems);
       const count = problems.filter((p) => p.fix).length;
       if (!best || count < best.problems) best = { scene: built.scene, problems: count };
-      if (note === null) return { feasible: true, scene: built.scene };
+      if (note === null) return shown(built.scene);
       error = note;
     } else {
       error = built.error;
     }
     if (repairs >= MAX_REPAIRS) {
-      if (best) return { feasible: true, scene: best.scene };
+      if (best) return shown(best.scene);
       throw new TraceFailed(error);
     }
     onStage?.("fixing");
@@ -118,7 +123,7 @@ export async function traceScene(
       reply = readReply(await deps.post("/chat/visualize/repair", { context, trace: reply.trace, error: error.slice(0, 2000) }));
     } catch (e) {
       // A failed repair costs the polish, not the picture.
-      if (best) return { feasible: true, scene: best.scene };
+      if (best) return shown(best.scene);
       throw e;
     }
   }

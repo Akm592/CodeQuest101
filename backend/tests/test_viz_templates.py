@@ -14,7 +14,7 @@ import pytest
 
 from app.llm import gemini_integration
 from app.llm.prompts import PLAN_PROMPT
-from app.schemas.visualization_schemas import Scene, TemplateParam, VisualPlan
+from app.schemas.visualization_schemas import ProgramResult, Scene, TemplateParam, VisualPlan
 from app.viz_templates import TEMPLATES
 from evals.layout_check import check as check_layout
 
@@ -142,9 +142,10 @@ async def test_a_planned_template_is_served_without_a_model_call():
 @pytest.mark.asyncio
 async def test_an_unknown_template_falls_back_to_the_model():
     plan = _plan("no-such-thing")
+    written = ProgramResult(feasible=False, reason="from the model")
     with patch.object(gemini_integration, "plan_visual", AsyncMock(return_value=plan)), patch.object(
-        gemini_integration, "_generate_result", AsyncMock(return_value="from the model")
+        gemini_integration, "_generate_result", AsyncMock(return_value=written)
     ) as model:
         result = await gemini_integration.generate_program("Question: anything")
     model.assert_called_once()
-    assert result == "from the model"
+    assert result.reason == "from the model"

@@ -12,7 +12,7 @@ import pytest
 
 from app.api.chat import _SCENE_CACHE, chat_memory
 from app.llm.gemini_integration import GenerationError
-from app.schemas.visualization_schemas import ProgramResult, Scene, SceneResult, TraceProgram
+from app.schemas.visualization_schemas import ProgramReply, ProgramResult, Scene, SceneResult, TraceProgram
 
 SESSION = "aaaaaaaa-0000-0000-0000-000000000001"
 
@@ -527,6 +527,15 @@ def test_a_program_is_generated_in_the_conversations_language(client, program_ge
     assert body["feasible"] is True
     assert body["trace"]["program"].startswith("import viz")
     assert program_generator.await_args.args[2] == "java"
+
+
+def test_a_follow_up_reaches_the_browser(client, program_generator):
+    follow_up = {"problem": "attention", "input": "2 tokens", "approach": "softmax of q.k"}
+    program_generator.return_value = ProgramReply(feasible=True, trace=TRACE, follow_up=follow_up)
+
+    body = client.post("/chat/visualize/program", json={"context": CONTEXT}).json()
+
+    assert body["follow_up"] == follow_up
 
 
 def test_programs_are_cached_apart_from_scenes(client, program_generator, scene_generator):

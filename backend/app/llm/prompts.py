@@ -446,6 +446,16 @@ Return:
   branching and recursion; graph = networks and state machines; chart = a
   quantity changing.
 
+- `follow_up` (mode "concept" only): one tiny concrete case the learner can
+  watch run next, with real values, as {"problem", "input", "approach"}, e.g.
+  for "how does a heap work": {"problem": "min-heap insert", "input": "heap
+  [1, 4, 3, 7], insert 2", "approach": "append, then swap with the parent while
+  smaller"}; for "what is dynamic programming": {"problem": "climbing stairs",
+  "input": "n = 5", "approach": "ways[i] = ways[i-1] + ways[i-2], filled
+  bottom-up"}. Pick the case from the learner's question. Keep it tiny and
+  runnable. Use null when running it would teach nothing the picture doesn't
+  (CAP theorem, TCP handshake, what NP-hard means).
+
 Keep everything small enough to read at a glance: at most about a dozen boxes,
 a 6x6 grid, 8 items in a row.
 

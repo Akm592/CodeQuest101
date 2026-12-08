@@ -224,6 +224,16 @@ describe("toOutcome", () => {
   it("throws a readable error for a malformed scene", () => {
     expect(() => toOutcome({ feasible: true, scene: { title: "x" } })).toThrow(SceneError);
   });
+
+  it("carries a complete follow-up and drops a broken one without failing the scene", () => {
+    const followUp = { problem: "attention", input: "2 tokens", approach: "softmax of q.k" };
+    const kept = toOutcome({ feasible: true, scene: twoSumFixture, follow_up: followUp });
+    expect(kept.feasible && kept.followUp).toEqual(followUp);
+    for (const broken of [{ ...followUp, input: " " }, { problem: 1 }, "trace it", null]) {
+      const outcome = toOutcome({ feasible: true, scene: twoSumFixture, follow_up: broken });
+      expect(outcome.feasible && "followUp" in outcome).toBe(false);
+    }
+  });
 });
 
 describe("graph, tree and board scenes", () => {

@@ -181,5 +181,10 @@ export interface Suggestion {
   path?: string;
 }
 
-/** What POST /chat/visualize returns: a scene, or the model declining with a reason. */
-export type SceneOutcome = { feasible: true; scene: Scene } | { feasible: false; reason: string };
+/**
+ * What POST /chat/visualize returns: a scene, or the model declining with a reason.
+ * `followUp`: after a concept picture, a tiny case the learner can trace next.
+ */
+export type SceneOutcome =
+  | { feasible: true; scene: Scene; followUp?: TraceRequest }
+  | { feasible: false; reason: string };

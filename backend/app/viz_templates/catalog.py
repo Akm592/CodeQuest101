@@ -166,6 +166,7 @@ class SubsetParams(BaseModel):
 
 BACKTRACKING = Template(
     id="backtracking",
+    concrete=True,
     about="How backtracking explores choices as a tree: choose, recurse, undo, and prune a branch that "
     "can't work. Shown on subset sum (pick numbers that add up to a target). For backtracking in general, "
     "combinations/subsets, or pruning.",
@@ -247,6 +248,7 @@ class FibParams(BaseModel):
 
 FIB = Template(
     id="recursion-memo",
+    concrete=True,
     about="How recursion unfolds as a tree of calls, and how memoization (caching results) cuts the repeated "
     "calls, on Fibonacci. For recursion, the call stack as a tree, memoization, or top-down dynamic programming.",
     params=FibParams,
@@ -329,6 +331,7 @@ class GradientParams(BaseModel):
 
 GRADIENT = Template(
     id="gradient-descent",
+    concrete=True,
     about="How gradient descent walks downhill on a loss: the slope says which way, the learning rate how far; "
     "too large a rate overshoots. On f(x) = (x - 3)^2. For gradient descent, learning rates, or how training "
     "minimises a loss.",
@@ -583,6 +586,7 @@ class LruParams(BaseModel):
 
 LRU = Template(
     id="lru-cache",
+    concrete=True,
     about="How an LRU (least recently used) cache decides what to evict: a hash map finds a key at once, a "
     "list keeps keys in order of use; hits move a key to the most-recent end, a miss when full evicts the least "
     "recent. For caching, eviction policies, LRU, or 'design an LRU cache' (get/put).",
@@ -671,6 +675,7 @@ class HashParams(BaseModel):
 
 HASHING = Template(
     id="hash-table",
+    concrete=True,
     about="How a hash table stores keys: a hash function picks a bucket, and keys that collide in a bucket "
     "share it as a chain; a lookup only searches one bucket. For hash maps, hashing, collisions, or "
     "separate chaining.",
