@@ -9,6 +9,7 @@ import {
   STRUCTURE_TYPES,
   type GraphEdge,
   type GraphLayout,
+  type ChartScale,
   type GraphNode,
   type HighlightRole,
   type Scene,
@@ -37,6 +38,8 @@ function normaliseItems(v: unknown): string[] | null {
 }
 
 const MAX_NODES = 40;
+const MAX_SERIES = 6;
+const SCALES: readonly ChartScale[] = ["linear", "log"];
 const LAYOUTS: readonly GraphLayout[] = ["auto", "layered", "circle", "coords"];
 const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
@@ -135,11 +138,28 @@ export function parseScene(raw: unknown): ParseResult<Scene> {
           return fail(`Step ${n}: a hash map entry is malformed.`);
         }
         state.entries = entries as { key: string; value: string }[];
-      } else if (kind === "graph" || kind === "tree") {
+      } else if (kind === "chart") {
+        if (!Array.isArray(st.series)) return fail(`Step ${n}: the chart "${st.structure}" has no lines.`);
+        const x = normaliseItems(st.items ?? []);
+        if (!x) return fail(`Step ${n}: the chart "${st.structure}" has a malformed x axis.`);
+        const series = [];
+        for (const raw of st.series.slice(0, MAX_SERIES)) {
+          if (!isObject(raw)) continue;
+          const name = toText(raw.name);
+          const values = normaliseItems(raw.values);
+          if (name === null || !values) return fail(`Step ${n}: a line of the chart is malformed.`);
+          if (values.some((v) => !Number.isFinite(Number(v)) || v.trim() === "")) {
+            return fail(`Step ${n}: the chart's line "${name}" holds a value that isn't a number.`);
+          }
+          series.push({ name, values: values.slice(0, x.length) });
+        }
+        state.items = x;
+        state.series = series;
+      } else if (kind === "graph" || kind === "tree" || kind === "diagram") {
         const nodes = normaliseNodes(st.nodes);
         if (!nodes) return fail(`Step ${n}: the ${kind} "${st.structure}" has no nodes.`);
         state.nodes = nodes;
-        if (kind === "graph") {
+        if (kind === "graph" || kind === "diagram") {
           const known = new Set(nodes.map((node) => node.id));
           // An edge to a node that isn't there can't be drawn; skip it rather than fail.
           state.edges = normaliseEdges(st.edges).filter((e) => known.has(e.source) && known.has(e.target));
@@ -207,13 +227,16 @@ export function parseScene(raw: unknown): ParseResult<Scene> {
     value: {
       title: raw.title,
       summary: isString(raw.summary) ? raw.summary : "",
-      structures: (raw.structures as { id: string; type: string; label?: unknown; directed?: unknown; layout?: unknown }[]).map(
+      structures: (
+        raw.structures as { id: string; type: string; label?: unknown; directed?: unknown; layout?: unknown; scale?: unknown }[]
+      ).map(
         (s) => ({
           id: s.id,
           type: s.type as Scene["structures"][number]["type"],
           label: isString(s.label) ? s.label : s.id,
           ...(s.directed === true && { directed: true }),
           ...(LAYOUTS.includes(s.layout as GraphLayout) && { layout: s.layout as GraphLayout }),
+          ...(s.type === "chart" && SCALES.includes(s.scale as ChartScale) && { scale: s.scale as ChartScale }),
         }),
       ),
       code,

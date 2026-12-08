@@ -158,11 +158,17 @@ async def run_one(q: Dict[str, Any], out_dir: Path, traced: bool = False) -> Dic
     if ans["viz_marker"]:
         build = traced_scene_for if traced else scene_for
         scene = await build(q["question"], ans["text"])
+    # The plan the builder made (cached by the conversation), to see what was intended.
+    context = f"Question: {q['question']}\n\nAnswer:\n{ans['text']}"
+    plan = gemini_integration._PLANS.get(gemini_integration._plan_key(context))
+    if plan is not None:
+        scene["plan"] = plan.model_dump()
     record = {**q, "answer": ans, "scene": scene, "score": score(q, ans, scene)}
     (out_dir / f"{q['id']}.json").write_text(json.dumps(record, indent=1, ensure_ascii=False))
     mark = "PASS" if record["score"]["pass"] else "FAIL"
     fixes = f" ({len(scene['errors'])} repair(s))" if scene.get("errors") and record["score"]["pass"] else ""
-    print(f"{mark}  {q['id']:<18} {record['score']['why']}{fixes}", flush=True)
+    planned = f" [plan: {plan.mode}]" if plan is not None else ""
+    print(f"{mark}  {q['id']:<18} {record['score']['why']}{fixes}{planned}", flush=True)
     return record
 
 

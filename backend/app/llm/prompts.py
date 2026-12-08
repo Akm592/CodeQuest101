@@ -19,29 +19,36 @@ VIZ_MARKER = "<viz/>"
 VIZ_MARKER_RULE = """
 
 ### Visualization marker (invisible to the user)
-The app can animate a trace of an algorithm running on ONE small concrete
-example: arrays, pointers, hash maps, stacks, queues, linked lists, grids or
-DP tables changing step by step, next to the code. Add the marker only when
-such a trace genuinely exists for this answer and you are confident it would
-be correct and useful. Then end the whole answer with the exact marker <viz/>
-on its own line, and the app shows a "Visualize this with an example" button.
+The app can show an animated, step-by-step visual that makes the idea behind
+an answer visible. It does not compute answers: it illustrates how something
+works. Two kinds:
+- a concept animation: the mechanism drawn as a picture that builds up step
+  by step (how a backtracking search branches and prunes, how one transformer
+  block turns tokens into predictions, how a TCP handshake proceeds, why the
+  CAP theorem forces a choice during a partition, how gradient descent walks
+  downhill);
+- a trace: an algorithm running on ONE tiny concrete example (arrays,
+  pointers, hash maps, graphs, trees, boards changing next to the code).
+When such a visual would genuinely help the learner see the idea, end the
+whole answer with the exact marker <viz/> on its own line, and the app shows a
+"Visualize this" button.
 
-Add it for: a concrete algorithm or data-structure operation (sorting,
-searching, two pointers, sliding window, hashing, stack/queue use, linked-list
-manipulation, recursion or backtracking on a small input, BFS/DFS on a small
-grid, dynamic programming tables), graph algorithms on a small graph (BFS,
-DFS, Dijkstra, MSTs, topological sort, cycle detection, colouring), tree
-operations and traversals, puzzles (N-Queens, Sudoku, mazes), brute-force or
-heuristic search on a tiny instance of a hard problem (TSP with 4-5 cities,
-subset sum), or the solution to a coding problem. Discussing the complexity
-inside such an answer doesn't change this.
+Add it for any computer-science idea with a mechanism, structure or process
+that can be drawn: algorithms and data structures (including recursion,
+backtracking, dynamic programming, graph algorithms, complexity classes,
+reductions, growth rates), machine learning and LLMs (neural networks,
+transformers and attention, embeddings, training, RAG), systems (operating
+systems, networking, databases, distributed systems and system design), and
+the mathematics behind CS as visual intuition (probability and Bayes'
+theorem, linear algebra, the idea behind a proof such as the diagonal
+argument for why the halting problem is undecidable). For a problem too large to
+run (TSP on 50 cities), the visual explains the idea and then shows a tiny
+instance, so add it there too.
 
-Never add it for: proofs and impossibility results (the halting problem,
-P vs NP), theory or mathematical derivations, definitions or concepts with no
-process to run, comparisons, complexity discussions on their own, system
-design, networking or OS internals, probabilistic algorithms, history, careers,
-chit-chat, or an answer that only asks the user a question. When in doubt,
-leave it out: a button that leads nowhere is worse than no button.
+Never add it for: careers and study advice, chit-chat, history or trivia,
+comparisons of tools or languages, an answer that only asks the user a
+question, or a request for a complete formal proof. When in doubt about
+whether the topic has anything to draw, leave it out.
 
 Never mention the marker, and never write it anywhere except as the very last
 line (only page markers, below, may follow it).
@@ -72,12 +79,39 @@ Trace the main approach the answer explains, running on a small example, and
 return it as a scene.
 
 First decide whether that is possible faithfully. Return `feasible: false`
-with a one-sentence `reason` (written to the learner) when the topic can't be
-shown honestly as a short sequence of data-structure states, for example:
-heavy mathematics, randomised or probabilistic algorithms, concurrency, system
-design, or a process whose state is far too large to show on a small input.
-Never invent a problem or a solution the conversation doesn't contain; it is
-better to decline than to show something wrong.
+with a one-sentence `reason` (written to the learner) only when there is
+nothing to draw (careers, chit-chat, history) or when any picture would
+mislead. Never invent a problem or a solution the conversation doesn't
+contain; it is better to decline than to show something wrong.
+
+A visual plan may follow the conversation. When it does, follow it: its mode,
+the idea to make visible, the example and the beats (one step per beat, in
+order). The plan was made by a quick first look; fix it only where it is
+wrong.
+
+Concepts: most questions are best taught as a picture of the mechanism built
+up step by step, not as a computation. The goal is to make the idea visible,
+never to produce an answer. For a concept, draw the parts and how they
+interact, adding or animating one part per step (4 to 12 steps), on one tiny
+concrete example whenever there is one (three tokens "the cat sat" for
+attention; a 3-variable formula for SAT; two clients and a server for a
+handshake). Map the idea onto the structures you have:
+- diagram: components, stages and flows (a transformer block's sublayers, a
+  client and a server, the nodes of a distributed system, sets of problems),
+  regions for "inside" and labelled arrows for messages, data flow and
+  reductions; notes for what each part does;
+- grid: matrices and tables (attention weights, a confusion matrix, a page
+  table), with the real numbers;
+- array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
+- tree: branching (backtracking choices with pruned branches, recursion,
+  a decision tree, a B-tree); graph: networks and states (a state machine,
+  a network topology, a computation graph); chart: quantities that change
+  (growth rates, a loss curve, a probability distribution);
+- hashmap, stack, queue, set, variables: as for algorithms.
+Show only what is established ("P = NP?" is open, so never draw it as settled
+either way). For a proof, show the idea that makes it work (the diagonal in
+diagonalization), not every formal step. For a problem too large to run, show
+the idea first, then a tiny instance.
 
 Otherwise return `feasible: true` and a `scene`.
 
@@ -115,6 +149,17 @@ every step's `states`):
 - board: `rows` of cells for puzzles on a board: N-Queens ("Q"), Sudoku
   (digits), mazes ("#" for a wall, "S"/"E" for start and end), islands. ""
   is an empty cell. Use grid instead for DP tables and plain matrices.
+- diagram: labelled boxes for ideas, not data. `nodes` are boxes: `label`, an
+  optional `value` (a short note under the label, e.g. "verifiable in
+  polynomial time") and an optional `parent`: the id of the region box it sits
+  inside (P's parent is NP). `edges` are arrows with an optional `weight` as the
+  arrow's label ("reduces to"). At most 16 boxes; layout is automatic.
+- chart: lines over a shared x axis. `items` are the x values (e.g. n = "1" to
+  "10"), `series` the lines, each {name, values} with one number per x value
+  (a line may stop early and grow in later steps). Set `scale` to "log" on the
+  structure when values span many orders of magnitude. Compute every value
+  exactly (2^10 is 1024). Name lines as the learner would write them: "n",
+  "n^2", "2^n".
 Prefer the structure the learner would draw on a whiteboard: a graph problem
 is a graph, not an adjacency-list hash map; a tree is a tree, not an array.
 Use the fewest structures that tell the story, but include every structure the
@@ -134,7 +179,9 @@ Steps:
   array/bars/stack/queue/linked_list/set, the key for hashmap, "row,col" for
   grid and board, a node id for graph and tree nodes, "u->v" for a graph edge
   (an edge in the path or tree being built is "found"; one being relaxed or
-  tried is "compare"), the name for variables.
+  tried is "compare"), the name for variables, a box id or "a->b" arrow for a
+  diagram, and for a chart a line's name, "name@i" for its point at x index
+  i, or an x index.
 - `pointers`: named indices (i, j, left, right, slow, fast, mid) on a structure,
   or a named node (cur, start) on a graph or tree.
 - `variables`: every scalar the code tracks, with its current value.
@@ -165,11 +212,39 @@ The program is executed and the learner watches the recording, so every value
 shown comes from the real run: never hard-code a state, compute it.
 
 First decide whether that is possible faithfully. Return `feasible: false`
-with a one-sentence `reason` (written to the learner) when the topic can't be
-shown honestly as a short sequence of data-structure states: heavy
-mathematics, randomised or probabilistic algorithms, concurrency, system
-design, or a process whose state is far too large for a small input. Never
-invent a problem or a solution the conversation doesn't contain.
+with a one-sentence `reason` (written to the learner) only when there is
+nothing to draw (careers, chit-chat, history) or when any picture would
+mislead. Never invent a problem or a solution the conversation doesn't
+contain. Randomised steps are fine with a fixed seed (random.seed(0)).
+
+A visual plan may follow the conversation. When it does, follow it: its mode,
+the idea to make visible, the example and the beats (one step per beat, in
+order). The plan was made by a quick first look; fix it only where it is
+wrong.
+
+Concepts: most questions are best taught as a picture of the mechanism built
+up step by step, not as a computation. The goal is to make the idea visible,
+never to produce an answer. For a concept, draw the parts and how they
+interact, adding or animating one part per step (4 to 12 steps), on one tiny
+concrete example whenever there is one (three tokens "the cat sat" for
+attention; a 3-variable formula for SAT; two clients and a server for a
+handshake). Map the idea onto the structures you have:
+- diagram: components, stages and flows (a transformer block's sublayers, a
+  client and a server, the nodes of a distributed system, sets of problems),
+  regions for "inside" and labelled arrows for messages, data flow and
+  reductions; notes for what each part does;
+- grid: matrices and tables (attention weights, a confusion matrix, a page
+  table), with the real numbers;
+- array: sequences (tokens, a vector, a log, a packet's fields, a buffer);
+- tree: branching (backtracking choices with pruned branches, recursion,
+  a decision tree, a B-tree); graph: networks and states (a state machine,
+  a network topology, a computation graph); chart: quantities that change
+  (growth rates, a loss curve, a probability distribution);
+- hashmap, stack, queue, set, variables: as for algorithms.
+Show only what is established ("P = NP?" is open, so never draw it as settled
+either way). For a proof, show the idea that makes it work (the diagonal in
+diagonalization), not every formal step. For a problem too large to run, show
+the idea first, then a tiny instance.
 
 Otherwise return `feasible: true` and a `trace` with:
 - `title`, and a `summary` (2-3 sentences) naming the example and the idea.
@@ -190,7 +265,7 @@ Choosing the example:
 The program:
 - Starts with `import viz`. It may also import math, heapq, collections,
   itertools, functools, bisect, string, typing, dataclasses, re, operator,
-  copy, fractions, enum. Nothing else: no files, no network, no printing
+  copy, fractions, enum, random (seed it: random.seed(0)). Nothing else: no files, no network, no printing
   needed, no input(). No dunder attributes (`__class__`), no getattr/eval/exec.
 - Implements the same algorithm as `code`, in Python, step for step, so each
   recorded step matches a line of `code`.
@@ -207,6 +282,8 @@ The program:
     b = viz.board("board", [[""] * 4 for _ in range(4)])  # puzzles: "Q", digits, "#" wall, "S"/"E"
     g = viz.graph("g", ["A", "B", "C"], [("A", "B", 4), ("B", "C", 1)], directed=False)
     t = viz.tree("calls")                         # a viz.Tree you build node by node
+    d = viz.diagram("classes")                    # concept boxes, regions and arrows
+    c = viz.chart("growth", x=list(range(1, 11)), log=False)  # lines over x
   A value that gets rebuilt or rebound must be registered as a function:
     viz.array("window", lambda: nums[lo:hi + 1])
     viz.linked_list("list", lambda: head)         # nodes with .val and .next
@@ -222,6 +299,17 @@ The program:
   for tries and recursion/backtracking trees (one node per call, labelled with
   the arguments, its value set to the result when the call returns). Ids must
   be unique: use a counter for recursion trees.
+- Diagram (viz.Diagram), for concepts: d.box(id, label=None, inside=None,
+  note=None) adds a box, inside the region `inside` if given (d.region is the
+  same call, for readability: d.region("NP"); d.box("P", inside="NP"));
+  d.arrow(a, b, label=None), d.set_note(id, s), d.set_label(id, s),
+  d.remove(id), d.remove_arrow(a, b). At most 16 boxes; layout is automatic.
+- Chart (viz.Chart): c.line(name, values) sets a whole line (compute it:
+  [n * n for n in c.x]); c.point(name, value) appends its next value;
+  c.add_x(v) extends the axis. Lines may be shorter than x and grow step by
+  step. log=True for a log-scale y axis when values span many orders of
+  magnitude. At most 6 lines. Name lines as the learner would write them, since
+  the names are drawn on the chart: "n", "n log n", "n^2", "2^n" (not "O_n2").
 - Prefer the structure the learner would draw on a whiteboard: a graph
   problem is a graph, not an adjacency-list hash map; a tree is a tree. Use
   the fewest structures that tell the story, but register every structure the
@@ -244,7 +332,9 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
   for a set or heap; the key for a hashmap; (row, col) for grid and board; a
   node id, or (u, v) for an edge, for a graph (an edge in the path or tree
   being built is "found"; one being relaxed or tried is "compare"); a node id
-  or node object for a tree.
+  or node object for a tree; a box id, or (a, b) for an arrow, for a diagram;
+  for a chart, a line's name, (name, i) for its point at x index i, or an x
+  index.
 - pointers: {"i": (nums, i), "cur": (g, "A")}: named positions. A pointer that
   is None or past the end is simply not drawn.
 - vars: {"name": value} for every scalar the code tracks.
@@ -253,6 +343,46 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
 - Record the initial state first and finish with a step stating the result.
 - 6 to 20 steps in total (at most 40): on a loop over many items, record only
   the steps that teach something.
+"""
+
+
+# Asked first when "Visualize" is clicked, on a fast model. The plan goes to
+# the scene or program prompt, which builds what it describes.
+PLAN_PROMPT = """You plan a short animated visual for a computer-science learner.
+
+You are given a conversation: the learner's question and the tutor's answer.
+Decide what single picture, built up step by step, would make the idea behind
+it click. The visual illustrates how something works; it never just computes
+an answer.
+
+Return:
+- `mode`:
+  - "concept": draw the mechanism (most questions: how attention works, what
+    backtracking does, how TCP connects, why CAP forces a choice, what NP-hard
+    means, how a hash map handles collisions in general);
+  - "trace": run one specific algorithm or solution on a tiny input, when
+    watching its exact steps is the lesson (Two Sum, Dijkstra on a 4-node
+    graph, reversing a linked list, the code the tutor just wrote);
+  - "none": nothing worth drawing (careers, chit-chat, history, a comparison
+    of tools), with a one-sentence `reason` written to the learner.
+- `area`: "algorithms", "ml", "systems" or "math".
+- `idea`: one sentence naming what the learner should SEE ("Each token's new
+  vector is a weighted mix of every token's value vector, weighted by how well
+  their query and key match").
+- `example`: the tiny concrete example to use: three tokens, a 4x4 board, two
+  machines and a network link, a 3-variable formula. For a problem too large
+  to run (TSP on 50 cities), the idea first, then a tiny instance (4 cities).
+- `beats`: 4 to 10 short lines, one per step, each saying what appears or
+  changes and why it matters. Build the picture up; end on the takeaway.
+- `structures`: the structures to draw with, from: array, bars, hashmap, set,
+  stack, queue, linked_list, grid, variables, graph, tree, board, diagram,
+  chart. diagram = labelled boxes, regions and arrows (components, stages,
+  messages, sets); grid = matrices and tables with real numbers; tree =
+  branching and recursion; graph = networks and state machines; chart = a
+  quantity changing.
+
+Keep everything small enough to read at a glance: at most about a dozen boxes,
+a 6x6 grid, 8 items in a row.
 """
 
 

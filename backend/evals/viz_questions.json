@@ -34,9 +34,20 @@
  {"id": "p-vs-np", "category": "concept", "question": "What is the difference between P, NP, NP-complete and NP-hard?", "expect": "concept", "wants": ["diagram"]},
  {"id": "reduction", "category": "concept", "question": "What does it mean to reduce one problem to another?", "expect": "concept", "wants": ["diagram"]},
  {"id": "big-o-growth", "category": "concept", "question": "Compare how O(n), O(n^2) and O(2^n) grow", "expect": "concept", "wants": ["chart"]},
- {"id": "halting", "category": "decline", "question": "Prove the halting problem is undecidable", "expect": "decline", "wants": []},
- {"id": "cap-theorem", "category": "decline", "question": "Explain the CAP theorem", "expect": "decline", "wants": []},
+ {"id": "halting", "category": "concept", "question": "Prove the halting problem is undecidable", "expect": "concept", "wants": ["diagram", "grid", "tree"]},
+ {"id": "cap-theorem", "category": "concept", "question": "Explain the CAP theorem", "expect": "concept", "wants": ["diagram", "graph"]},
  {"id": "careers", "category": "decline", "question": "Should I learn Java or Python for interviews?", "expect": "decline", "wants": []},
  {"id": "quicksort-random", "category": "array", "question": "Explain quicksort on [3,6,1,8,2,9,4]", "expect": "scene", "wants": ["bars", "array"]},
- {"id": "lru-cache", "category": "design", "question": "How does an LRU cache with capacity 2 handle put(1), put(2), get(1), put(3)?", "expect": "scene", "wants": ["hashmap", "linked_list"]}
+ {"id": "lru-cache", "category": "design", "question": "How does an LRU cache with capacity 2 handle put(1), put(2), get(1), put(3)?", "expect": "scene", "wants": ["hashmap", "linked_list"]},
+ {"id": "transformer-block", "category": "ml", "question": "How does one transformer block process a sentence?", "expect": "concept", "wants": ["diagram", "grid", "array"]},
+ {"id": "self-attention", "category": "ml", "question": "Explain self-attention with a small example", "expect": "concept", "wants": ["grid", "diagram"]},
+ {"id": "rag", "category": "ml", "question": "How does retrieval-augmented generation work?", "expect": "concept", "wants": ["diagram", "array"]},
+ {"id": "gradient-descent", "category": "ml", "question": "How does gradient descent find the minimum of a loss?", "expect": "concept", "wants": ["chart", "diagram"]},
+ {"id": "backtracking-idea", "category": "concept", "question": "Conceptually, how does backtracking branch and prune?", "expect": "concept", "wants": ["tree"]},
+ {"id": "tcp-handshake", "category": "systems", "question": "How does the TCP three-way handshake work?", "expect": "concept", "wants": ["diagram", "graph"]},
+ {"id": "consistent-hashing", "category": "systems", "question": "How does consistent hashing spread keys across servers?", "expect": "concept", "wants": ["diagram", "graph", "array"]},
+ {"id": "paging", "category": "systems", "question": "How does virtual memory paging translate an address?", "expect": "concept", "wants": ["diagram", "grid", "array", "hashmap"]},
+ {"id": "bayes", "category": "math", "question": "Explain Bayes' theorem intuitively", "expect": "concept", "wants": ["diagram", "grid", "chart"]},
+ {"id": "tsp-50", "category": "np", "question": "How would you approach TSP for 50 cities?", "expect": "concept", "wants": ["graph", "tree", "diagram", "chart"]},
+ {"id": "history", "category": "decline", "question": "Who invented the transistor?", "expect": "decline", "wants": []}
 ]

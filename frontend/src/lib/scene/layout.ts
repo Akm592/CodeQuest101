@@ -242,14 +242,21 @@ export function graphLayout(
 // Trees
 // ---------------------------------------------------------------------------
 
-const TREE_DX = 52;
+const TREE_GAP = 14; // between neighbouring nodes
 const TREE_DY = 72;
+const TREE_PAD = 22; // around the drawing, for badges and pointer tags
+
+/** How wide a node is drawn: a circle for short labels, a pill for longer ones (as renderers-graph draws them). */
+export function nodeWidth(text: string): number {
+  return text.length <= 3 ? NODE_RADIUS * 2 : Math.min(140, text.length * 8 + 18);
+}
 
 /**
  * Tidy positions for one step's tree (or forest). Binary trees (any node with
  * a `side`) are placed in order, so a left child is always left of its parent
  * and a lone right child sits to the right; other trees centre each parent
- * over its children.
+ * over its children. Spacing follows each node's drawn width, so long labels
+ * ("[2, 5] (pruned)") never overlap.
  */
 export function treeLayout(nodes: GraphNode[]): Layout {
   const known = new Set(nodes.map((n) => n.id));
@@ -260,12 +267,19 @@ export function treeLayout(nodes: GraphNode[]): Layout {
     else roots.push(node);
   }
   const binary = nodes.some((n) => n.side !== undefined);
+  const width = (n: GraphNode) => nodeWidth(n.label ?? n.id);
   const raw = new Map<string, Point>();
   const visiting = new Set<string>();
-  let next = 0;
+  let cursor = 0; // the left edge of the next free slot
+
+  const slot = (node: GraphNode): number => {
+    const x = cursor + width(node) / 2;
+    cursor += width(node) + TREE_GAP;
+    return x;
+  };
 
   const place = (node: GraphNode, depth: number): number => {
-    if (visiting.has(node.id) || raw.has(node.id)) return raw.get(node.id)?.x ?? next; // cycle guard
+    if (visiting.has(node.id) || raw.has(node.id)) return raw.get(node.id)?.x ?? cursor; // cycle guard
     visiting.add(node.id);
     const kids = children.get(node.id)!;
     let x: number;
@@ -273,26 +287,35 @@ export function treeLayout(nodes: GraphNode[]): Layout {
       const left = kids.find((k) => k.side === "left") ?? (kids.length === 2 && !kids[0].side ? kids[0] : undefined);
       const right = kids.find((k) => k !== left && k.side !== "left");
       if (left) place(left, depth + 1);
-      x = next++;
+      x = slot(node);
       if (right) place(right, depth + 1);
     } else if (kids.length === 0) {
-      x = next++;
+      x = slot(node);
     } else {
       const xs = kids.map((k) => place(k, depth + 1));
       x = (Math.min(...xs) + Math.max(...xs)) / 2;
+      // A parent wider than its children's span must not overlap the slot after them.
+      cursor = Math.max(cursor, x + width(node) / 2 + TREE_GAP);
     }
-    raw.set(node.id, { x: x * TREE_DX, y: depth * TREE_DY });
+    raw.set(node.id, { x, y: depth * TREE_DY });
     visiting.delete(node.id);
     return x;
   };
 
   for (const root of roots) {
     place(root, 0);
-    next += 0.5; // a little air between trees of a forest
+    cursor += TREE_GAP * 2; // a little air between trees of a forest
   }
   // Nodes caught in a parent cycle never get reached from a root; place them at the end.
-  for (const node of nodes) if (!raw.has(node.id)) raw.set(node.id, { x: next++ * TREE_DX, y: 0 });
-  return fit(raw, Infinity, Infinity, 1);
+  for (const node of nodes) if (!raw.has(node.id)) raw.set(node.id, { x: slot(node), y: 0 });
+
+  if (raw.size === 0) return { positions: raw, width: 2 * TREE_PAD, height: 2 * TREE_PAD };
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const left = Math.min(...[...raw].map(([id, p]) => p.x - width(byId.get(id)!) / 2));
+  const right = Math.max(...[...raw].map(([id, p]) => p.x + width(byId.get(id)!) / 2));
+  const bottom = Math.max(...[...raw.values()].map((p) => p.y));
+  const positions = new Map([...raw].map(([id, p]) => [id, { x: p.x - left + TREE_PAD, y: p.y + PAD }]));
+  return { positions, width: right - left + 2 * TREE_PAD, height: bottom + 2 * PAD };
 }
 
 /** The edges of a tree, parent to child, for one step. */
