@@ -22,6 +22,7 @@ structure that exists"), so ``Scene`` checks those itself and the API retries
 once with the error message if a generated scene fails.
 """
 
+import math
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
@@ -41,6 +42,8 @@ StructureType = Literal[
     "graph",       # nodes and edges, laid out automatically (or at given x, y)
     "tree",        # rooted tree: each node names its parent
     "board",       # puzzle board: N-Queens, Sudoku, mazes, islands
+    "diagram",     # concept boxes nested in regions, with labelled arrows
+    "chart",       # numeric lines over a shared x axis
 ]
 
 HighlightRole = Literal[
@@ -70,6 +73,7 @@ class GridRow(BaseModel):
 
 
 GraphLayout = Literal["auto", "layered", "circle", "coords"]
+ChartScale = Literal["linear", "log"]
 
 
 class StructureSpec(BaseModel):
@@ -83,6 +87,9 @@ class StructureSpec(BaseModel):
         default=None,
         description="graph: 'auto' (default), 'layered' for DAGs and dependency orders, 'circle', "
         "or 'coords' when every node gives x and y (cities on a map).",
+    )
+    scale: Optional[ChartScale] = Field(
+        default=None, description="chart: 'linear' (default) or 'log' when values span many orders of magnitude."
     )
 
 
@@ -110,6 +117,13 @@ class Edge(BaseModel):
     weight: Optional[str] = Field(default=None, description="Weight or cost label, e.g. '4'.")
 
 
+class Series(BaseModel):
+    """One line of a chart: a number per x value, in order (it may stop early)."""
+
+    name: str = Field(description="Legend name, e.g. 'n^2'.")
+    values: List[str] = Field(description="Numbers as strings, one per x value from the first.")
+
+
 class StructureState(BaseModel):
     """The contents of one structure at one step. Use the field matching its type."""
 
@@ -123,8 +137,17 @@ class StructureState(BaseModel):
         default=None,
         description="grid/board: rows of cells. board cells: '' empty, '#' wall, else the piece or digit.",
     )
-    nodes: Optional[List[Node]] = Field(default=None, description="graph/tree: every node present now.")
-    edges: Optional[List[Edge]] = Field(default=None, description="graph: every edge present now.")
+    nodes: Optional[List[Node]] = Field(
+        default=None,
+        description="graph/tree: every node present now. diagram: every box; `parent` is the region it sits "
+        "inside, `value` a short note under the label.",
+    )
+    edges: Optional[List[Edge]] = Field(
+        default=None, description="graph: every edge present now. diagram: arrows; `weight` is the arrow's label."
+    )
+    series: Optional[List[Series]] = Field(
+        default=None, description="chart: the lines. `items` holds the x-axis values."
+    )
 
 
 class Highlight(BaseModel):
@@ -133,7 +156,8 @@ class Highlight(BaseModel):
     structure: str
     target: str = Field(
         description="array/bars/stack/queue/linked_list/set: index as a string. "
-        "hashmap: the key. grid/board: 'row,col'. graph/tree: a node id, or 'u->v' for an edge. "
+        "hashmap: the key. grid/board: 'row,col'. graph/tree/diagram: a node or box id, or 'u->v' for an "
+        "edge or arrow. chart: a line name, 'name@i' for one point, or an x index. "
         "variables: the variable name."
     )
     role: HighlightRole
@@ -285,17 +309,26 @@ class Scene(BaseModel):
         return self
 
 
-_FIELD_FOR = {"hashmap": "entries", "grid": "rows", "board": "rows", "graph": "nodes", "tree": "nodes"}
+_FIELD_FOR = {
+    "hashmap": "entries", "grid": "rows", "board": "rows", "graph": "nodes", "tree": "nodes",
+    "diagram": "nodes", "chart": "series",
+}
 MAX_NODES = 40
+MAX_DIAGRAM_BOXES = 16
+MAX_SERIES = 6
 
 
 def _repair_nodes(kind: str, state: "StructureState", n: int, repairs: List[str]) -> None:
     """Drop duplicate nodes, edges between missing nodes, and parents that don't exist."""
-    if kind not in ("graph", "tree") or state.nodes is None:
+    if kind == "chart":
+        _repair_chart(state, n, repairs)
         return
-    if len(state.nodes) > MAX_NODES:
-        repairs.append(f"step {n}: truncated '{state.structure}' to {MAX_NODES} nodes")
-        state.nodes = state.nodes[:MAX_NODES]
+    if kind not in ("graph", "tree", "diagram") or state.nodes is None:
+        return
+    limit = MAX_DIAGRAM_BOXES if kind == "diagram" else MAX_NODES
+    if len(state.nodes) > limit:
+        repairs.append(f"step {n}: truncated '{state.structure}' to {limit} nodes")
+        state.nodes = state.nodes[:limit]
     seen: set = set()
     unique = []
     for node in state.nodes:
@@ -305,16 +338,64 @@ def _repair_nodes(kind: str, state: "StructureState", n: int, repairs: List[str]
         seen.add(node.id)
         unique.append(node)
     state.nodes = unique
-    if kind == "graph":
+    if kind in ("graph", "diagram"):
         kept = [e for e in state.edges or [] if e.source in seen and e.target in seen]
         if state.edges is not None and len(kept) != len(state.edges):
             repairs.append(f"step {n}: dropped edges of '{state.structure}' naming missing nodes")
         state.edges = kept
-    else:
+    if kind in ("tree", "diagram"):
         for node in state.nodes:
             if node.parent is not None and (node.parent not in seen or node.parent == node.id):
                 repairs.append(f"step {n}: node '{node.id}' names a missing parent; drawn as a root")
                 node.parent = None
+        _break_parent_cycles(state, n, repairs)
+
+
+def _break_parent_cycles(state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Draw a node that is (through others) its own ancestor as a root instead."""
+    parent = {node.id: node.parent for node in state.nodes or []}
+    for node in state.nodes or []:
+        seen = {node.id}
+        up = node.parent
+        while up is not None:
+            if up in seen:
+                repairs.append(f"step {n}: '{node.id}' is inside itself; drawn at the top level")
+                node.parent = None
+                parent[node.id] = None
+                break
+            seen.add(up)
+            up = parent.get(up)
+
+
+def _repair_chart(state: "StructureState", n: int, repairs: List[str]) -> None:
+    """Cap the axis and the lines; drop lines that hold anything but finite numbers."""
+    if state.series is None:
+        return
+    if state.items is None:
+        state.items = [str(i + 1) for i in range(max((len(s.values) for s in state.series), default=0))]
+        repairs.append(f"step {n}: chart '{state.structure}' had no x values; numbered them")
+    if len(state.items) > MAX_ITEMS:
+        state.items = state.items[:MAX_ITEMS]
+        repairs.append(f"step {n}: truncated '{state.structure}' to {MAX_ITEMS} x values")
+    kept = []
+    for series in state.series[:MAX_SERIES]:
+        if not all(_is_finite(v) for v in series.values):
+            repairs.append(f"step {n}: dropped line '{series.name}' of '{state.structure}': not all numbers")
+            continue
+        if len(series.values) > len(state.items):
+            series.values = series.values[: len(state.items)]
+            repairs.append(f"step {n}: cut line '{series.name}' to the x axis")
+        kept.append(series)
+    if len(state.series) > MAX_SERIES:
+        repairs.append(f"step {n}: kept the first {MAX_SERIES} lines of '{state.structure}'")
+    state.series = kept
+
+
+def _is_finite(value: str) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except ValueError:
+        return False
 
 
 def _is_number(value: str) -> bool:
@@ -332,8 +413,10 @@ def _has_contents(kind: str, state: "StructureState") -> bool:
         return state.entries is not None
     if kind in ("grid", "board"):
         return state.rows is not None
-    if kind in ("graph", "tree"):
+    if kind in ("graph", "tree", "diagram"):
         return state.nodes is not None
+    if kind == "chart":
+        return state.series is not None
     return state.items is not None
 
 

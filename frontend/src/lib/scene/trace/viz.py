@@ -37,6 +37,9 @@ MAX_STEPS = 40
 MAX_ITEMS = 40
 MAX_NODES = 40
 MAX_TEXT = 400
+MAX_DIAGRAM_BOXES = 16
+MAX_SERIES = 6
+INF = float("inf")
 ROLES = ("current", "compare", "swap", "found", "visited", "window")
 
 
@@ -237,6 +240,112 @@ class Tree:
         return list(self._nodes)
 
 
+class Diagram:
+    """Labelled boxes, regions that hold boxes, and arrows between them.
+
+    For ideas rather than data: how P, NP and NP-complete nest, which problem
+    reduces to which, the parts of a system. Positions are computed by the app.
+    """
+
+    def __init__(self):
+        self._nodes = {}
+        self._arrows = []
+
+    def box(self, id, label=None, inside=None, note=None):
+        """A box, optionally inside a region (any box that others are put inside)."""
+        if id in self._nodes:
+            raise VizError(f"diagram already has a box {id!r}; ids must be unique")
+        if inside is not None and inside not in self._nodes:
+            raise VizError(f"diagram has no region {inside!r} for {id!r}; add the region first")
+        self._nodes[id] = {"label": label, "parent": inside, "note": note}
+        return id
+
+    region = box
+
+    def _node(self, id):
+        if id not in self._nodes:
+            raise VizError(f"diagram has no box {id!r} (boxes: {', '.join(map(fmt, self._nodes))})")
+        return self._nodes[id]
+
+    def arrow(self, a, b, label=None):
+        """An arrow from a to b, e.g. a reduction, with an optional label."""
+        self._node(a)
+        self._node(b)
+        if a == b:
+            raise VizError("an arrow needs two different boxes")
+        if self.has_arrow(a, b):
+            raise VizError(f"diagram already has an arrow {fmt(a)}->{fmt(b)}")
+        self._arrows.append([a, b, label])
+
+    def has_arrow(self, a, b):
+        return any(x == a and y == b for x, y, _ in self._arrows)
+
+    def remove_arrow(self, a, b):
+        if not self.has_arrow(a, b):
+            raise VizError(f"diagram has no arrow {fmt(a)}->{fmt(b)}")
+        self._arrows = [e for e in self._arrows if not (e[0] == a and e[1] == b)]
+
+    def remove(self, id):
+        """Remove a box, everything inside it, and every arrow touching them."""
+        self._node(id)
+        doomed = {id}
+        changed = True
+        while changed:
+            changed = False
+            for k, n in self._nodes.items():
+                if k not in doomed and n["parent"] in doomed:
+                    doomed.add(k)
+                    changed = True
+        for k in doomed:
+            del self._nodes[k]
+        self._arrows = [e for e in self._arrows if e[0] not in doomed and e[1] not in doomed]
+
+    def set_note(self, id, note):
+        """The small text under a box's label; None clears it."""
+        self._node(id)["note"] = note
+
+    def set_label(self, id, label):
+        self._node(id)["label"] = label
+
+    @property
+    def boxes(self):
+        return list(self._nodes)
+
+    @property
+    def arrows(self):
+        return [tuple(e) for e in self._arrows]
+
+
+class Chart:
+    """Lines over a shared x axis: how running times grow, a value over time."""
+
+    def __init__(self, x=()):
+        self.x = list(x)
+        self._series = {}
+
+    def line(self, name, values=()):
+        """Set a whole line (it may be shorter than x and grow with point())."""
+        self._series[name] = list(values)
+        return self._series[name]
+
+    def point(self, name, value):
+        """Append the next value of a line, creating it if needed."""
+        self._series.setdefault(name, []).append(value)
+
+    def add_x(self, value):
+        """Extend the x axis by one value."""
+        self.x.append(value)
+
+    def remove(self, name):
+        if name not in self._series:
+            raise VizError(f"chart has no line {name!r}")
+        del self._series[name]
+
+    @property
+    def names(self):
+        return list(self._series)
+
+
 class Heap:
     """A min-heap (priority queue), shown smallest first."""
 
@@ -316,6 +425,10 @@ class _Structure:
             return self._graph(value)
         if k == "tree":
             return self._tree(value)
+        if k == "diagram":
+            return self._diagram(value)
+        if k == "chart":
+            return self._chart(value)
         raise VizError(f"unknown structure type {k!r}")
 
     def _cap(self, items):
@@ -417,6 +530,46 @@ class _Structure:
         self.objects = objects
         return {"nodes": self._cap_nodes(nodes)}
 
+    def _diagram(self, d):
+        if not isinstance(d, Diagram):
+            raise VizError(f"diagram '{self.id}' must be made with viz.diagram")
+        if len(d._nodes) > MAX_DIAGRAM_BOXES:
+            raise VizError(f"diagram '{self.id}' has {len(d._nodes)} boxes; keep it to {MAX_DIAGRAM_BOXES}")
+        nodes = []
+        for k, n in d._nodes.items():
+            node = {"id": fmt(k), "label": fmt(n["label"] if n["label"] is not None else k)}
+            if n["parent"] is not None:
+                node["parent"] = fmt(n["parent"])
+            if n["note"] is not None:
+                node["value"] = _text(n["note"])[:80]
+            nodes.append(node)
+        edges = []
+        for a, b, label in d._arrows:
+            edge = {"source": fmt(a), "target": fmt(b)}
+            if label is not None:
+                edge["weight"] = _text(label)[:40]
+            edges.append(edge)
+        return {"nodes": nodes, "edges": edges}
+
+    def _chart(self, c):
+        if not isinstance(c, Chart):
+            raise VizError(f"chart '{self.id}' must be made with viz.chart")
+        if len(c.x) > MAX_ITEMS:
+            raise VizError(f"chart '{self.id}' has {len(c.x)} x values; keep it to {MAX_ITEMS}")
+        if len(c._series) > MAX_SERIES:
+            raise VizError(f"chart '{self.id}' has {len(c._series)} lines; keep it to {MAX_SERIES}")
+        series = []
+        for name, values in c._series.items():
+            if len(values) > len(c.x):
+                raise VizError(
+                    f"line {name!r} of chart '{self.id}' has {len(values)} values but x has {len(c.x)}"
+                )
+            for v in values:
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (INF, -INF):
+                    raise VizError(f"line {name!r} of chart '{self.id}' must hold finite numbers, found {v!r}")
+            series.append({"name": fmt(name), "values": [fmt(v) for v in values]})
+        return {"items": [fmt(x) for x in c.x], "series": series}
+
     def _cap_nodes(self, nodes):
         if len(nodes) > MAX_NODES:
             raise VizError(f"tree '{self.id}' has {len(nodes)} nodes; keep it to {MAX_NODES}")
@@ -479,6 +632,33 @@ class _Structure:
             if len(matches) == 1:
                 return self.object_ids[id(matches[0])]
             raise VizError(f"{target!r} is not a node of tree '{self.id}' right now; pass the node object")
+        if k == "diagram":
+            ids = {n["id"] for n in state["nodes"]}
+            if isinstance(target, (tuple, list)) and len(target) == 2:
+                a, b = target
+                if not self.current().has_arrow(a, b):
+                    raise VizError(f"diagram '{self.id}' has no arrow {fmt(a)}->{fmt(b)}")
+                return f"{fmt(a)}->{fmt(b)}"
+            if fmt(target) not in ids:
+                raise VizError(f"diagram '{self.id}' has no box {target!r} right now")
+            return fmt(target)
+        if k == "chart":
+            names = [x["name"] for x in state["series"]]
+            if isinstance(target, (tuple, list)) and len(target) == 2:
+                name, i = target
+                if fmt(name) not in names:
+                    raise VizError(f"chart '{self.id}' has no line {name!r}")
+                values = state["series"][names.index(fmt(name))]["values"]
+                if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(values):
+                    raise VizError(f"line {name!r} of chart '{self.id}' has no point {i!r}")
+                return f"{fmt(name)}@{i}"
+            if isinstance(target, str) and target in names:
+                return target
+            if isinstance(target, int) and not isinstance(target, bool) and 0 <= target < len(state["items"]):
+                return str(target)
+            raise VizError(
+                f"target in chart '{self.id}' is a line name, (line, index) for a point, or an x index; not {target!r}"
+            )
         raise VizError(f"'{self.id}' can't be highlighted")
 
 
@@ -593,6 +773,27 @@ def tree(name, root=None, label=None):
     return t
 
 
+def diagram(name, label=None):
+    """A new viz.Diagram: box(id, label, inside, note), arrow(a, b, label).
+
+    Target: a box id, or (a, b) for an arrow.
+    """
+    d = Diagram()
+    _register(name, "diagram", d, label)
+    return d
+
+
+def chart(name, x=(), log=False, label=None):
+    """A new viz.Chart over x values: line(name, values), point(name, value), add_x(value).
+
+    log=True draws the y axis on a log scale (for 2^n next to n).
+    Target: a line name, (line, index) for one point, or an x index (int).
+    """
+    c = Chart(x)
+    _register(name, "chart", c, label, scale="log" if log else None)
+    return c
+
+
 # -- recording ---------------------------------------------------------------
 
 
@@ -665,7 +866,8 @@ def step(title, explanation, line=None, hl=None, pointers=None, vars=None):
 
 
 _EMPTY = {"hashmap": {"entries": []}, "grid": {"rows": []}, "board": {"rows": []},
-          "graph": {"nodes": [], "edges": []}, "tree": {"nodes": []}}
+          "graph": {"nodes": [], "edges": []}, "tree": {"nodes": []},
+          "diagram": {"nodes": [], "edges": []}, "chart": {"items": [], "series": []}}
 
 
 def result():

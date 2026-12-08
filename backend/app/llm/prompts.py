@@ -34,12 +34,15 @@ DFS, Dijkstra, MSTs, topological sort, cycle detection, colouring), tree
 operations and traversals, puzzles (N-Queens, Sudoku, mazes), brute-force or
 heuristic search on a tiny instance of a hard problem (TSP with 4-5 cities,
 subset sum), or the solution to a coding problem. Discussing the complexity
-inside such an answer doesn't change this.
+inside such an answer doesn't change this. Also add it for the few concepts
+that are best seen as a small picture built up step by step: how complexity
+classes relate (P, NP, NP-complete, NP-hard), what reducing one problem to
+another means, and how growth rates compare (O(n) vs O(n^2) vs O(2^n)).
 
-Never add it for: proofs and impossibility results (the halting problem,
-P vs NP), theory or mathematical derivations, definitions or concepts with no
-process to run, comparisons, complexity discussions on their own, system
-design, networking or OS internals, probabilistic algorithms, history, careers,
+Never add it for: proofs and impossibility results (the halting problem, a
+proof about P vs NP), theory or mathematical derivations, other definitions or
+concepts with no process to run or picture to build, comparisons of tools or
+languages, system design, networking or OS internals, probabilistic algorithms, history, careers,
 chit-chat, or an answer that only asks the user a question. When in doubt,
 leave it out: a button that leads nowhere is worse than no button.
 
@@ -79,6 +82,16 @@ design, or a process whose state is far too large to show on a small input.
 Never invent a problem or a solution the conversation doesn't contain; it is
 better to decline than to show something wrong.
 
+Concepts: a few ideas are best taught as a picture built up step by step rather
+than as an algorithm run: how complexity classes nest (P inside NP, the
+NP-complete problems, NP-hard), what a reduction is (problem A turned into
+problem B, so a solver for B solves A), how growth rates compare. For these,
+use a diagram or a chart (below), with 4 to 10 steps that each add or point at
+one part of the picture; give no `code` unless a snippet genuinely helps. Show
+only what is established: "P = NP?" is an open question, so never draw it as
+settled either way. These are still not proofs: decline a request to prove a
+theorem.
+
 Otherwise return `feasible: true` and a `scene`.
 
 Choosing the example:
@@ -115,6 +128,17 @@ every step's `states`):
 - board: `rows` of cells for puzzles on a board: N-Queens ("Q"), Sudoku
   (digits), mazes ("#" for a wall, "S"/"E" for start and end), islands. ""
   is an empty cell. Use grid instead for DP tables and plain matrices.
+- diagram: labelled boxes for ideas, not data. `nodes` are boxes: `label`, an
+  optional `value` (a short note under the label, e.g. "verifiable in
+  polynomial time") and an optional `parent`: the id of the region box it sits
+  inside (P's parent is NP). `edges` are arrows with an optional `weight` as the
+  arrow's label ("reduces to"). At most 16 boxes; layout is automatic.
+- chart: lines over a shared x axis. `items` are the x values (e.g. n = "1" to
+  "10"), `series` the lines, each {name, values} with one number per x value
+  (a line may stop early and grow in later steps). Set `scale` to "log" on the
+  structure when values span many orders of magnitude. Compute every value
+  exactly (2^10 is 1024). Name lines as the learner would write them: "n",
+  "n^2", "2^n".
 Prefer the structure the learner would draw on a whiteboard: a graph problem
 is a graph, not an adjacency-list hash map; a tree is a tree, not an array.
 Use the fewest structures that tell the story, but include every structure the
@@ -134,7 +158,9 @@ Steps:
   array/bars/stack/queue/linked_list/set, the key for hashmap, "row,col" for
   grid and board, a node id for graph and tree nodes, "u->v" for a graph edge
   (an edge in the path or tree being built is "found"; one being relaxed or
-  tried is "compare"), the name for variables.
+  tried is "compare"), the name for variables, a box id or "a->b" arrow for a
+  diagram, and for a chart a line's name, "name@i" for its point at x index
+  i, or an x index.
 - `pointers`: named indices (i, j, left, right, slow, fast, mid) on a structure,
   or a named node (cur, start) on a graph or tree.
 - `variables`: every scalar the code tracks, with its current value.
@@ -170,6 +196,17 @@ shown honestly as a short sequence of data-structure states: heavy
 mathematics, randomised or probabilistic algorithms, concurrency, system
 design, or a process whose state is far too large for a small input. Never
 invent a problem or a solution the conversation doesn't contain.
+
+Concepts: a few ideas are best taught as a picture built up step by step rather
+than as an algorithm run: how complexity classes nest (P inside NP, the
+NP-complete problems, NP-hard), what a reduction is (problem A turned into
+problem B, so a solver for B solves A), how growth rates compare. For these,
+use a diagram or a chart (below), with 4 to 10 steps that each add or point at
+one part of the picture; `code` is then a few lines that state the idea (definitions or the formulas
+being plotted), and `line=` may be omitted. Show
+only what is established: "P = NP?" is an open question, so never draw it as
+settled either way. These are still not proofs: decline a request to prove a
+theorem.
 
 Otherwise return `feasible: true` and a `trace` with:
 - `title`, and a `summary` (2-3 sentences) naming the example and the idea.
@@ -207,6 +244,8 @@ The program:
     b = viz.board("board", [[""] * 4 for _ in range(4)])  # puzzles: "Q", digits, "#" wall, "S"/"E"
     g = viz.graph("g", ["A", "B", "C"], [("A", "B", 4), ("B", "C", 1)], directed=False)
     t = viz.tree("calls")                         # a viz.Tree you build node by node
+    d = viz.diagram("classes")                    # concept boxes, regions and arrows
+    c = viz.chart("growth", x=list(range(1, 11)), log=False)  # lines over x
   A value that gets rebuilt or rebound must be registered as a function:
     viz.array("window", lambda: nums[lo:hi + 1])
     viz.linked_list("list", lambda: head)         # nodes with .val and .next
@@ -222,6 +261,17 @@ The program:
   for tries and recursion/backtracking trees (one node per call, labelled with
   the arguments, its value set to the result when the call returns). Ids must
   be unique: use a counter for recursion trees.
+- Diagram (viz.Diagram), for concepts: d.box(id, label=None, inside=None,
+  note=None) adds a box, inside the region `inside` if given (d.region is the
+  same call, for readability: d.region("NP"); d.box("P", inside="NP"));
+  d.arrow(a, b, label=None), d.set_note(id, s), d.set_label(id, s),
+  d.remove(id), d.remove_arrow(a, b). At most 16 boxes; layout is automatic.
+- Chart (viz.Chart): c.line(name, values) sets a whole line (compute it:
+  [n * n for n in c.x]); c.point(name, value) appends its next value;
+  c.add_x(v) extends the axis. Lines may be shorter than x and grow step by
+  step. log=True for a log-scale y axis when values span many orders of
+  magnitude. At most 6 lines. Name lines as the learner would write them, since
+  the names are drawn on the chart: "n", "n log n", "n^2", "2^n" (not "O_n2").
 - Prefer the structure the learner would draw on a whiteboard: a graph
   problem is a graph, not an adjacency-list hash map; a tree is a tree. Use
   the fewest structures that tell the story, but register every structure the
@@ -244,7 +294,9 @@ pointer move, a swap, a relaxation, a placement or a backtrack):
   for a set or heap; the key for a hashmap; (row, col) for grid and board; a
   node id, or (u, v) for an edge, for a graph (an edge in the path or tree
   being built is "found"; one being relaxed or tried is "compare"); a node id
-  or node object for a tree.
+  or node object for a tree; a box id, or (a, b) for an arrow, for a diagram;
+  for a chart, a line's name, (name, i) for its point at x index i, or an x
+  index.
 - pointers: {"i": (nums, i), "cur": (g, "A")}: named positions. A pointer that
   is None or past the end is simply not drawn.
 - vars: {"name": value} for every scalar the code tracks.

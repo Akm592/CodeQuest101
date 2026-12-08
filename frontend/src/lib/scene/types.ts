@@ -18,7 +18,9 @@ export type StructureType =
   | "variables"
   | "graph"
   | "tree"
-  | "board";
+  | "board"
+  | "diagram"
+  | "chart";
 
 export const STRUCTURE_TYPES: readonly StructureType[] = [
   "array",
@@ -33,9 +35,13 @@ export const STRUCTURE_TYPES: readonly StructureType[] = [
   "graph",
   "tree",
   "board",
+  "diagram",
+  "chart",
 ];
 
 export type GraphLayout = "auto" | "layered" | "circle" | "coords";
+
+export type ChartScale = "linear" | "log";
 
 export type HighlightRole = "current" | "compare" | "swap" | "found" | "visited" | "window";
 
@@ -52,9 +58,14 @@ export interface StructureSpec {
   directed?: boolean;
   /** graph: how to place the nodes. */
   layout?: GraphLayout;
+  /** chart: the y axis. */
+  scale?: ChartScale;
 }
 
-/** A graph or tree node. */
+/**
+ * A graph or tree node, or a diagram box. In a diagram, `parent` is the
+ * region the box sits inside and `value` a short note under its label.
+ */
 export interface GraphNode {
   id: string;
   label?: string;
@@ -75,13 +86,22 @@ export interface GraphEdge {
   weight?: string;
 }
 
+/** One line of a chart: a number per x value, from the first (it may stop early). */
+export interface Series {
+  name: string;
+  values: string[];
+}
+
 export interface StructureState {
   structure: string;
   items?: string[];
   entries?: Entry[];
   rows?: { cells: string[] }[];
   nodes?: GraphNode[];
+  /** diagram: arrows, `weight` being the arrow's label. */
   edges?: GraphEdge[];
+  /** chart: the lines; `items` holds the x values. */
+  series?: Series[];
 }
 
 export interface Highlight {

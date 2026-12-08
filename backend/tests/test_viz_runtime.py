@@ -321,3 +321,103 @@ def test_the_check_refuses_escapes_and_allows_algorithms():
 def test_a_refused_program_never_runs():
     out = run("import viz\nviz.array('a', [1])\n().__class__\nviz.step('a', 'b')")
     assert not out["ok"] and "__class__" in out["error"]
+
+
+# ---------------------------------------------------------------------------
+# Concepts: diagrams and charts
+# ---------------------------------------------------------------------------
+
+CLASSES = """
+import viz
+d = viz.diagram("classes", label="complexity classes")
+d.region("NP", "NP", note="a yes-answer can be checked fast")
+d.box("P", "P", inside="NP", note="solved fast")
+viz.step("P sits inside NP", "Anything solved fast can be checked fast.", hl=[("classes", "P", "current")])
+d.box("NPC", "NP-complete", inside="NP")
+d.box("SAT", "SAT", inside="NPC")
+d.box("NPH", "NP-hard")
+d.arrow("NPC", "NPH", "are also")
+viz.step("The hardest problems in NP", "NP-complete problems are also NP-hard.",
+         hl=[("classes", ("NPC", "NPH"), "found"), ("classes", "SAT", "current")])
+"""
+
+GROWTH = """
+import viz
+c = viz.chart("growth", x=list(range(1, 11)), log=True, label="steps for input size n")
+for name, f in [("n", lambda n: n), ("n^2", lambda n: n * n), ("2^n", lambda n: 2 ** n)]:
+    c.line(name)
+    for n in c.x:
+        c.point(name, f(n))
+    viz.step(f"Plot {name}", f"{name} reaches {f(10)} steps at n = 10.", hl=[("growth", name, "current")])
+viz.step("2^n leaves the rest behind", "At n = 10, 2^n is already 1024.",
+         hl=[("growth", ("2^n", 9), "found")], pointers={"n": ("growth", 9)})
+"""
+
+
+def test_a_diagram_records_regions_and_arrows():
+    scene = scene_of(CLASSES)
+    assert scene.structures[0].type == "diagram"
+    nodes = {n.id: n for n in items(scene, 1, "classes")}
+    assert nodes["P"].parent == "NP" and nodes["SAT"].parent == "NPC" and nodes["NPH"].parent is None
+    assert nodes["NP"].value == "a yes-answer can be checked fast"
+    state = scene.steps[1].states[0]
+    assert [(e.source, e.target, e.weight) for e in state.edges] == [("NPC", "NPH", "are also")]
+    assert scene.steps[1].highlights[0].target == "NPC->NPH"
+    assert len(items(scene, 0, "classes")) == 2
+
+
+def test_a_chart_records_computed_lines():
+    scene = scene_of(GROWTH)
+    assert scene.structures[0].type == "chart" and scene.structures[0].scale == "log"
+    last = scene.steps[-1].states[0]
+    assert last.items == [str(n) for n in range(1, 11)]
+    assert {s.name: s.values[-1] for s in last.series} == {"n": "10", "n^2": "100", "2^n": "1024"}
+    assert [len(scene.steps[i].states[0].series) for i in range(3)] == [1, 2, 3]
+    assert scene.steps[-1].highlights[0].target == "2^n@9"
+    assert scene.steps[-1].pointers[0].target == "9"
+
+
+@pytest.mark.parametrize(
+    "source, message",
+    [
+        ("d = viz.diagram('d')\nd.box('A', inside='B')\nviz.step('t', 'e')", "no region 'B'"),
+        ("d = viz.diagram('d')\nd.box('A')\nd.arrow('A', 'Z')\nviz.step('t', 'e')", "no box 'Z'"),
+        ("c = viz.chart('c', x=[1, 2])\nc.line('a', [1, 2, 3])\nviz.step('t', 'e')", "has 3 values but x has 2"),
+        ("c = viz.chart('c', x=[1])\nc.line('a', ['many'])\nviz.step('t', 'e')", "must hold finite numbers"),
+        ("c = viz.chart('c', x=[1])\nc.line('a', [1])\nviz.step('t', 'e', hl=[('c', 'b', 'found')])", "line name"),
+        ("d = viz.diagram('d')\nfor i in range(17):\n    d.box(i)\nviz.step('t', 'e')", "keep it to 16"),
+    ],
+)
+def test_concept_mistakes_are_explained(source, message):
+    out = run("import viz\n" + source)
+    assert not out["ok"] and message in out["error"], out
+
+
+def test_the_schema_repairs_what_a_hand_written_concept_scene_gets_wrong():
+    scene = Scene.model_validate(
+        {
+            "title": "t",
+            "summary": "s",
+            "structures": [{"id": "c", "type": "chart", "label": "c"}, {"id": "d", "type": "diagram", "label": "d"}],
+            "steps": [
+                {
+                    "title": "x",
+                    "explanation": "y",
+                    "states": [
+                        {
+                            "structure": "c",
+                            "series": [{"name": "a", "values": ["1", "x"]}, {"name": "b", "values": ["1", "2"]}],
+                        },
+                        {
+                            "structure": "d",
+                            "nodes": [{"id": "A", "parent": "B"}, {"id": "B", "parent": "A"}],
+                            "edges": [{"source": "A", "target": "Z"}],
+                        },
+                    ],
+                }
+            ],
+        }
+    )
+    chart, diagram = scene.steps[0].states
+    assert chart.items == ["1", "2"] and [s.name for s in chart.series] == ["b"]
+    assert diagram.edges == [] and diagram.nodes[0].parent is None and diagram.nodes[1].parent == "A"
