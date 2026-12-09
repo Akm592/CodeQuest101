@@ -614,8 +614,7 @@ async def visualize_endpoint(
     if cached is not None:
         return cached
 
-    if user is None:
-        check_rate_limit(request)
+    check_rate_limit(request, user)
 
     try:
         result = await gemini_integration.generate_scene(body.context, body.trace, _scene_language(body.context))
@@ -645,8 +644,7 @@ async def visualize_program_endpoint(
     if cached is not None:
         return cached
 
-    if user is None:
-        check_rate_limit(request)
+    check_rate_limit(request, user)
 
     try:
         result = await gemini_integration.generate_program(body.context, body.trace, _scene_language(body.context))
@@ -668,8 +666,7 @@ async def repair_program_endpoint(
 
     Not cached: the same failure twice means the first fix didn't work.
     """
-    if user is None:
-        check_rate_limit(request)
+    check_rate_limit(request, user)
     try:
         result = await gemini_integration.repair_program(
             body.context, body.trace, body.error, _scene_language(body.context)
@@ -702,10 +699,9 @@ async def chat_endpoint(
 
     db: Optional[SupabaseManager] = None
 
-    if user is None:
-        # Guest: ephemeral session, nothing persisted, rate limited.
-        check_rate_limit(request)
-    else:
+    # Everyone is rate limited: guests per IP, signed-in users per account.
+    check_rate_limit(request, user)
+    if user is not None:
         db = await SupabaseManager.for_user(user)
         # Confirm the caller owns this session before anything is written to it.
         # Without this an authenticated caller could write messages into any

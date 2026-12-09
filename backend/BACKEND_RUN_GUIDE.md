@@ -44,7 +44,7 @@ real project.** See [`supabase/README.md`](supabase/README.md).
 
 `.env.example` documents the optional variables too: `GEMINI_MODEL` and
 `GEMINI_SCENE_MODEL` (empty: picked at runtime from the models the key can use),
-`CORS_ORIGINS`, `GUEST_RATE_LIMIT`, `RATE_LIMIT_RULES`, `TRUSTED_PROXY_HOPS`,
+`CORS_ORIGINS`, `GUEST_RATE_LIMIT` (default 5), `USER_RATE_LIMIT` (default 50), `RATE_LIMIT_RULES`, `TRUSTED_PROXY_HOPS`,
 `LOG_LEVEL` and `APP_LOG_FILE`.
 
 ## Running
@@ -75,9 +75,10 @@ without a `.env`.
 ## How authentication works
 
 - **No `Authorization` header** → guest. Sessions are ephemeral, nothing is
-  written to the database, and requests are rate limited.
+  written to the database, and requests are rate limited per IP.
 - **A valid Supabase JWT** → the token is verified with Supabase, and every
-  database query runs as that user so RLS applies.
+  database query runs as that user so RLS applies. Signed-in users are rate
+  limited too, per account (`USER_RATE_LIMIT` requests per rolling 24 hours).
 - **A present but invalid token** → `401`. It is deliberately *not* downgraded to
   guest, because silently treating a signed-in user as a guest would stop
   persisting their messages with nothing surfacing.

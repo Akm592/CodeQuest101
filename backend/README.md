@@ -49,7 +49,9 @@ CodeQuest is an intelligent computer science tutoring chatbot designed to help u
 ## Authentication & data protection
 
 Requests with **no `Authorization` header** are guests: their sessions are
-ephemeral, nothing is persisted, and they are rate limited. Requests carrying a
+ephemeral, nothing is persisted, and they are rate limited per IP (5 requests
+per rolling 24 hours by default). Signed-in users are limited too, per account
+(50 by default). Requests carrying a
 **valid Supabase JWT** are verified against Supabase, and every database query
 runs as that user so Row Level Security applies. A **present but invalid** token
 returns `401` rather than being silently downgraded to a guest.

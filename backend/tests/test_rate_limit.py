@@ -116,3 +116,67 @@ def test_raw_ips_are_not_kept_in_memory(monkeypatch):
     monkeypatch.setattr(settings, "GUEST_RATE_LIMIT", 5)
     check_rate_limit(_Request({"X-Forwarded-For": "203.0.113.77"}))
     assert not any("203.0.113.77" in key for key in rate_limit._hits)
+
+
+# --- Signed-in users ---------------------------------------------------------
+
+
+class _User:
+    def __init__(self, user_id):
+        self.id = user_id
+
+
+def test_signed_in_users_are_limited_too(monkeypatch):
+    monkeypatch.setattr(settings, "USER_RATE_LIMIT", 2)
+    request = _Request({"X-Forwarded-For": "203.0.113.20"})
+    user = _User("user-a")
+    check_rate_limit(request, user)
+    check_rate_limit(request, user)
+    with pytest.raises(HTTPException) as exc:
+        check_rate_limit(request, user)
+    assert exc.value.status_code == 429
+    assert "guest" not in exc.value.detail
+
+
+def test_users_are_counted_per_account_not_per_ip(monkeypatch):
+    """Two accounts on one network, and a guest there, each get their own budget."""
+    monkeypatch.setattr(settings, "USER_RATE_LIMIT", 1)
+    monkeypatch.setattr(settings, "GUEST_RATE_LIMIT", 1)
+    shared = {"X-Forwarded-For": "203.0.113.21"}
+    check_rate_limit(_Request(shared), _User("user-a"))
+    check_rate_limit(_Request(shared), _User("user-b"))
+    check_rate_limit(_Request(shared))  # the guest on the same IP
+    with pytest.raises(HTTPException):
+        check_rate_limit(_Request(shared), _User("user-a"))
+
+
+def test_guests_are_told_signing_in_gives_more(monkeypatch):
+    monkeypatch.setattr(settings, "GUEST_RATE_LIMIT", 0)
+    with pytest.raises(HTTPException) as exc:
+        check_rate_limit(_Request({"X-Forwarded-For": "203.0.113.22"}))
+    assert "Sign in" in exc.value.detail
+    assert "unlimited" not in exc.value.detail
+
+
+def test_ip_override_also_exempts_a_signed_in_user(monkeypatch):
+    monkeypatch.setattr(settings, "USER_RATE_LIMIT", 1)
+    monkeypatch.setattr(settings, "RATE_LIMIT_RULES", {"203.0.113.23": -1})
+    request = _Request({"X-Forwarded-For": "203.0.113.23"})
+    for _ in range(10):
+        check_rate_limit(request, _User("owner"))
+
+
+def test_defaults_are_five_for_guests_and_fifty_for_users(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.delenv("GUEST_RATE_LIMIT", raising=False)
+    monkeypatch.delenv("USER_RATE_LIMIT", raising=False)
+    fresh = Settings()
+    assert (fresh.GUEST_RATE_LIMIT, fresh.USER_RATE_LIMIT) == (5, 50)
+
+
+def test_the_chat_endpoint_limits_signed_in_users(client, monkeypatch, as_user, alice):
+    monkeypatch.setattr(settings, "USER_RATE_LIMIT", 0)
+    as_user(alice)
+    response = client.post("/chat/visualize", json={"context": "binary search on [1, 3, 5]"})
+    assert response.status_code == 429

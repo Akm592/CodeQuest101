@@ -56,7 +56,9 @@ class Settings:
         self.RATE_LIMIT_RULES: Dict[str, int] = self._parse_rate_limit_rules(
             os.getenv("RATE_LIMIT_RULES", "{}")
         )
-        self.GUEST_RATE_LIMIT: int = int(os.getenv("GUEST_RATE_LIMIT", "10"))
+        self.GUEST_RATE_LIMIT: int = int(os.getenv("GUEST_RATE_LIMIT", "5"))
+        # Signed-in users are limited too, per account rather than per IP.
+        self.USER_RATE_LIMIT: int = int(os.getenv("USER_RATE_LIMIT", "50"))
 
         # Number of reverse proxies in front of the app. Render puts exactly one
         # there. The client IP is taken this many entries from the *right* of

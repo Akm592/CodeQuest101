@@ -148,7 +148,7 @@ function chatErrorText(error: { status?: number; message?: string }): string {
   if (error.status === 429) {
     return error.message
       ? `${error.message}`
-      : "You've reached the guest limit for now. Sign in to keep chatting.";
+      : "You've reached the usage limit for now. Please try again later.";
   }
   if (error.status && error.status >= 500) {
     return "The tutor is having trouble right now. Please try again in a moment.";
