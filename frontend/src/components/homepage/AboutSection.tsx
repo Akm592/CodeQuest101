@@ -1,79 +1,43 @@
 import React from 'react';
-import { Github, Linkedin, Mail } from 'lucide-react';
+import { ArrowRight, Github, Linkedin } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
+// A one-line maker's credit. The full story (photo, bio, links) lives on
+// /about, so the homepage keeps its focus on learning.
 const creator = {
   name: "Ashish Kumar Mishra",
-  title: "Founder & Lead Developer",
-  bio: "Passionate Full Stack Developer with a vision to simplify complex coding concepts. Specialized in building interactive educational tools that bridge the gap between theory and practice.",
-  image: "https://github.com/Akm592.png", // Using GitHub avatar as placeholder, can be replaced
   github: "https://github.com/Akm592",
   linkedin: "https://www.linkedin.com/in/ashish-kumar-mishra-a286a2224/",
-  email: "ashishkumarmishra952@gmail.com",
 };
 
 export const AboutSection: React.FC = () => {
   return (
-    <section id="about" className="relative overflow-hidden py-24 scroll-mt-20">
-      <div className="scroll-reveal container mx-auto px-4 relative z-10">
-        <div className="max-w-4xl mx-auto">
-
-          <div className="text-center mb-16">
-            <h2 className="mb-6 text-3xl font-bold tracking-tight text-foreground md:text-5xl">
-              Our mission
-            </h2>
-            <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl mx-auto">
-              CodeQuest101 exists to democratize computer science education. We believe that seeing is understanding,
-              and our interactive tools are designed to make the invisible logic of algorithms visible and intuitive.
-            </p>
-          </div>
-
-          {/* Creator Card */}
-          <div>
-            <div className="glass flex flex-col items-center gap-8 rounded-3xl p-6 sm:p-10 md:flex-row md:gap-12">
-
-              <div className="relative shrink-0">
-                <div className="h-32 w-32 rounded-full p-1 ring-1 ring-ink/15 md:h-40 md:w-40">
-                  <img
-                    src={creator.image}
-                    alt={creator.name}
-                    className="h-full w-full rounded-full object-cover"
-                  />
-                </div>
-              </div>
-
-              <div className="text-center md:text-left flex-grow">
-                <h3 className="mb-2 text-2xl font-bold text-foreground md:text-3xl">{creator.name}</h3>
-                <div className="inline-block px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium mb-4">
-                  {creator.title}
-                </div>
-
-                <p className="text-muted-foreground mb-6 leading-relaxed">
-                  {creator.bio}
-                </p>
-
-                <div className="flex items-center justify-center md:justify-start gap-4">
-                  {[
-                    { icon: <Github className="w-5 h-5" />, href: creator.github, label: "GitHub" },
-                    { icon: <Linkedin className="w-5 h-5" />, href: creator.linkedin, label: "LinkedIn" },
-                    { icon: <Mail className="w-5 h-5" />, href: `mailto:${creator.email}`, label: "Email" },
-                  ].map((social, i) => (
-                    <a
-                      key={i}
-                      href={social.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="glass-pill glass-hover grid h-11 w-11 place-items-center text-muted-foreground hover:text-foreground"
-                      aria-label={social.label}
-                    >
-                      {social.icon}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
+    <section id="about" aria-label="About the maker" className="scroll-mt-20 py-6">
+      <div className="container mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 text-sm text-muted-foreground">
+        <span>
+          Built by <span className="font-medium text-foreground">{creator.name}</span>
+        </span>
+        <span className="flex items-center gap-2">
+          {[
+            { icon: <Github className="h-4 w-4" />, href: creator.github, label: "GitHub" },
+            { icon: <Linkedin className="h-4 w-4" />, href: creator.linkedin, label: "LinkedIn" },
+          ].map((social) => (
+            <a
+              key={social.label}
+              href={social.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="glass-pill glass-hover grid h-8 w-8 place-items-center text-muted-foreground hover:text-foreground"
+              aria-label={`${creator.name} on ${social.label}`}
+            >
+              {social.icon}
+            </a>
+          ))}
+        </span>
+        <Link to="/about" className="group inline-flex items-center gap-1 text-primary hover:underline underline-offset-2">
+          About the project
+          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </Link>
       </div>
     </section>
   );

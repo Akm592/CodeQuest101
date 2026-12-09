@@ -24,8 +24,8 @@ const HomePage: React.FC = () => {
         <Marquee />
         <PathsSection />
         <AiTutorSection />
-        <AboutSection />
         <CallToActionSection />
+        <AboutSection />
       </main>
 
       <Footer />
