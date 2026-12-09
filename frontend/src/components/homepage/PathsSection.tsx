@@ -76,7 +76,7 @@ export const PathsSection: React.FC = () => {
           <div className="flex items-start justify-between gap-4">
             <div>
               <span className="font-mono text-xs text-primary">Learning path</span>
-              <h3 className="mt-1 text-2xl font-bold tracking-tight text-foreground">NeetCode 150, in a guided order</h3>
+              <h3 className="mt-1 text-2xl font-bold tracking-tight text-foreground">Interview patterns, in a guided order</h3>
               <p className="mt-1 text-sm text-muted-foreground">
                 All {visualizations.interviewPatterns.length} interview patterns, one stage at a time.
               </p>
