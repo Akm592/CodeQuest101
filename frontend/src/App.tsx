@@ -87,6 +87,7 @@ const ArticlePage = lazy(() => import("./components/articles/ArticlePage"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
 const DecodingVisualizer = lazy(() => import("./components/ml/DecodingVisualizer"));
 const CachingVisualizer = lazy(() => import("./components/systemDesign/CachingVisualizer"));
+const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
 const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
@@ -133,6 +134,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   sampling: { kind: "page", title: "Next-Token Sampling", Component: SamplingVisualizer },
   decoding: { kind: "page", title: "Decoding: Greedy vs Beam Search", Component: DecodingVisualizer },
   caching: { kind: "page", title: "Caching", Component: CachingVisualizer },
+  playground: { kind: "page", title: "System Design Playground", Component: PlaygroundVisualizer },
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },
   aiAgents: { kind: "own", Component: AiAgentsCourse, nested: true },
   advancedRag: { kind: "own", Component: AdvancedRagCourse, nested: true },

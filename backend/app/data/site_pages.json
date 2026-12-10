@@ -441,6 +441,13 @@
   "description": "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data."
  },
  {
+  "key": "playground",
+  "title": "System Design Playground",
+  "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",
+  "path": "/visualize/playground",
+  "description": "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",

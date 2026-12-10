@@ -35,7 +35,12 @@ export const TimeChart: React.FC<{
     const t = Math.min(yDomain[1], Math.max(yDomain[0], transform(v)));
     return pad.t + (1 - (t - yDomain[0]) / (yDomain[1] - yDomain[0])) * (H - pad.t - pad.b);
   };
-  const path = (vs: number[]) => vs.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  // Non-finite values (NaN) leave a gap, e.g. a second with nothing to measure.
+  const path = (vs: number[]) =>
+    vs
+      .map((v, i) => (Number.isFinite(v) ? `${i && Number.isFinite(vs[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : ""))
+      .filter(Boolean)
+      .join(" ");
   const total = n * step;
   const xTicks = [0, total / 4, total / 2, (3 * total) / 4, total];
   return (
@@ -65,7 +70,7 @@ export const TimeChart: React.FC<{
         <g key={s.name}>
           <path d={path(s.values)} fill="none" stroke={s.color} strokeWidth={1.4} opacity={upto < 0 ? 0.55 : 0.2} />
           {upto >= 0 && <path d={path(s.values.slice(0, upto + 1))} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />}
-          {upto >= 0 && <circle cx={x(upto)} cy={y(s.values[upto])} r={3} fill={s.color} />}
+          {upto >= 0 && Number.isFinite(s.values[upto]) && <circle cx={x(upto)} cy={y(s.values[upto])} r={3} fill={s.color} />}
         </g>
       ))}
     </svg>
