@@ -20,6 +20,8 @@ interface SimEvent {
 /** Event loop. Times are in milliseconds. */
 export class Sim {
   now = 0;
+  /** Events run so far. */
+  processed = 0;
   private heap: SimEvent[] = [];
   private seq = 0;
 
@@ -33,6 +35,7 @@ export class Sim {
     while (this.heap.length && this.heap[0].time <= untilMs) {
       const e = this.pop();
       this.now = e.time;
+      this.processed++;
       e.run();
     }
     if (untilMs !== Infinity) this.now = Math.max(this.now, untilMs);
@@ -42,39 +45,39 @@ export class Sim {
     return this.heap.length;
   }
 
-  private less(a: SimEvent, b: SimEvent) {
-    return a.time < b.time || (a.time === b.time && a.seq < b.seq);
-  }
-
   private push(e: SimEvent) {
+    // Sift up by moving parents down into the hole, then drop `e` in.
     const h = this.heap;
+    let i = h.length;
     h.push(e);
-    let i = h.length - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (!this.less(h[i], h[p])) break;
-      [h[i], h[p]] = [h[p], h[i]];
+      const q = h[p];
+      if (q.time < e.time || (q.time === e.time && q.seq < e.seq)) break;
+      h[i] = q;
       i = p;
     }
+    h[i] = e;
   }
 
   private pop(): SimEvent {
     const h = this.heap;
     const top = h[0];
     const last = h.pop()!;
-    if (h.length) {
-      h[0] = last;
+    const n = h.length;
+    if (n) {
       let i = 0;
       for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < h.length && this.less(h[l], h[m])) m = l;
-        if (r < h.length && this.less(h[r], h[m])) m = r;
-        if (m === i) break;
-        [h[i], h[m]] = [h[m], h[i]];
-        i = m;
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        const r = c + 1;
+        if (r < n && (h[r].time < h[c].time || (h[r].time === h[c].time && h[r].seq < h[c].seq))) c = r;
+        const m = h[c];
+        if (last.time < m.time || (last.time === m.time && last.seq < m.seq)) break;
+        h[i] = m;
+        i = c;
       }
+      h[i] = last;
     }
     return top;
   }
