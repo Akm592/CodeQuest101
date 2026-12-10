@@ -121,7 +121,7 @@ const Arrow: React.FC = () => (
 const Pipeline: React.FC<{ c: PlaygroundConfig; s: RunSummary | null }> = ({ c, s }) => {
   const t = s?.tiers;
   return (
-    <div className="flex flex-col gap-1.5 lg:flex-row lg:items-stretch" aria-label="Your design">
+    <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center" aria-label="Your design">
       <TierBox title="Users" detail={`${c.users.rps.toLocaleString()} req/s · ${c.users.writePct}% writes`} tone={C.sky} extra={c.users.retries ? `${c.users.retries} ${c.users.retries === 1 ? "retry" : "retries"}` : undefined} />
       <Arrow />
       <TierBox title="Load balancer" detail={LB_LABEL[c.lb.policy]} tone={C.teal} />
