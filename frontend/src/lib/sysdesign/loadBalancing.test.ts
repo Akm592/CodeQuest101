@@ -91,6 +91,7 @@ describe("live traffic", () => {
     expect(crash.frames.find((f) => f.t === CRASH_AT)!.explanation).toContain("hasn't noticed yet");
     expect(crash.frames.find((f) => f.t === CRASH_AT)!.explanation).toContain("attracts even more traffic");
     expect(crash.frames.find((f) => f.t === CRASH_AT + 4000)!.explanation).toContain("health check has noticed");
+    expect(crash.frames.find((f) => f.t === CRASH_UNTIL + 1000)!.explanation).toContain("back up");
     expect(runLb({ ...base, slow: true }).frames[30].explanation).toMatch(/slow server/);
   });
 });

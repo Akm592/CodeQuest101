@@ -152,6 +152,8 @@ function explainFrame(f: Omit<LbFrame, "explanation">, o: LbOptions): string {
       ? `${head} ${down.id.replace("s", "Server ")} is down and the health check has noticed: the others carry its share.${f.failed > 0 ? ` ${Math.round(f.failed)} requests a second still fail.` : ""}`
       : `${head} ${down.id.replace("s", "Server ")} has crashed, but the balancer hasn't noticed yet: ${Math.round((100 * f.failed) / Math.max(1, f.sent))}% of requests fail.${o.policy === "leastOutstanding" || o.policy === "powerOfTwo" ? " It answers instantly with an error, so it always looks least busy and attracts even more traffic." : ""}`;
   }
+  if (o.crash && f.t >= CRASH_UNTIL && f.t < CRASH_UNTIL + o.healthCheckMs)
+    return `${head} ${serverId(o.servers - 1).replace("s", "Server ")} is back up, but the balancer won't send it anything until its health check passes again.`;
   const worst = [...f.servers].sort((a, b) => b.queue - a.queue)[0];
   if (o.rate > capacity(o.servers, o.slow)) return `${head} More traffic than the servers can handle together: queues grow whichever policy you pick.`;
   if (worst.slow && worst.queue > 5)
