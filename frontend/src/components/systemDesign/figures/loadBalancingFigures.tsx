@@ -95,8 +95,8 @@ export const loadBalancingFigures: ConceptFigure[] = [
           return (
             <g key={y}>
               <line x1={56} y1={74} x2={150} y2={y + 12} stroke={down ? C.red : C.teal} strokeWidth={1.2} strokeDasharray="3 3" />
-              <text x={100} y={(74 + y + 12) / 2 - 4} textAnchor="middle" fontSize={8.5} fill={down ? C.redText : C.muted}>
-                {down ? "no answer" : "ok?  ok"}
+              <text x={128} y={y + 6} textAnchor="middle" fontSize={8.5} fill={down ? C.redText : C.muted}>
+                {down ? "no answer" : "ok"}
               </text>
               <Box x={154} y={y} w={62} h={24} title={down ? "Server ✕" : "Server"} color={down ? C.red : C.violet} dashed={down} />
             </g>

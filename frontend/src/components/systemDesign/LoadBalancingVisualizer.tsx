@@ -371,8 +371,8 @@ const LoadBalancingVisualizer: React.FC = () => {
               })}
             </div>
             <dl className="grid grid-cols-2 gap-2 self-start">
-              <Stat label="Total wait" value={`${ws.totalWait} ticks`} tone={ws.totalWait ? C.amber : C.green} />
-              <Stat label="Longest wait" value={`${ws.maxWait} ticks`} />
+              <Stat label="Total wait" value={`${ws.totalWait} tick${ws.totalWait === 1 ? "" : "s"}`} tone={ws.totalWait ? C.amber : C.green} />
+              <Stat label="Longest wait" value={`${ws.maxWait} tick${ws.maxWait === 1 ? "" : "s"}`} />
             </dl>
           </div>
           <VisualizerControls

@@ -18,7 +18,12 @@ const TARGET = 1000;
 const HEADROOM = 0.7;
 
 const LbMath: React.FC = () => {
-  const run = (policy: "random" | "leastOutstanding") => runLb({ servers: SERVERS, rate: RATE, policy, slow: false, crash: false, healthCheckMs: 3000 }).total;
+  // Averaged over a few seeds: one 20-second run is noisy enough to drift several percent from the formula.
+  const run = (policy: "random" | "leastOutstanding") => {
+    const runs = [1, 2, 3, 4].map((seed) => runLb({ servers: SERVERS, rate: RATE, policy, slow: false, crash: false, healthCheckMs: 3000, seed }).total);
+    const avg = (f: (t: (typeof runs)[number]) => number) => runs.reduce((a, t) => a + f(t), 0) / runs.length;
+    return { mean: avg((t) => t.mean), p99: avg((t) => t.p99) };
+  };
   const random = React.useMemo(() => run("random"), []);
   const least = React.useMemo(() => run("leastOutstanding"), []);
   const util = RATE / (SERVERS * PER_SERVER);
@@ -55,13 +60,13 @@ const LbMath: React.FC = () => {
             each server: {perServer} a second into {WORKERS} workers (an M/M/{WORKERS} queue). Its mean time, from the Erlang C formula, plus {HOPS_MS} ms of network:
           </p>
           <p>
-            predicted <span style={{ color: C.amber }}>{split.toFixed(1)} ms</span> · simulated with Random: {random.mean.toFixed(1)} ms
+            predicted <span style={{ color: C.amber }}>{split.toFixed(1)} ms</span> · simulated with Random (average of 4 runs): {random.mean.toFixed(1)} ms
           </p>
         </Step>
         <Step n={4} title="One shared queue: the best any policy can do" plain="If every request could go to whichever worker frees up first, the 4 servers would act like one big server.">
           <p>
             {WORKERS * SERVERS} workers sharing {RATE} a second (an M/M/{WORKERS * SERVERS} queue): predicted{" "}
-            <span style={{ color: C.green }}>{pooled.toFixed(1)} ms</span> · simulated with Least busy: {least.mean.toFixed(1)} ms
+            <span style={{ color: C.green }}>{pooled.toFixed(1)} ms</span> · simulated with Least busy (average of 4 runs): {least.mean.toFixed(1)} ms
           </p>
           <p className="text-muted-foreground">
             Least busy gets almost all the way there, and its p99 is {Math.round(least.p99)} ms against {Math.round(random.p99)} ms for random. Same servers, same
