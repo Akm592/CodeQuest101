@@ -440,6 +440,51 @@ for k in "ABCABDAEFGAB":
     lru.read(c, k, lru.database)
 check("the page's walkthrough: 3 hits, ends with G, A, B", h == 3 and list(c.data) == ["G", "A", "B"])
 
+print("\nload balancer (system design: load balancing)")
+lb = load("load_balancer")
+brng = random.Random(1357)  # its own stream, so later checks see the same random inputs
+
+
+def brute_waits(durations, n, choose):
+    """Tick by tick: each server runs its queue one unit of work per tick."""
+    queues = [[] for _ in range(n)]  # [request, remaining]
+    started = {}
+    for t in range(len(durations) + sum(durations) + 1):
+        for q in queues:  # finish work from the previous tick
+            if q and q[0][1] == 0:
+                q.pop(0)
+        if t < len(durations):
+            i = choose([len(q) for q in queues])
+            queues[i].append([t, durations[t]])
+        for q in queues:
+            if q:
+                started.setdefault(q[0][0], t)
+                q[0][1] -= 1
+    waits = [started[r] - r for r in range(len(durations))]
+    return sum(waits), max(waits)
+
+
+ok = True
+for _ in range(300):
+    n = brng.randint(1, 5)
+    ds = [brng.randint(1, 6) for _ in range(brng.randint(1, 15))]
+    ok &= lb.simulate(ds, n, lb.LeastConnections()) == brute_waits(ds, n, lambda load: load.index(min(load)))
+    rr = lb.RoundRobin(n)
+    turn = iter(range(10**6))
+    ok &= lb.simulate(ds, n, rr) == brute_waits(ds, n, lambda load: next(turn) % n)
+check("simulate matches a tick-by-tick brute force on 300 random runs", ok)
+ok = True
+for _ in range(300):
+    busy = [brng.randint(0, 9) for _ in range(brng.randint(2, 6))]
+    seed = brng.randint(0, 999)
+    a, b = random.Random(seed).sample(range(len(busy)), 2)  # the same two it will draw
+    pick = lb.PowerOfTwo(seed=seed).pick(busy)
+    ok &= pick in (a, b) and busy[pick] == min(busy[a], busy[b])
+    ok &= lb.LeastConnections().pick(busy) == busy.index(min(busy))
+check("least connections picks the least loaded; best of two picks one of its two samples", ok)
+check("the page's walkthrough: round robin waits 7 ticks (3 at most), least connections 0",
+      lb.simulate(lb.durations, 3, lb.RoundRobin(3)) == (7, 3) and lb.simulate(lb.durations, 3, lb.LeastConnections()) == (0, 0))
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

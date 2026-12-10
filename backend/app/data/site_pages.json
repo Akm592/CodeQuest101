@@ -441,6 +441,13 @@
   "description": "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data."
  },
  {
+  "key": "loadBalancing",
+  "title": "Load Balancing",
+  "seoTitle": "Load Balancing: Round Robin, Least Connections and Power of Two Choices, Simulated",
+  "path": "/visualize/loadBalancing",
+  "description": "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",
