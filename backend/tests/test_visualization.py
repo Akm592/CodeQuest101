@@ -84,3 +84,20 @@ def test_the_marker_rule_offers_concepts_and_excludes_what_has_nothing_to_draw()
     for topic in ("careers", "chit-chat", "history", "formal proof"):
         assert topic in excluded
     assert "When in doubt" in rule
+
+
+def test_the_solution_prompt_teaches_a_ladder_of_approaches():
+    """Learners see brute force, then a real middle step if one exists, then the optimum."""
+    prompt = _solution_prompt({"formatted_content": "Two Sum"}, "python")
+    sections = ["### Brute force", "### Better approach", "### Optimal approach", "### Code", "### Complexity"]
+    positions = [prompt.index(section) for section in sections]
+    assert positions == sorted(positions)
+    assert "never invent" in prompt
+
+
+def test_the_tutor_prompt_teaches_a_ladder_for_coding_problems():
+    from app.llm.prompts import CS_TUTOR_PROMPT
+
+    assert "### Brute force" in CS_TUTOR_PROMPT
+    assert "never invent one" in CS_TUTOR_PROMPT
+    assert "only the optimal solution" in CS_TUTOR_PROMPT
