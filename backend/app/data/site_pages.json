@@ -434,6 +434,13 @@
   "description": "A short, direct guide to MCP: what it is, the host, client and server roles, tools, resources and prompts, one tool call message by message, and the protocol's safety principles."
  },
  {
+  "key": "caching",
+  "title": "Caching",
+  "seoTitle": "Caching in System Design: LRU, LFU, Cache-Aside and TTL, Simulated",
+  "path": "/visualize/caching",
+  "description": "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",

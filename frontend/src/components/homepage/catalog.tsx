@@ -62,10 +62,12 @@ import {
   Trees,
   TrendingDown,
   Workflow,
+  DatabaseZap,
+  Server,
 } from "lucide-react";
 import * as React from "react";
 
-export type CategoryKey = "algorithms" | "dataStructures" | "interviewPatterns" | "machineLearning";
+export type CategoryKey = "algorithms" | "dataStructures" | "interviewPatterns" | "machineLearning" | "systemDesign";
 
 export interface Visualization {
   title: string;
@@ -126,6 +128,12 @@ export const categories: Category[] = [
     description: "From gradient descent to attention and RAG",
     icon: <Brain className="h-6 w-6 text-secondary-bright" />,
     key: "machineLearning",
+  },
+  {
+    title: "System Design",
+    description: "The building blocks of scalable systems, simulated",
+    icon: <Server className="h-6 w-6 text-primary" />,
+    key: "systemDesign",
   },
 ];
 
@@ -200,6 +208,9 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "AI Agents & Tool Calling", seoTitle: "AI Agents and Tool Calling: Interactive Chapter Studio", description: "Follow tool calls, explore agent memory and retries, and configure a simulated agent in an interactive visual builder.", icon: <Workflow />, key: "aiAgents", group: "apps", level: "Medium" },
     { title: "MCP: Model Context Protocol", seoTitle: "What Is MCP? The Model Context Protocol Explained", description: "A short, direct guide to MCP: what it is, the host, client and server roles, tools, resources and prompts, one tool call message by message, and the protocol's safety principles.", icon: <Plug />, key: "mcp", group: "apps", level: "Easy" },
   ],
+  systemDesign: [
+    { title: "Caching", seoTitle: "Caching in System Design: LRU, LFU, Cache-Aside and TTL, Simulated", description: "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data.", icon: <DatabaseZap />, key: "caching", level: "Easy" },
+  ],
 };
 
 /**
@@ -215,13 +226,15 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp";
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp"
+  | "caching";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,
   ...visualizations.dataStructures,
   ...visualizations.interviewPatterns,
   ...visualizations.machineLearning,
+  ...visualizations.systemDesign,
 ];
 
 /**

@@ -6,6 +6,7 @@ import { NEETCODE_PATH, PATH_STAGES } from '../../lib/learningPath';
 import { trackPointer } from '../../lib/spotlight';
 import { allVisualizations, categories, type CategoryKey, visualizations } from './catalog';
 import { BarsArt, NodesArt, ScatterArt, WindowArt } from './MiniArt';
+import { SystemArt } from './SystemArt';
 
 // Where to start, as a bento of unequal tiles, each with its own little
 // picture of what that area feels like. Titles and blurbs come from the
@@ -16,6 +17,7 @@ const ART: Record<CategoryKey, React.FC> = {
   dataStructures: NodesArt,
   interviewPatterns: WindowArt,
   machineLearning: ScatterArt,
+  systemDesign: SystemArt,
 };
 
 // Column spans on a 6-column grid: wide, narrow / narrow, wide.
@@ -24,6 +26,7 @@ const SPAN: Record<CategoryKey, string> = {
   dataStructures: 'lg:col-span-2',
   interviewPatterns: 'lg:col-span-2',
   machineLearning: 'lg:col-span-4',
+  systemDesign: 'lg:col-span-6',
 };
 
 export const PathsSection: React.FC = () => {
@@ -35,7 +38,7 @@ export const PathsSection: React.FC = () => {
           Pick where to start
         </h2>
         <p className="scroll-reveal mb-10 max-w-2xl text-lg text-muted-foreground">
-          {allVisualizations.length} free visualizers in four areas. Choose a topic and step through it.
+          {allVisualizations.length} free visualizers in five areas. Choose a topic and step through it.
         </p>
 
         <ul className="grid gap-4 lg:grid-cols-6">
@@ -61,7 +64,7 @@ export const PathsSection: React.FC = () => {
                   <div className="my-6 flex min-h-24 min-w-0 items-end overflow-hidden">
                     <Art />
                   </div>
-                  <span className="font-mono text-sm text-primary">{visualizations[category.key].length} visualizers</span>
+                  <span className="font-mono text-sm text-primary">{visualizations[category.key].length} visualizer{visualizations[category.key].length === 1 ? '' : 's'}</span>
                 </Link>
               </li>
             );

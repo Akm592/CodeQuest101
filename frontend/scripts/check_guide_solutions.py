@@ -398,6 +398,48 @@ for _ in range(300):
 check("a beam wide enough to keep everything matches brute force (300 random models)", ok_wide)
 check("width 1 matches step-by-step greedy (300 random models)", ok_greedy)
 
+print("\nLRU cache (system design: caching)")
+lru = load("lru_cache")
+lrng = random.Random(2468)  # its own stream, so later checks see the same random inputs
+
+
+def brute_lru(capacity, ops):
+    """A plain list, most recently used last: obviously right, O(n) per step."""
+    order, values, out = [], {}, []
+    for op, key, value in ops:
+        if op == "get":
+            if key in values:
+                order.remove(key)
+                order.append(key)
+                out.append(values[key])
+            else:
+                out.append(None)
+        elif capacity > 0:
+            if key in values:
+                order.remove(key)
+            elif len(order) >= capacity:
+                del values[order.pop(0)]
+            order.append(key)
+            values[key] = value
+    return out, order
+
+
+ok = True
+for _ in range(500):
+    cap = lrng.randint(0, 5)
+    ops = [(lrng.choice(["get", "put"]), lrng.randint(0, 7), lrng.randint(0, 99)) for _ in range(lrng.randint(1, 40))]
+    c = lru.LRUCache(cap)
+    got = [c.get(k) if op == "get" else c.put(k, v) for op, k, v in ops]
+    want, order = brute_lru(cap, ops)
+    ok &= [g for (op, _, _), g in zip(ops, got) if op == "get"] == want and list(c.data) == order
+check("LRUCache matches a brute-force list on 500 random runs", ok)
+c = lru.LRUCache(3)
+h = 0
+for k in "ABCABDAEFGAB":
+    h += c.get(k) is not None
+    lru.read(c, k, lru.database)
+check("the page's walkthrough: 3 hits, ends with G, A, B", h == 3 and list(c.data) == ["G", "A", "B"])
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

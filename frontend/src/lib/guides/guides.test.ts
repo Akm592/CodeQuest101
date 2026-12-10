@@ -53,6 +53,8 @@ import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
 import { buildForestFrames, fitForest } from "../ml/randomForest";
 import { buildSamplingSteps, PROMPTS } from "../ml/sampling";
+import { buildWalkSteps } from "../sysdesign/caching";
+import { cachingGuide, cachingGuideStepFor } from "./systemDesignGuides";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -275,6 +277,14 @@ const cases: [string, GuideCase][] = [
       guide: samplingGuide,
       runs: PROMPTS.map((p) => run(buildSamplingSteps(p, SAMPLING_DEFAULT, 1), samplingGuideStepFor)),
       finalStages: ["sample"],
+    },
+  ],
+  [
+    "caching",
+    {
+      guide: cachingGuide,
+      runs: (["lru", "lfu", "fifo"] as const).map((p) => run(buildWalkSteps(p), cachingGuideStepFor)),
+      finalStages: ["done"],
     },
   ],
   [
