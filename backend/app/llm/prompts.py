@@ -490,6 +490,7 @@ Formatting (Markdown):
 - Headings (`##`, `###`) only for longer answers; short answers need none.
 - Fenced code blocks with a language tag (```python).
 - Inline code for identifiers, values and expressions (`dp[i]`, `left < right`, `O(n log n)`).
+- Math (formulas, counts, sums) in LaTeX between `$...$`, or `$$...$$` on its own lines for a display equation; never `\\(...\\)` or `\\[...\\]`. Big-O stays in inline code. Never use `$` for anything but math: write money as "5 dollars" or "USD 5".
 - Bullets for steps and cases; a table only for a genuine comparison.
 - No ASCII-art diagrams unless the user asks for one.
 """ + VIZ_MARKER_RULE + PAGE_MARKER_RULE

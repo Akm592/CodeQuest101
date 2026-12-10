@@ -2,6 +2,9 @@ import React, { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import { atomOneDark, atomOneLight } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import { useTheme } from '../../lib/theme';
@@ -12,6 +15,15 @@ import ScenePlayer, { type SceneSource } from "../visualizer-player/ScenePlayer"
 import { legacyToScene } from "../../lib/scene/legacy";
 import type { Suggestion } from "../../lib/scene/types";
 import type { ChatMessage, MessageActions } from "./types";
+import { normalizeMath } from "../../lib/chatMath";
+
+// The tutor writes math as LaTeX. Without these plugins `$N$` and
+// `$(N-1)!$` were shown as raw text. Gemini also uses \( \) and \[ \],
+// which remark-math doesn't read, so normalizeMath converts those first.
+const REMARK_PLUGINS = [remarkGfm, remarkMath];
+const REHYPE_PLUGINS: React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
+  [rehypeKatex, { throwOnError: false, strict: false }],
+];
 
 // Messages whose suggestion has already been auto-opened. Module-level, not
 // component state: a bubble remounts when the list re-renders, and the player
@@ -363,8 +375,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       // out again at 15ms a character after they had already arrived.
       return (
         <div className="max-w-none break-words">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={memoizedComponents}>
-            {currentText}
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={memoizedComponents}>
+            {normalizeMath(currentText)}
           </ReactMarkdown>
           {isStreaming && (
             <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary" aria-hidden="true" />

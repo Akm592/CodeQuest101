@@ -35,6 +35,7 @@
     "framer-motion": "^11.18.2",
     "gsap": "^3.13.0",
     "highlight.js": "^11.11.1",
+    "katex": "^0.16.47",
     "lucide-react": "^0.439.0",
     "p5": "^1.11.3",
     "prism-react-renderer": "^2.4.1",
@@ -46,7 +47,9 @@
     "react-syntax-highlighter": "^15.6.1",
     "react-tooltip": "^5.28.0",
     "react-window": "^1.8.11",
+    "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "tailwind-merge": "^2.5.2",
     "tailwindcss-animate": "^1.0.7",
     "uuid": "^11.1.0"
