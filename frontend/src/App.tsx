@@ -85,6 +85,7 @@ const PvsNpVisualizer = lazy(() => import("./components/ml/PvsNpVisualizer"));
 const ArticlesIndex = lazy(() => import("./components/articles/ArticlesIndex"));
 const ArticlePage = lazy(() => import("./components/articles/ArticlePage"));
 const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVisualizer"));
+const DecodingVisualizer = lazy(() => import("./components/ml/DecodingVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
 const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
@@ -129,6 +130,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   kMeans: { kind: "page", title: "K-Means Clustering", Component: KMeansVisualizer },
   attention: { kind: "page", title: "Self-Attention", Component: AttentionVisualizer },
   sampling: { kind: "page", title: "Next-Token Sampling", Component: SamplingVisualizer },
+  decoding: { kind: "page", title: "Decoding: Greedy vs Beam Search", Component: DecodingVisualizer },
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },
   aiAgents: { kind: "own", Component: AiAgentsCourse, nested: true },
   advancedRag: { kind: "own", Component: AdvancedRagCourse, nested: true },

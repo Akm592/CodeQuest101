@@ -346,6 +346,58 @@ draws = [smp.sample_next(smp.logits, rng=rng) for _ in range(20000)]
 check("sampling frequencies match the probabilities", all(abs(draws.count(i) / 20000 - v) < 0.02 for i, v in enumerate(full)))
 check("top-p uses the rescaled top-k distribution", smp.next_token_probs([6.1, 5.6, 5.3, 5.1], top_k=2, top_p=0.5) == [1, 0, 0, 0])
 
+print("\nbeam search decoding")
+dec = load("decoding")
+brng = random.Random(4321)  # its own stream, so later checks see the same random inputs
+check("width 1 is greedy: very nice. (0.066)", dec.beam_search(dec.weather, width=1) == (["very", "nice", "."], dec.beam_search(dec.weather, width=1)[1]) and abs(dec.beam_search(dec.weather, width=1)[1] - 0.066) < 1e-12)
+check("width 2 finds sunny and warm (0.168)", dec.beam_search(dec.weather, width=2)[0] == ["sunny", "and", "warm"])
+check("width 3 finds the raw best, cold. (0.175)", dec.beam_search(dec.weather, width=3)[0] == ["cold", "."])
+check("alpha = 1 prefers sunny and warm", dec.beam_search(dec.weather, width=3, alpha=1.0)[0] == ["sunny", "and", "warm"])
+
+
+def random_model(depth_cap):
+    words = ["a", "b", "c", dec.END]
+    table = {}
+
+    def fill(prefix):
+        if prefix and (prefix[-1] == dec.END or len(prefix) >= depth_cap):
+            return
+        options = brng.sample(words, brng.randint(1, 4))
+        weights = [brng.random() + 0.05 for _ in options]
+        table[" ".join(prefix)] = {w: x / sum(weights) for w, x in zip(options, weights)}
+        for w in options:
+            fill(prefix + [w])
+
+    fill([])
+    return lambda ws: table[" ".join(ws)], table
+
+
+def all_sentences(table, depth_cap, prefix=(), logp=0.0):
+    key = " ".join(prefix)
+    if prefix and (prefix[-1] == dec.END or len(prefix) >= depth_cap):
+        yield list(prefix), logp
+        return
+    for w, p in table[key].items():
+        yield from all_sentences(table, depth_cap, prefix + (w,), logp + math.log(p))
+
+
+ok_wide = ok_greedy = True
+for _ in range(300):
+    cap = brng.randint(1, 4)
+    f, table = random_model(cap)
+    alpha = brng.choice([0.0, 0.5, 1.0])
+    sc = lambda c: c[1] / (len(c[0]) ** alpha)
+    best = max(sc(c) for c in all_sentences(table, cap))
+    words, prob = dec.beam_search(f, width=10_000, max_len=cap, alpha=alpha)
+    ok_wide &= abs(math.log(prob) / (len(words) ** alpha) - best) < 1e-9
+    g, ws = [], []
+    while not (g and (g[-1] == dec.END or len(g) >= cap)):
+        nxt = table[" ".join(g)]
+        g.append(max(sorted(nxt), key=lambda w: nxt[w]))
+    ok_greedy &= dec.beam_search(f, width=1, max_len=cap, alpha=alpha)[0] == g
+check("a beam wide enough to keep everything matches brute force (300 random models)", ok_wide)
+check("width 1 matches step-by-step greedy (300 random models)", ok_greedy)
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

@@ -53,6 +53,7 @@ import { buildMlpSteps, makeDataset } from "../ml/mlp";
 import { buildNbSteps, TEST_EMAILS, trainNb, TRAINING_EMAILS } from "../ml/naiveBayes";
 import { buildForestFrames, fitForest } from "../ml/randomForest";
 import { buildSamplingSteps, PROMPTS } from "../ml/sampling";
+import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
 import { ragGuide, ragGuideStepFor } from "./ragGuide";
@@ -102,6 +103,8 @@ import {
   neuralNetworkGuide,
   samplingGuide,
   samplingGuideStepFor,
+  decodingGuide,
+  decodingGuideStepFor,
 } from "./mlGuides";
 
 // One case per guide: the guide, and every run the page can show for it, each
@@ -272,6 +275,14 @@ const cases: [string, GuideCase][] = [
       guide: samplingGuide,
       runs: PROMPTS.map((p) => run(buildSamplingSteps(p, SAMPLING_DEFAULT, 1), samplingGuideStepFor)),
       finalStages: ["sample"],
+    },
+  ],
+  [
+    "decoding",
+    {
+      guide: decodingGuide,
+      runs: [1, 2, 3, 4].flatMap((w) => [0, 0.5, 1].map((a) => run(buildDecodeSteps(w, a), decodingGuideStepFor))),
+      finalStages: ["done"],
     },
   ],
   [

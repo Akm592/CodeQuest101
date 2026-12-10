@@ -392,6 +392,13 @@
   "description": "Explore LLM token sampling with interactive temperature, top-k and top-p controls. Follow logits, softmax probabilities, filtering and the final token draw."
  },
  {
+  "key": "decoding",
+  "title": "Decoding: Greedy vs Beam Search",
+  "seoTitle": "Beam Search Visualizer: Greedy vs Beam Search Decoding in LLMs",
+  "path": "/visualize/decoding",
+  "description": "Step through greedy and beam search on a tree of next-word probabilities. See why greedy misses the best sentence, why beams favour short outputs, and how a repetition penalty breaks loops."
+ },
+ {
   "key": "vectorSearch",
   "title": "Vector Search",
   "seoTitle": "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH",

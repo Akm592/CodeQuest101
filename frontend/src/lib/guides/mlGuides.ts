@@ -26,6 +26,7 @@ import type { MlpStep } from "../ml/mlp";
 import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
+import type { DecodeStep } from "../ml/decoding";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import clusteringPy from "./python/clustering.py?raw";
@@ -46,6 +47,7 @@ import vectorSearchPy from "./python/vector_search.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
+import decodingPy from "./python/decoding.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
 import tinyMlpPy from "./python/tiny_mlp.py?raw";
 import transformerLayerPy from "./python/transformer_layer.py?raw";
@@ -295,6 +297,56 @@ export const samplingGuide: AlgorithmGuide = {
 };
 
 export const samplingGuideStepFor = (s: SamplingStep) => s.phase;
+
+export const decodingGuide: AlgorithmGuide = {
+  title: "Decoding: Greedy vs Beam Search",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A language model only ever scores the next token. To write a whole sentence it has to choose one token, append it, and ask again. Decoding is the rule for choosing, and the sentence it produces is one path through a tree of possibilities.",
+    "A path's probability is the product of its steps' probabilities. Greedy search takes the likeliest next token every time, so it can walk past a sentence that starts with a weaker word but turns out likelier overall.",
+    "Beam search keeps the k best partial sentences (the beam width) instead of one. At each step it extends every one of them by every next token, then keeps the best k. Width 1 is greedy; a width big enough to keep everything is an exhaustive search.",
+    "Products of probabilities only shrink, so the raw score favours short sentences. Length normalisation divides the log-probability by length^α to compare sentences of different lengths fairly. The weather model here is written by hand; real models score their whole vocabulary at every step.",
+  ],
+  whenToUse: [
+    "Beam search: tasks with one right-ish answer, such as translation, speech recognition and some summarisers. Widths of about 4 to 10 are common.",
+    "Greedy (or temperature 0 where an API offers it): short, factual or code outputs where you want the same answer every time.",
+    "Sampling (temperature, top-k, top-p): chat and open-ended writing, where beam search tends to give bland, repetitive text.",
+    "Interview questions: “greedy vs beam search?”, “why use log-probabilities?”, “why does beam search prefer short outputs?”, “what is a repetition penalty?”.",
+  ],
+  stages: [
+    { id: "start", title: "Start from the prompt", detail: "The beam holds one empty path with probability 1 (log-probability 0).", pseudo: "beam = [([], 0.0)]" },
+    { id: "expand", title: "Extend every path", detail: "Ask the model for the next-token probabilities after each unfinished path and add one candidate per token. Its score is the parent's log-probability plus log p. Finished paths stay in as they are.", pseudo: "cands = [(w + [t], lp + log p) for each path, each t]" },
+    { id: "prune", title: "Keep the best k", detail: "Sort the candidates by score (log-probability ÷ length^α) and keep the top k. Everything else is gone for good, even if it would have led somewhere better.", pseudo: "beam = sorted(cands, key=score)[:k]" },
+    { id: "done", title: "Return the best finished sentence", detail: "When every path in the beam has ended (a full stop or the length limit), the highest-scoring one is the answer.", pseudo: "return max(beam, key=score)" },
+  ],
+  legend: [
+    { tone: "current", label: "In the beam" },
+    { tone: "compare", label: "Candidate being scored" },
+    { tone: "idle", label: "Pruned" },
+    { tone: "found", label: "Answer" },
+    { tone: "visited", label: "Best of all sentences" },
+  ],
+  complexity: {
+    time: "O(L × k × V log(kV))",
+    space: "O(k × L)",
+    why: "L is the output length, k the beam width and V the vocabulary size. Each step runs the model on k paths and ranks k × V candidates. The model calls dominate in practice: beam search costs about k times as much as greedy.",
+  },
+  pitfalls: [
+    "Beam search is not exhaustive: a path pruned early is never revisited, even if it was the start of the best sentence.",
+    "Wider is not always better. With a very wide beam, translation models often return shorter, worse outputs, and open-ended text gets blander.",
+    "Multiply many probabilities and the number underflows to 0. Always add log-probabilities instead.",
+    "Without length normalisation, beam search tends to stop early: every extra token multiplies the score by something below 1.",
+    "A too-strong repetition penalty also punishes words that should repeat, such as “the”, names and code keywords.",
+  ],
+  tryThis: [
+    "Width 1 (greedy) picks “very nice.”. Raise the width to 2 and watch “sunny” win the second step.",
+    "Width 3 with length normalisation off finds “cold.”: the likeliest sentence, and the shortest. Turn normalisation on and it switches.",
+    "In the repetition demo, start at penalty 1.0 and raise it slowly until the loop breaks.",
+  ],
+  python: decodingPy,
+};
+
+export const decodingGuideStepFor = (s: DecodeStep) => s.phase;
 
 export const neuralNetworkGuide: AlgorithmGuide = {
   title: "Neural Network",
