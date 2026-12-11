@@ -4,6 +4,8 @@
 // generator's `phase`. guides.test.ts proves every stage is reached.
 
 import type { WalkStep } from "../sysdesign/caching";
+import type { LbWalkStep } from "../sysdesign/loadBalancing";
+import loadBalancerPy from "./python/load_balancer.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
 import type { AlgorithmGuide } from "./types";
 
@@ -57,3 +59,51 @@ export const cachingGuide: AlgorithmGuide = {
 };
 
 export const cachingGuideStepFor = (s: WalkStep) => s.phase;
+
+export const loadBalancingGuide: AlgorithmGuide = {
+  title: "Load Balancing",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "One server can only do so much. Run several copies of it and put a load balancer in front: clients talk to one address, and the balancer passes each request to one of the servers. Double the servers and you roughly double what the system can handle.",
+    "The policy decides which server gets each request. Round robin takes turns and random picks blindly; both give every server the same share, which is only fair if every server and every request is alike.",
+    "Least busy (least connections) sends each request to the server with the fewest unfinished requests, so a slow server or a long request gets less new work. Best of two picks two servers at random and takes the less busy one: almost as good, and it doesn't need an up-to-date view of every server.",
+    "Servers fail, so the balancer runs health checks and stops sending to a server that stops answering. Until the check notices, requests to that server fail. Servers should keep no session state of their own, so any server can take any request.",
+  ],
+  whenToUse: [
+    "Any service with more than one server: web and API tiers, microservices, database read replicas.",
+    "The usual tools: NGINX, HAProxy and Envoy you run yourself; AWS ELB/ALB, Google Cloud Load Balancing and Cloudflare as managed services. DNS can spread users across regions first.",
+    "Interview questions: “how do you scale the web tier?”, “round robin vs least connections?”, “what happens when a server dies?”, “isn't the load balancer a single point of failure?”, “what are sticky sessions?”.",
+  ],
+  stages: [
+    { id: "start", title: "Requests arrive at the balancer", detail: "Clients only know the balancer's address. It keeps a list of healthy servers, and (for the smarter policies) how many unfinished requests each one has.", pseudo: "servers = healthy_servers()" },
+    { id: "serve", title: "Pick a server; it starts at once", detail: "The policy picks: the next in turn, a random one, the least busy one, or the less busy of two random ones. A free server starts right away.", pseudo: "i = policy.pick(load); send(request, servers[i])" },
+    { id: "wait", title: "The pick was busy: the request waits", detail: "A blind policy can send a request to a server that is still working on something long while another sits idle. That wait is what the smarter policies avoid.", pseudo: "queue[i].append(request)" },
+    { id: "done", title: "Compare the waits", detail: "Total and longest wait sum up how well a policy spread the work. Tail latency (p99) is where the policies differ most.", pseudo: "total_wait, longest_wait" },
+  ],
+  legend: [
+    { tone: "current", label: "Working" },
+    { tone: "compare", label: "Waiting" },
+    { tone: "found", label: "Just sent here" },
+  ],
+  complexity: {
+    time: "O(1) per request (round robin, random, best of two); O(log n) or O(n) for least busy",
+    space: "O(n) for n servers",
+    why: "Least busy needs every server's current load: a heap gives O(log n), a scan O(n). Best of two looks at only two servers, which is why big systems (Envoy's “least request”, for one) use it.",
+  },
+  pitfalls: [
+    "Round robin and random keep sending a slow or overloaded server its full share, so its queue and everyone's p99 grow.",
+    "A crashed server that answers instantly with errors looks idle, so least-busy policies send it even more traffic until the health check removes it.",
+    "Health checks take time to notice a failure; requests sent in that window fail. Clients should retry on another server, with a limit.",
+    "The load balancer itself can fail: run two (active-passive or active-active) behind one address.",
+    "Sticky sessions (always the same server per user) make load uneven and lose sessions when a server dies. Keep session data in a shared store like Redis instead.",
+  ],
+  tryThis: [
+    "Run the live traffic with Round robin, then turn on “One slow server” and switch to Least busy.",
+    "Turn on the crash and compare Round robin with Least busy before the health check notices.",
+    "Raise the traffic above what the servers can handle together: no policy saves you, only more servers.",
+    "In the curves, turn on the slow server: round robin and random fall over at half load.",
+  ],
+  python: loadBalancerPy,
+};
+
+export const loadBalancingGuideStepFor = (s: LbWalkStep) => s.phase;

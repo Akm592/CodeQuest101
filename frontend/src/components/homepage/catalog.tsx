@@ -46,6 +46,7 @@ import {
   Grid,
   Layers,
   Layers3,
+  Split,
   SplitSquareHorizontal,
   Target,
   LineChart,
@@ -210,6 +211,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
   ],
   systemDesign: [
     { title: "Caching", seoTitle: "Caching in System Design: LRU, LFU, Cache-Aside and TTL, Simulated", description: "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data.", icon: <DatabaseZap />, key: "caching", level: "Easy" },
+    { title: "Load Balancing", seoTitle: "Load Balancing: Round Robin, Least Connections and Power of Two Choices, Simulated", description: "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks.", icon: <Split />, key: "loadBalancing", level: "Easy" },
   ],
 };
 
@@ -227,7 +229,8 @@ export type VisualizationKey =
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
   | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp"
-  | "caching";
+  | "caching"
+  | "loadBalancing";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,
