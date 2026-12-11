@@ -4,6 +4,8 @@
 // generator's `phase`. guides.test.ts proves every stage is reached.
 
 import type { WalkStep } from "../sysdesign/caching";
+import type { ChWalkStep } from "../sysdesign/consistentHashing";
+import consistentHashPy from "./python/consistent_hash.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
 import type { AlgorithmGuide } from "./types";
 
@@ -57,3 +59,52 @@ export const cachingGuide: AlgorithmGuide = {
 };
 
 export const cachingGuideStepFor = (s: WalkStep) => s.phase;
+
+export const consistentHashingGuide: AlgorithmGuide = {
+  title: "Consistent Hashing",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "When data is split across servers (shards of a database, nodes of a cache), every client needs the same answer to “which server holds this key?” without asking anyone. The obvious rule is hash(key) mod N. It spreads keys evenly, until N changes: going from 4 to 5 servers changes the answer for about 4 keys in 5, so nearly all the data has to move, or a cache misses on nearly everything at once.",
+    "Consistent hashing puts servers and keys on the same circle of hash values. A key belongs to the first server clockwise from it. When a server joins, it takes only the keys between it and the server before it; when one leaves, only its keys move to the next server. On average just 1/N of the keys move.",
+    "With one spot per server the arcs are uneven: one server can own several times its share. Virtual nodes fix that: each server is placed at many spots (100 or more), so its share is the sum of many small arcs and evens out. A bigger machine can get more virtual nodes.",
+    "Replication comes for free: store copies on the next few different servers clockwise. What it can't fix is a single hot key: all its requests still go to the one server that owns it.",
+  ],
+  whenToUse: [
+    "Partitioned stores: Cassandra and DynamoDB-style databases (Amazon's Dynamo paper), Riak, distributed caches with memcached clients (ketama).",
+    "Load balancers that keep a user on the same server for cache locality: Envoy and NGINX ring hash, Maglev. Redis Cluster uses a fixed 16,384 hash slots instead, the same idea with a lookup table.",
+    "Interview questions: “design a distributed cache”, “design a key-value store”, “how do you shard this table?”, “what happens when you add a cache node?”, “how do you handle a hot key?”.",
+  ],
+  stages: [
+    { id: "start", title: "Keys find their server clockwise", detail: "Hash every server name and every key onto the same ring of 2^32 positions. A key belongs to the first server at or after its position, wrapping round past the top.", pseudo: "owner(key) = first token clockwise from hash(key)" },
+    { id: "place", title: "A new server joins", detail: "Hash its name to find its spot. Only the arc between it and the previous server changes hands, so only keys in that arc can move.", pseudo: "insort(ring, (hash(name), name))" },
+    { id: "stay", title: "Key's first server unchanged: it stays", detail: "Most keys are nowhere near the new spot, so their first server clockwise is the same as before. No data moves.", pseudo: "if owner_after(key) == owner_before(key): stay" },
+    { id: "move", title: "Key now reaches the new server first: it moves", detail: "Keys that sat between the previous server and the new one now meet the new server first. They move, and only to the new server.", pseudo: "else: copy key → new server" },
+    { id: "done", title: "Count what moved", detail: "Compare with hash mod N on the same keys: the ring moves about 1/N of them, mod N most of them.", pseudo: "moved ≈ K / N" },
+  ],
+  legend: [
+    { tone: "found", label: "Moved to the new server" },
+    { tone: "current", label: "Being checked" },
+    { tone: "visited", label: "Checked, stayed" },
+  ],
+  complexity: {
+    time: "O(log(N·V)) per lookup; O(V log(N·V)) to add a server",
+    space: "O(N·V) ring entries for N servers with V virtual nodes each",
+    why: "The ring is a sorted array of positions, so a lookup is one binary search. Each server adds V entries. Even 1,000 servers × 200 virtual nodes is only 200,000 entries.",
+  },
+  pitfalls: [
+    "One spot per server gives very uneven arcs: the biggest is about H_N ≈ ln N + 0.58 times the fair share. Use 100+ virtual nodes.",
+    "A hot key stays hot: every request for it goes to one server whatever the ring looks like. Cache it in front, or split it (key#1, key#2…) and read from all parts.",
+    "Moving keys isn't free. A new cache node starts empty (its keys miss until refilled); a new database node must copy its range before it takes traffic.",
+    "Every client must see the same server list. If two clients disagree, they write the same key to different servers. Membership comes from gossip or a coordination service like ZooKeeper or etcd.",
+    "When placing copies on the next servers clockwise, skip virtual nodes of a server you already picked, or two copies land on one machine.",
+  ],
+  tryThis: [
+    "On the ring, add a server and count the keys that move, then compare with the hash mod N number.",
+    "Set virtual nodes to 1, then 10: watch the arcs and the share bars even out.",
+    "Click a key with 3 copies to see its replica list, then remove one of those servers.",
+    "At scale, turn on popular keys: virtual nodes even out keys, but the server holding the hottest key stays busiest.",
+  ],
+  python: consistentHashPy,
+};
+
+export const consistentHashingGuideStepFor = (s: ChWalkStep) => s.phase;

@@ -440,6 +440,51 @@ for k in "ABCABDAEFGAB":
     lru.read(c, k, lru.database)
 check("the page's walkthrough: 3 hits, ends with G, A, B", h == 3 and list(c.data) == ["G", "A", "B"])
 
+print("\nconsistent hashing (system design)")
+ch = load("consistent_hash")
+crng = random.Random(2468)  # its own stream, so later checks see the same random inputs
+check("hash32 matches the page's TypeScript hash",
+      [ch.hash32(s) for s in ["alice", "A#0", "key:0", ""]] == [3927234078, 2353899868, 4254417365, 2872998923])
+
+
+def brute_owner(servers, vnodes, key):
+    """Scan every spot: the smallest position at or after the key's, else the smallest overall."""
+    spots = sorted((ch.hash32(f"{s}#{v}"), s) for s in servers for v in range(vnodes))
+    h = ch.hash32(key)
+    after = [t for t in spots if t[0] >= h]
+    return (after or spots)[0][1]
+
+
+ok_owner = ok_moves = ok_copies = True
+for _ in range(150):
+    servers = [f"s{crng.randint(0, 999)}" for _ in range(crng.randint(1, 6))]
+    servers = list(dict.fromkeys(servers))
+    vnodes = crng.randint(1, 8)
+    ring = ch.HashRing(vnodes)
+    for s in servers:
+        ring.add(s)
+    keys = [f"k{crng.randint(0, 10**6)}" for _ in range(40)]
+    ok_owner &= all(ring.get(k) == brute_owner(servers, vnodes, k) for k in keys)
+    before = {k: ring.get(k) for k in keys}
+    ring.add("new")
+    ok_moves &= all(ring.get(k) in (before[k], "new") for k in keys)  # keys only ever move to the new server
+    ring.remove("new")
+    ok_moves &= all(ring.get(k) == before[k] for k in keys)  # removing it puts them back
+    n = crng.randint(1, len(servers))
+    copies = ring.get_n(keys[0], n)
+    ok_copies &= len(copies) == n == len(set(copies)) and copies[0] == ring.get(keys[0])
+check("get matches a scan of every spot on 150 random rings", ok_owner)
+check("adding a server only moves keys to it; removing it puts them back", ok_moves)
+check("get_n returns n different servers, starting with the owner", ok_copies)
+ring = ch.HashRing(vnodes=1)
+for s in "ABCD":
+    ring.add(s)
+before = {k: ring.get(k) for k in ch.keys}
+ring.add("E")
+check("the page's walkthrough: erin, trent and walter move to E",
+      sorted(k for k in ch.keys if ring.get(k) != before[k]) == ["erin", "trent", "walter"]
+      and all(ring.get(k) == "E" for k in ["erin", "trent", "walter"]))
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

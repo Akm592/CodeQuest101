@@ -441,6 +441,13 @@
   "description": "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data."
  },
  {
+  "key": "consistentHashing",
+  "title": "Consistent Hashing",
+  "seoTitle": "Consistent Hashing: the Hash Ring, Virtual Nodes and Sharding, Interactive",
+  "path": "/visualize/consistentHashing",
+  "description": "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",
