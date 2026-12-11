@@ -448,6 +448,13 @@
   "description": "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks."
  },
  {
+  "key": "consistentHashing",
+  "title": "Consistent Hashing",
+  "seoTitle": "Consistent Hashing: the Hash Ring, Virtual Nodes and Sharding, Interactive",
+  "path": "/visualize/consistentHashing",
+  "description": "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server."
+ },
+ {
   "key": "playground",
   "title": "System Design Playground",
   "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",

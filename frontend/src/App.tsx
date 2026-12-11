@@ -88,6 +88,7 @@ const TokenizationVisualizer = lazy(() => import("./components/ml/TokenizationVi
 const DecodingVisualizer = lazy(() => import("./components/ml/DecodingVisualizer"));
 const CachingVisualizer = lazy(() => import("./components/systemDesign/CachingVisualizer"));
 const LoadBalancingVisualizer = lazy(() => import("./components/systemDesign/LoadBalancingVisualizer"));
+const ConsistentHashingVisualizer = lazy(() => import("./components/systemDesign/ConsistentHashingVisualizer"));
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
@@ -136,6 +137,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   decoding: { kind: "page", title: "Decoding: Greedy vs Beam Search", Component: DecodingVisualizer },
   caching: { kind: "page", title: "Caching", Component: CachingVisualizer },
   loadBalancing: { kind: "page", title: "Load Balancing", Component: LoadBalancingVisualizer },
+  consistentHashing: { kind: "page", title: "Consistent Hashing", Component: ConsistentHashingVisualizer },
   playground: { kind: "page", title: "System Design Playground", Component: PlaygroundVisualizer },
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },
   aiAgents: { kind: "own", Component: AiAgentsCourse, nested: true },

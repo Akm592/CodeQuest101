@@ -55,7 +55,8 @@ import { buildForestFrames, fitForest } from "../ml/randomForest";
 import { buildSamplingSteps, PROMPTS } from "../ml/sampling";
 import { buildWalkSteps } from "../sysdesign/caching";
 import { buildLbWalk, POLICY_ORDER } from "../sysdesign/loadBalancing";
-import { cachingGuide, cachingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor } from "./systemDesignGuides";
+import { buildChWalk } from "../sysdesign/consistentHashing";
+import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor } from "./systemDesignGuides";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -293,6 +294,14 @@ const cases: [string, GuideCase][] = [
     {
       guide: loadBalancingGuide,
       runs: POLICY_ORDER.map((p) => run(buildLbWalk(p), loadBalancingGuideStepFor)),
+      finalStages: ["done"],
+    },
+  ],
+  [
+    "consistent hashing",
+    {
+      guide: consistentHashingGuide,
+      runs: [run(buildChWalk(), consistentHashingGuideStepFor)],
       finalStages: ["done"],
     },
   ],
