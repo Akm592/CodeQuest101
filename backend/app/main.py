@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import chat, health
+from app.api import chat, health, playground
 from app.core.config import settings
 from app.core.logger import logger
 from app.llm.gemini_integration import resolver
@@ -41,6 +41,7 @@ app.add_middleware(
 
 app.include_router(chat.router)
 app.include_router(health.router)
+app.include_router(playground.router)
 
 
 if __name__ == "__main__":

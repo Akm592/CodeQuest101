@@ -13,7 +13,9 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.logger import logger
 from app.llm.models import ANSWER, SCENE, ModelResolver
-from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, PLAN_PROMPT, SCENE_PROMPT, TRACE_PROMPT
+from app.llm.playground_review import fact_sheet
+from app.llm.prompts import INTENT_CLASSIFICATION_PROMPT, PLAN_PROMPT, REVIEW_PROMPT, SCENE_PROMPT, TRACE_PROMPT
+from app.schemas.playground_schemas import ReviewRequest, ReviewResult
 from app.schemas.visualization_schemas import (
     ProgramReply,
     ProgramResult,
@@ -205,8 +207,9 @@ def _scene_request_text(context: str, trace: Optional[TraceRequest], plan: Optio
 class _Kind:
     """One kind of visualization result: its prompt and the model it must validate as."""
 
-    def __init__(self, label: str, prompt: str, result: type, role: str = SCENE):
+    def __init__(self, label: str, prompt: str, result: type, role: str = SCENE, noun: str = "visualization"):
         self.label = label
+        self.noun = noun  # what the learner asked for, in error messages
         self.prompt = prompt
         self.result = result
         self.role = role  # which models to ask: the plan is a quick call, so lite first
@@ -217,6 +220,8 @@ class _Kind:
 _SCENE = _Kind("Scene", SCENE_PROMPT, SceneResult)
 _TRACE = _Kind("Trace", TRACE_PROMPT, ProgramResult)
 _PLAN = _Kind("Plan", PLAN_PROMPT, VisualPlan, role=ANSWER)
+# A review explains a run quickly; the answer models are fast enough.
+_REVIEW = _Kind("Review", REVIEW_PROMPT, ReviewResult, role=ANSWER, noun="review")
 
 
 def _result_config(kind: _Kind, language: str, structured: bool) -> types.GenerateContentConfig:
@@ -315,7 +320,7 @@ async def _generate_result(kind: _Kind, contents: List[types.Content], language:
             if isinstance(outcome, _Invalid):
                 # Both tries answered but neither was usable: asking another
                 # way won't help a model that understood the request.
-                raise GenerationError(f"Couldn't build a valid visualization ({outcome.reason}).")
+                raise GenerationError(f"Couldn't build a valid {kind.noun} ({outcome.reason}).")
             refusals.append(f"{mode}: {outcome}")
             statuses.append(_status(outcome))
             status = _status(outcome)
@@ -330,14 +335,14 @@ async def _generate_result(kind: _Kind, contents: List[types.Content], language:
     if refusals and all(_is_quota(r) for r in refusals):
         # Waiting a minute won't help here, so don't say it will.
         raise GenerationError(
-            "The visualization service has reached its usage limit for now. Try again later."
+            f"The {kind.noun} service has reached its usage limit for now. Try again later."
         )
     if statuses and all(s in TRANSIENT_STATUSES for s in statuses):
         raise GenerationError(
-            "The visualization service is unavailable right now: Google's models are "
+            f"The {kind.noun} service is unavailable right now: Google's models are "
             "overloaded. Try again in a minute."
         )
-    raise GenerationError(f"The visualization service is unavailable right now ({_cause(statuses)}).")
+    raise GenerationError(f"The {kind.noun} service is unavailable right now ({_cause(statuses)}).")
 
 
 def _user(text: str) -> types.Content:
@@ -455,6 +460,11 @@ def _from_template(plan: Optional[VisualPlan]) -> Optional[ProgramResult]:
         return None
     logger.info(f"Serving template {template.id}")
     return ProgramResult(feasible=True, trace=program)
+
+
+async def review_design(req: ReviewRequest) -> ReviewResult:
+    """Explain a System Design Playground run from its fact sheet."""
+    return await _generate_result(_REVIEW, [_user(fact_sheet(req))], "English")
 
 
 async def repair_program(context: str, broken: TraceProgram, error: str, language: str = "python") -> ProgramResult:

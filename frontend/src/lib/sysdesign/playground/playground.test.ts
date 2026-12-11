@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { runSimulation } from "../engine/engine";
@@ -5,6 +7,7 @@ import { validateDesign } from "../engine/types";
 import { CHALLENGE_SEEDS, CHALLENGES, enforceLocks, withPatch } from "./challenges";
 import { clampConfig, DEFAULT_CONFIG, LIMITS, serverCount, toDesign, toScenario, type PlaygroundConfig } from "./config";
 import { checkGoals, diagnose, medianSummary, summarise } from "./evaluate";
+import { reviewPayload } from "./review";
 import { decodeConfig, encodeConfig, runPlayground } from "./run";
 
 const inline = (d: ReturnType<typeof toDesign>, s: ReturnType<typeof toScenario>) => Promise.resolve(runSimulation(d, s));
@@ -87,5 +90,30 @@ describe("runPlayground", () => {
     expect(r.timeline.t).toHaveLength(30);
     const p99s = r.runs.map((x) => x.p99).sort((a, b) => a - b);
     expect(r.summary.p99).toBe(p99s[1]);
+  });
+});
+
+describe("review payload", () => {
+  // The backend validates the same file (backend/tests/test_playground_review.py),
+  // so the two sides can't drift apart silently.
+  const keyShape = (v: unknown): unknown =>
+    Array.isArray(v) ? (v.length ? [keyShape(v[0])] : []) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, keyShape((v as Record<string, unknown>)[k])])) : typeof v;
+
+  it("matches the shared fixture's shape and carries the page's verdict", () => {
+    const ch = CHALLENGES[0];
+    const p = reviewPayload(ch.start, evaluate(ch.start), ch, 1, "  Why does it fail?  ");
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/reviewRequest.json", import.meta.url), "utf8"));
+    const shape = (x: unknown) => JSON.stringify(keyShape(x)).replace(/"object"/g, '"number"'); // hit_rate may be null
+    expect(shape(p)).toBe(shape(fixture));
+    expect(p.challenge!.passed).toBe(false);
+    expect(p.challenge!.hints_seen).toBe(1);
+    expect(p.question).toBe("Why does it fail?");
+    expect(p.diagnosis.join(" ")).toMatch(/bottleneck/);
+  });
+
+  it("leaves out the challenge in the sandbox and a blank question", () => {
+    const p = reviewPayload(DEFAULT_CONFIG, evaluate(DEFAULT_CONFIG), undefined, 0, "   ");
+    expect(p.challenge).toBeUndefined();
+    expect(p.question).toBeUndefined();
   });
 });

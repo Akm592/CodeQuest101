@@ -183,6 +183,8 @@ export function diagnose(s: RunSummary, c: PlaygroundConfig): string[] {
   }
   if (c.faults.crashApp && s.errors > 0)
     out.push(`App server 1 crashed at 10 s. Until the health check noticed (${HEALTH_CHECK_MS / 1000} s), requests sent to it failed${c.users.retries ? "; retries sent most of them to another server" : ". A retry would send them to a healthy server"}.`);
+  if (c.faults.crashApp && s.errors > 0 && (c.lb.policy === "leastOutstanding" || c.lb.policy === "powerOfTwo"))
+    out.push(`The crashed server answers instantly with an error, so it never has requests in progress and looks the least busy. "${c.lb.policy === "leastOutstanding" ? "Least busy" : "Best of two"}" sends it more than its share until the health check removes it.`);
   if (s.retryShare > 0.1) out.push(`Retries added ${Math.round(s.retryShare * 100)}% extra requests on top of the users' own, at the moment the system was already struggling.`);
   if (s.hitRate !== null && s.hitRate < 0.5) out.push(`The cache answers only ${Math.round(s.hitRate * 100)}% of reads; a bigger cache keeps more of the popular keys.`);
   if (!out.length) out.push(top ? `Nothing is near its limit. The busiest tier is ${TIER_LABEL[top.t].toLowerCase()} at ${Math.round(top.util! * 100)}%.` : "Nothing is near its limit.");

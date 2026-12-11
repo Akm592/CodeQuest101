@@ -31,6 +31,7 @@ import { Surface } from "../ui/surface";
 import { C } from "../ml/colors";
 import { SectionTitle } from "../ml/mathBlocks";
 import { Segmented, Stat } from "../ml/shared";
+import { TutorReview } from "./playground/TutorReview";
 import { TimeChart } from "./TimeChart";
 
 const SANDBOX = "sandbox";
@@ -293,7 +294,7 @@ const PlaygroundVisualizer: React.FC = () => {
   const [mode, setMode] = React.useState<string>(initial?.mode ?? CHALLENGES[0].id);
   const challenge = challengeById(mode);
   const [config, setConfigRaw] = React.useState<PlaygroundConfig>(initial?.config ?? CHALLENGES[0].start);
-  const [result, setResult] = React.useState<{ run: PlaygroundRun; config: PlaygroundConfig; mode: string } | null>(null);
+  const [result, setResult] = React.useState<{ id: number; run: PlaygroundRun; config: PlaygroundConfig; mode: string } | null>(null);
   const [running, setRunning] = React.useState<{ done: number; of: number } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [hints, setHints] = React.useState(0);
@@ -324,7 +325,7 @@ const PlaygroundVisualizer: React.FC = () => {
     try {
       const r = await runPlayground(config, seeds, undefined, (done) => my === token.current && setRunning({ done, of: seeds.length }));
       if (my !== token.current) return;
-      setResult({ run: r, config, mode });
+      setResult({ id: my, run: r, config, mode });
       if (challenge && checkGoals(r.summary, config, challenge.goals).passed) setPassed((p) => new Set(p).add(challenge.id));
     } catch (e) {
       if (my === token.current) setError(e instanceof Error ? e.message : "The simulation failed.");
@@ -493,6 +494,8 @@ const PlaygroundVisualizer: React.FC = () => {
             <Results run={shown.run} c={shown.config} challenge={challenge} stale={stale} />
           </Surface>
         )}
+
+        {shown && <TutorReview key={shown.id} config={shown.config} summary={shown.run.summary} challenge={challenge} hintsSeen={hints} stale={stale} />}
 
         {challenge && (
           <div className="space-y-2">
