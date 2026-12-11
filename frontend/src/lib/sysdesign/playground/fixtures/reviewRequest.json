@@ -1,0 +1,85 @@
+{
+  "design": {
+    "users": {
+      "rps": 400,
+      "write_pct": 10,
+      "timeout_ms": 2000,
+      "retries": 0
+    },
+    "lb_policy": "leastOutstanding",
+    "app": {
+      "servers": 5,
+      "workers": 4,
+      "ms": 20
+    },
+    "cache": {
+      "enabled": false,
+      "size": 1000,
+      "policy": "lru"
+    },
+    "db": {
+      "workers": 16,
+      "ms": 10,
+      "replicas": 0
+    },
+    "faults": {
+      "crash_app": true,
+      "slow_db": false,
+      "spike": false
+    },
+    "machines": 6
+  },
+  "results": {
+    "p50_ms": 28.5,
+    "p99_ms": 108.9,
+    "error_rate": 0.0753,
+    "timeouts": 0,
+    "errors": 823,
+    "rejected": 0,
+    "goodput_rps": 369.4,
+    "retry_share": 0,
+    "hit_rate": null,
+    "app": {
+      "util": 0.634,
+      "max_queue": 4
+    },
+    "db": {
+      "util": 0.23,
+      "max_queue": 0
+    }
+  },
+  "challenge": {
+    "id": "crash",
+    "title": "Survive a crash",
+    "brief": "App server 1 crashes at 10 s and comes back at 20 s. The health check takes 3 s to notice. Keep failures at 1% or less.",
+    "passed": false,
+    "checks": [
+      {
+        "label": "p99 latency",
+        "ok": true,
+        "actual": "109 ms",
+        "target": "under 200 ms"
+      },
+      {
+        "label": "Failed requests",
+        "ok": false,
+        "actual": "7.5%",
+        "target": "at most 1%"
+      },
+      {
+        "label": "Machines",
+        "ok": true,
+        "actual": "6",
+        "target": "at most 6"
+      }
+    ],
+    "hints_seen": 2,
+    "hints_total": 3
+  },
+  "diagnosis": [
+    "7.5% of requests failed: 823 got an error.",
+    "App server 1 crashed at 10 s. Until the health check noticed (3 s), requests sent to it failed. A retry would send them to a healthy server.",
+    "The crashed server answers instantly with an error, so it never has requests in progress and looks the least busy. \"Least busy\" sends it more than its share until the health check removes it."
+  ],
+  "question": "Why does least busy make the crash worse?"
+}

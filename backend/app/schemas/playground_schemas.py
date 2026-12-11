@@ -1,0 +1,172 @@
+"""The System Design Playground's AI review: what the browser sends, what the tutor returns.
+
+The browser runs the simulation and decides pass or fail; the tutor only
+explains those facts. So the request is typed and bounded (numbers in ranges,
+short strings, few list items) rather than free text, and the backend turns
+it into a fixed fact sheet for the prompt.
+"""
+
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+LbPolicy = Literal["roundRobin", "random", "leastOutstanding", "powerOfTwo"]
+CachePolicy = Literal["lru", "lfu", "fifo"]
+
+
+class UsersConfig(BaseModel):
+    """Simulated users: traffic, writes, patience and retries."""
+
+    rps: int = Field(ge=1, le=100_000)
+    write_pct: int = Field(ge=0, le=100)
+    timeout_ms: int = Field(ge=1, le=60_000)
+    retries: int = Field(ge=0, le=10)
+
+
+class AppConfig(BaseModel):
+    """The app servers behind the load balancer."""
+
+    servers: int = Field(ge=1, le=100)
+    workers: int = Field(ge=1, le=1000)
+    ms: int = Field(ge=1, le=10_000)
+
+
+class CacheConfig(BaseModel):
+    """The look-aside cache in front of the database."""
+
+    enabled: bool
+    size: int = Field(ge=0, le=1_000_000)
+    policy: CachePolicy
+
+
+class DbConfig(BaseModel):
+    """The primary database and its read replicas."""
+
+    workers: int = Field(ge=1, le=1000)
+    ms: int = Field(ge=1, le=10_000)
+    replicas: int = Field(ge=0, le=20)
+
+
+class Faults(BaseModel):
+    """What goes wrong during the run."""
+
+    crash_app: bool = False
+    slow_db: bool = False
+    spike: bool = False
+
+
+class Design(BaseModel):
+    """The design the learner built."""
+
+    users: UsersConfig
+    lb_policy: LbPolicy
+    app: AppConfig
+    cache: CacheConfig
+    db: DbConfig
+    faults: Faults
+    machines: int = Field(ge=1, le=1000)
+
+
+class TierResult(BaseModel):
+    """How busy one tier was."""
+
+    util: float = Field(ge=0, le=1.5)
+    max_queue: float = Field(ge=0, le=1e9)
+
+
+class Results(BaseModel):
+    """What the simulation measured (medians over the runs)."""
+
+    p50_ms: float = Field(ge=0, le=1e7)
+    p99_ms: float = Field(ge=0, le=1e7)
+    error_rate: float = Field(ge=0, le=1)
+    timeouts: int = Field(ge=0, le=10**9)
+    errors: int = Field(ge=0, le=10**9)
+    rejected: int = Field(ge=0, le=10**9)
+    goodput_rps: float = Field(ge=0, le=1e7)
+    retry_share: float = Field(ge=0, le=100)
+    hit_rate: Optional[float] = Field(default=None, ge=0, le=1)
+    app: TierResult
+    db: TierResult
+
+
+class GoalCheck(BaseModel):
+    """One goal and whether the run met it."""
+
+    label: str = Field(max_length=60)
+    ok: bool
+    actual: str = Field(max_length=40)
+    target: str = Field(max_length=40)
+
+
+class ChallengeInfo(BaseModel):
+    """The challenge being attempted, and the page's verdict."""
+
+    id: str = Field(max_length=40)
+    title: str = Field(max_length=120)
+    brief: str = Field(max_length=500)
+    passed: bool
+    checks: List[GoalCheck] = Field(max_length=6)
+    hints_seen: int = Field(ge=0, le=10)
+    hints_total: int = Field(ge=0, le=10)
+
+
+class ReviewRequest(BaseModel):
+    """One run to review."""
+
+    design: Design
+    results: Results
+    challenge: Optional[ChallengeInfo] = None
+    # The page's own plain-language diagnosis, computed from the same numbers.
+    diagnosis: List[str] = Field(default_factory=list, max_length=8)
+    question: Optional[str] = Field(default=None, max_length=400)
+
+    @field_validator("diagnosis")
+    @classmethod
+    def _short_lines(cls, v: List[str]) -> List[str]:
+        return [line[:400] for line in v]
+
+    @field_validator("question")
+    @classmethod
+    def _blank_is_none(cls, v: Optional[str]) -> Optional[str]:
+        v = (v or "").strip()
+        return v or None
+
+
+def _clip(text: str, n: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+class ReviewResult(BaseModel):
+    """The tutor's review. Lengths are trimmed rather than rejected, so a wordy answer still shows."""
+
+    summary: str = Field(description="One or two sentences: what happened in this run and why, in plain words.")
+    why: List[str] = Field(
+        description="Two or three short points explaining the cause, each tied to a number from the facts."
+    )
+    try_next: str = Field(description="One concrete thing to change or try next, and what it should do to the numbers.")
+    interview_tip: str = Field(description="One sentence on how to say this in a system design interview.")
+    answer: Optional[str] = Field(default=None, description="The answer to the learner's question, if they asked one.")
+
+    @field_validator("summary", "try_next", "interview_tip")
+    @classmethod
+    def _trim(cls, v: str) -> str:
+        v = _clip(v, 500)
+        if not v:
+            raise ValueError("must not be empty")
+        return v
+
+    @field_validator("why")
+    @classmethod
+    def _trim_points(cls, v: List[str]) -> List[str]:
+        points = [_clip(p, 400) for p in v if p and p.strip()][:4]
+        if not points:
+            raise ValueError("needs at least one point")
+        return points
+
+    @field_validator("answer")
+    @classmethod
+    def _trim_answer(cls, v: Optional[str]) -> Optional[str]:
+        v = _clip(v or "", 900)
+        return v or None

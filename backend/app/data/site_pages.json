@@ -448,6 +448,13 @@
   "description": "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks."
  },
  {
+  "key": "playground",
+  "title": "System Design Playground",
+  "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",
+  "path": "/visualize/playground",
+  "description": "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",

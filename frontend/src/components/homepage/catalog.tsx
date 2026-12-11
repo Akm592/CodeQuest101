@@ -64,6 +64,7 @@ import {
   TrendingDown,
   Workflow,
   DatabaseZap,
+  Gamepad2,
   Server,
 } from "lucide-react";
 import * as React from "react";
@@ -212,6 +213,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
   systemDesign: [
     { title: "Caching", seoTitle: "Caching in System Design: LRU, LFU, Cache-Aside and TTL, Simulated", description: "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data.", icon: <DatabaseZap />, key: "caching", level: "Easy" },
     { title: "Load Balancing", seoTitle: "Load Balancing: Round Robin, Least Connections and Power of Two Choices, Simulated", description: "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks.", icon: <Split />, key: "loadBalancing", level: "Easy" },
+    { title: "System Design Playground", seoTitle: "System Design Playground: Build, Load-Test and Fix a Design", description: "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike.", icon: <Gamepad2 />, key: "playground", level: "Medium" },
   ],
 };
 
@@ -230,7 +232,8 @@ export type VisualizationKey =
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
   | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp"
   | "caching"
-  | "loadBalancing";
+  | "loadBalancing"
+  | "playground";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,
