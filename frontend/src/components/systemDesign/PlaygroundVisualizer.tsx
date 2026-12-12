@@ -289,7 +289,7 @@ function readHash(): { config: PlaygroundConfig; mode: string } | null {
   return { config: enforceLocks(d.config, ch), mode: ch ? ch.id : SANDBOX };
 }
 
-const PlaygroundVisualizer: React.FC = () => {
+const GuidedPlayground: React.FC = () => {
   const initial = React.useMemo(readHash, []);
   const [mode, setMode] = React.useState<string>(initial?.mode ?? CHALLENGES[0].id);
   const challenge = challengeById(mode);
@@ -552,6 +552,53 @@ const PlaygroundVisualizer: React.FC = () => {
           </Surface>
         </div>
       </section>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Two ways to build: the guided builder above, or the free canvas (beta),
+// which is loaded only when chosen so React Flow stays out of this page's
+// first download. ?mode=canvas, or a canvas share link (#c=…), opens it.
+
+const PlaygroundCanvas = React.lazy(() => import("./playground/canvas/PlaygroundCanvas"));
+
+type BuildMode = "guided" | "canvas";
+const BUILD_MODES: { value: BuildMode; label: string }[] = [
+  { value: "guided", label: "Guided builder" },
+  { value: "canvas", label: "Canvas (beta)" },
+];
+
+function readBuildMode(): BuildMode {
+  if (typeof window === "undefined") return "guided";
+  return new URLSearchParams(window.location.search).get("mode") === "canvas" || window.location.hash.startsWith("#c=") ? "canvas" : "guided";
+}
+
+const PlaygroundVisualizer: React.FC = () => {
+  const [build, setBuild] = React.useState<BuildMode>(readBuildMode);
+  const choose = (m: BuildMode) => {
+    setBuild(m);
+    const url = new URL(window.location.href);
+    if (m === "canvas") url.searchParams.set("mode", "canvas");
+    else url.searchParams.delete("mode");
+    url.hash = "";
+    window.history.replaceState(null, "", url.toString());
+  };
+  return (
+    <div className="space-y-6">
+      <Segmented label="How to build" value={build} options={BUILD_MODES} onChange={choose} />
+      {build === "guided" ? (
+        <GuidedPlayground />
+      ) : (
+        <section aria-labelledby="pg-canvas-title" className="space-y-4">
+          <SectionTitle id="pg-canvas-title" kicker="Sandbox" title="Design on a canvas">
+            <p>Drag in blocks, connect them, set each one up, then run {RUN_MS / 1000} seconds of traffic through your design. The same simulator as the guided builder.</p>
+          </SectionTitle>
+          <React.Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading the canvas…</p>}>
+            <PlaygroundCanvas />
+          </React.Suspense>
+        </section>
+      )}
     </div>
   );
 };
