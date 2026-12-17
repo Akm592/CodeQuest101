@@ -60,6 +60,7 @@ const SEEDS = [1];
 /** Never zoom in past 100% when fitting, or a small design fills the canvas with giant blocks. */
 const FIT_VIEW = { padding: 0.15, maxZoom: 1, duration: 300 };
 const nodeTypes = { block: BlockNode };
+const DELETE_KEYS = ["Backspace", "Delete"];
 
 const PALETTE_ICON: Record<Preset, LucideIcon> = { users: Users, loadBalancer: Network, appServer: Server, database: Database, cache: Zap, queue: Inbox };
 const PALETTE_TONE: Record<Preset, string> = { users: C.sky, loadBalancer: C.teal, appServer: C.violet, database: C.violet, cache: C.amber, queue: C.green };
@@ -99,7 +100,7 @@ function initial(): CanvasDesign {
 
 const fingerprint = (cd: CanvasDesign) => JSON.stringify([cd.design, cd.faults]);
 
-function Canvas() {
+function Canvas({ active }: { active: boolean }) {
   const theme = useTheme();
   const flow = useReactFlow();
   const [state, dispatch] = React.useReducer(reducer, undefined, () => ({ h: startHistory(initial()) }));
@@ -257,7 +258,15 @@ function Canvas() {
     }
   };
 
-  React.useEffect(() => () => cancelRuns(), []);
+  // Stop a run on leaving the canvas: both builders share one simulator worker.
+  React.useEffect(() => {
+    if (!active) return;
+    return () => {
+      token.current++;
+      cancelRuns();
+      setRunning(false);
+    };
+  }, [active]);
 
   const share = async () => {
     const url = `${window.location.origin}${window.location.pathname}${window.location.search}#c=${encodeCanvas(cd)}`;
@@ -273,6 +282,7 @@ function Canvas() {
 
   // Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (or Ctrl+Y), except while typing in a field.
   React.useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
@@ -288,7 +298,7 @@ function Canvas() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
 
   const s = result?.run.summary;
   const toolBtn = "glass-pill glass-hover inline-flex min-h-9 items-center gap-1.5 px-3 text-sm text-foreground disabled:opacity-50";
@@ -358,7 +368,7 @@ function Canvas() {
               isValidConnection={isValidConnection}
               onPaneClick={() => setSelected(null)}
               onNodeDragStart={() => dragSession.current++}
-              deleteKeyCode={["Backspace", "Delete"]}
+              deleteKeyCode={active ? DELETE_KEYS : null}
               snapToGrid
               snapGrid={[20, 20]}
               fitView
@@ -438,8 +448,8 @@ function Canvas() {
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Requests sent" value={s.sent.toLocaleString()} />
             <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
-            <Stat label="Typical (p50)" value={msLabel(s.p50)} />
-            <Stat label="Slowest 1% (p99)" value={msLabel(s.p99)} />
+            <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
+            <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} />
             <Stat label="Answered a second" value={Math.round(s.goodputRps).toLocaleString()} />
             <Stat label="Machines" value={machineCount(cd.design)} />
           </dl>
@@ -450,10 +460,11 @@ function Canvas() {
   );
 }
 
-export default function PlaygroundCanvas() {
+/** `active` is false while the guided builder is showing: the canvas stays mounted, to keep the design, but hidden. */
+export default function PlaygroundCanvas({ active }: { active: boolean }) {
   return (
     <ReactFlowProvider>
-      <Canvas />
+      <Canvas active={active} />
     </ReactFlowProvider>
   );
 }

@@ -289,7 +289,7 @@ function readHash(): { config: PlaygroundConfig; mode: string } | null {
   return { config: enforceLocks(d.config, ch), mode: ch ? ch.id : SANDBOX };
 }
 
-const GuidedPlayground: React.FC = () => {
+const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
   const initial = React.useMemo(readHash, []);
   const [mode, setMode] = React.useState<string>(initial?.mode ?? CHALLENGES[0].id);
   const challenge = challengeById(mode);
@@ -334,7 +334,15 @@ const GuidedPlayground: React.FC = () => {
     }
   };
 
-  React.useEffect(() => () => cancelRuns(), []);
+  // Stop a run on leaving the guided builder: both builders share one simulator worker.
+  React.useEffect(() => {
+    if (!active) return;
+    return () => {
+      token.current++;
+      cancelRuns();
+      setRunning(null);
+    };
+  }, [active]);
 
   const share = async () => {
     const url = `${window.location.origin}${window.location.pathname}#d=${encodeConfig(config, challenge?.id)}`;
@@ -559,7 +567,9 @@ const GuidedPlayground: React.FC = () => {
 // ---------------------------------------------------------------------------
 // Two ways to build: the guided builder above, or the free canvas (beta),
 // which is loaded only when chosen so React Flow stays out of this page's
-// first download. ?mode=canvas, or a canvas share link (#c=…), opens it.
+// first download. ?mode=canvas, or a canvas share link (#c=…), opens it. Once
+// opened, a builder stays mounted and is only hidden, so switching back and
+// forth keeps the design, its results and undo history.
 
 const PlaygroundCanvas = React.lazy(() => import("./playground/canvas/PlaygroundCanvas"));
 
@@ -576,8 +586,10 @@ function readBuildMode(): BuildMode {
 
 const PlaygroundVisualizer: React.FC = () => {
   const [build, setBuild] = React.useState<BuildMode>(readBuildMode);
+  const [opened, setOpened] = React.useState<Record<BuildMode, boolean>>({ guided: build === "guided", canvas: build === "canvas" });
   const choose = (m: BuildMode) => {
     setBuild(m);
+    setOpened((o) => ({ ...o, [m]: true }));
     const url = new URL(window.location.href);
     if (m === "canvas") url.searchParams.set("mode", "canvas");
     else url.searchParams.delete("mode");
@@ -587,15 +599,18 @@ const PlaygroundVisualizer: React.FC = () => {
   return (
     <div className="space-y-6">
       <Segmented label="How to build" value={build} options={BUILD_MODES} onChange={choose} />
-      {build === "guided" ? (
-        <GuidedPlayground />
-      ) : (
-        <section aria-labelledby="pg-canvas-title" className="space-y-4">
+      {opened.guided && (
+        <div hidden={build !== "guided"}>
+          <GuidedPlayground active={build === "guided"} />
+        </div>
+      )}
+      {opened.canvas && (
+        <section aria-labelledby="pg-canvas-title" className="space-y-4" hidden={build !== "canvas"}>
           <SectionTitle id="pg-canvas-title" kicker="Sandbox" title="Design on a canvas">
             <p>Drag in blocks, connect them, set each one up, then run {RUN_MS / 1000} seconds of traffic through your design. The same simulator as the guided builder.</p>
           </SectionTitle>
           <React.Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading the canvas…</p>}>
-            <PlaygroundCanvas />
+            <PlaygroundCanvas active={build === "canvas"} />
           </React.Suspense>
         </section>
       )}
