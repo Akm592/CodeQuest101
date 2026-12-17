@@ -1,0 +1,85 @@
+// Share links for a canvas design: URL-safe base64 JSON. Anything read from a
+// link is untrusted, so it is checked block by block and every number is
+// clamped to the same ranges as the settings panel before it reaches the
+// simulator (a link asking for a million requests a second would freeze the page).
+
+import type { Policy } from "../cache";
+import type { CallSpec, DesignNode, LbPolicy } from "../engine/types";
+import { LIMITS } from "../playground/config";
+import type { BlockFault, CanvasDesign, XY } from "./model";
+
+export const MAX_BLOCKS = 40;
+
+/** Ranges for the settings the canvas exposes beyond v1's knobs. */
+export const CANVAS_LIMITS = {
+  ...LIMITS,
+  workers: [1, 64, 1],
+  serviceMs: [1, 500, 1],
+  queueCapacity: [10, 10_000, 10],
+  consumers: [1, 64, 1],
+  hitMs: [0, 20, 1],
+} as const;
+
+const toB64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64 = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+
+export function encodeCanvas(cd: CanvasDesign): string {
+  const positions = Object.fromEntries(Object.entries(cd.positions).map(([id, p]) => [id, { x: Math.round(p.x), y: Math.round(p.y) }]));
+  return toB64(JSON.stringify({ v: 1, d: cd.design, p: positions, f: cd.faults }));
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const num = (v: unknown, [lo, hi]: readonly [number, number, number], fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+const str = (v: unknown, max = 40) => (typeof v === "string" ? v.slice(0, max) : undefined);
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const LB_POLICIES: LbPolicy[] = ["roundRobin", "random", "leastOutstanding", "powerOfTwo"];
+const CACHE_POLICIES: Policy[] = ["lru", "lfu", "fifo"];
+
+function call(v: unknown): CallSpec {
+  const c = isObj(v) ? v : {};
+  const to = typeof c.to === "string" && (c.to === "" || ID.test(c.to)) ? c.to : "";
+  const out: CallSpec = { to };
+  if (c.timeoutMs !== undefined) out.timeoutMs = num(c.timeoutMs, LIMITS.timeoutMs, 2000);
+  if (isObj(c.retry)) out.retry = { max: Math.round(num(c.retry.max, LIMITS.retries, 0)), baseMs: 50, capMs: 1000, jitter: true };
+  if (c.on === "read" || c.on === "write") out.on = c.on;
+  return out;
+}
+
+function block(v: unknown): DesignNode | null {
+  if (!isObj(v) || typeof v.id !== "string" || !ID.test(v.id)) return null;
+  const base = { id: v.id, ...(str(v.label) ? { label: str(v.label) } : {}) };
+  const L = CANVAS_LIMITS;
+  switch (v.kind) {
+    case "client":
+      return { ...base, kind: "client", rps: num(v.rps, L.rps, 200), writeShare: num(v.writeShare, [0, 0.5, 0], 0.1), keys: { count: 10_000, skew: 1 }, call: call(v.call) };
+    case "loadBalancer":
+      return { ...base, kind: "loadBalancer", policy: LB_POLICIES.includes(v.policy as LbPolicy) ? (v.policy as LbPolicy) : "leastOutstanding", to: Array.isArray(v.to) ? v.to.filter((t): t is string => typeof t === "string" && ID.test(t)) : [], healthCheckMs: 3000 };
+    case "service": {
+      const ms = isObj(v.service) ? num(v.service.meanMs, L.serviceMs, 20) : 20;
+      return { ...base, kind: "service", workers: Math.round(num(v.workers, L.workers, 4)), service: { kind: "exp", meanMs: ms }, calls: Array.isArray(v.calls) ? v.calls.slice(0, 8).map(call) : [] };
+    }
+    case "cache":
+      return { ...base, kind: "cache", capacity: Math.round(num(v.capacity, L.cacheSize, 1000)), policy: CACHE_POLICIES.includes(v.policy as Policy) ? (v.policy as Policy) : "lru", hitMs: num(v.hitMs, L.hitMs, 1), call: call(v.call) };
+    case "queue":
+      return { ...base, kind: "queue", capacity: Math.round(num(v.capacity, L.queueCapacity, 1000)), consumers: Math.round(num(v.consumers, L.consumers, 4)), call: call(v.call) };
+    default:
+      return null;
+  }
+}
+
+export function decodeCanvas(text: string): CanvasDesign | null {
+  try {
+    const raw = JSON.parse(fromB64(text));
+    if (!isObj(raw) || raw.v !== 1 || !isObj(raw.d) || !Array.isArray(raw.d.nodes)) return null;
+    const nodes = raw.d.nodes.slice(0, MAX_BLOCKS).map(block).filter((n): n is DesignNode => !!n);
+    const ids = new Set(nodes.map((n) => n.id));
+    const positions: Record<string, XY> = {};
+    if (isObj(raw.p)) for (const [id, p] of Object.entries(raw.p)) if (ids.has(id) && isObj(p)) positions[id] = { x: num(p.x, [-1e5, 1e5, 1], 0), y: num(p.y, [-1e5, 1e5, 1], 0) };
+    const faults: Record<string, BlockFault> = {};
+    if (isObj(raw.f)) for (const [id, f] of Object.entries(raw.f)) if (ids.has(id) && (f === "crash" || f === "slow")) faults[id] = f;
+    return { design: { nodes }, positions, faults };
+  } catch {
+    return null;
+  }
+}

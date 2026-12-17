@@ -1,0 +1,334 @@
+// The canvas playground's design: an engine Design plus where each block sits
+// on the canvas. The engine Design stays the one source of truth; the canvas
+// only draws it and edits it through the functions here, so share links, the
+// simulator and (later) grading and the AI review all read the same object.
+
+import { DEFAULT_CONFIG, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, KEYS, RUN_MS, SLOW_DB_FACTOR, WARMUP_MS, toDesign } from "../playground/config";
+import { targetsOf, validateDesign, type CallSpec, type Design, type DesignNode, type NodeKind, type Scenario } from "../engine/types";
+
+export interface XY {
+  x: number;
+  y: number;
+}
+
+/** A failure the learner sets on one block: it crashes, or runs 3× slower, partway through the run. */
+export type BlockFault = "crash" | "slow";
+
+export interface CanvasDesign {
+  design: Design;
+  positions: Record<string, XY>;
+  faults: Record<string, BlockFault>;
+}
+
+// ---------------------------------------------------------------------------
+// Blocks the learner can add. Several presets share one engine kind: a
+// database is a service with more workers and a shorter time per request.
+
+export type Preset = "users" | "loadBalancer" | "appServer" | "database" | "cache" | "queue";
+
+export interface PresetInfo {
+  preset: Preset;
+  kind: NodeKind;
+  /** Default label, numbered when there is more than one. */
+  label: string;
+}
+
+export const PRESETS: PresetInfo[] = [
+  { preset: "users", kind: "client", label: "Users" },
+  { preset: "loadBalancer", kind: "loadBalancer", label: "Load balancer" },
+  { preset: "appServer", kind: "service", label: "App server" },
+  { preset: "database", kind: "service", label: "Database" },
+  { preset: "cache", kind: "cache", label: "Cache" },
+  { preset: "queue", kind: "queue", label: "Queue" },
+];
+
+export const presetInfo = (p: Preset): PresetInfo => PRESETS.find((x) => x.preset === p)!;
+
+/** A fresh block of this preset, with an id and label not already used. Calls start unconnected (`to: ""`). */
+export function makeNode(preset: Preset, design: Design): DesignNode {
+  const info = presetInfo(preset);
+  const ids = new Set(design.nodes.map((n) => n.id));
+  const labels = new Set(design.nodes.map((n) => n.label ?? n.id));
+  let i = 1;
+  while (ids.has(`${preset}${i}`)) i++;
+  const id = `${preset}${i}`;
+  let label = info.label;
+  for (let k = 2; labels.has(label); k++) label = `${info.label} ${k}`;
+  switch (preset) {
+    case "users":
+      return { id, label, kind: "client", rps: DEFAULT_CONFIG.users.rps, writeShare: DEFAULT_CONFIG.users.writePct / 100, keys: KEYS, call: { to: "", timeoutMs: DEFAULT_CONFIG.users.timeoutMs } };
+    case "loadBalancer":
+      return { id, label, kind: "loadBalancer", policy: DEFAULT_CONFIG.lb.policy, to: [], healthCheckMs: HEALTH_CHECK_MS };
+    case "appServer":
+      return { id, label, kind: "service", workers: DEFAULT_CONFIG.app.workers, service: { kind: "exp", meanMs: DEFAULT_CONFIG.app.ms }, calls: [] };
+    case "database":
+      return { id, label, kind: "service", workers: DEFAULT_CONFIG.db.workers, service: { kind: "exp", meanMs: DEFAULT_CONFIG.db.ms }, calls: [] };
+    case "cache":
+      return { id, label, kind: "cache", capacity: DEFAULT_CONFIG.cache.size, policy: DEFAULT_CONFIG.cache.policy, hitMs: 1, call: { to: "" } };
+    case "queue":
+      return { id, label, kind: "queue", capacity: 1000, consumers: 4, call: { to: "" } };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connections. Each engine kind holds its outgoing calls differently:
+// clients, caches and queues have exactly one; load balancers a list of
+// targets; services a list of calls.
+
+export interface Link {
+  id: string;
+  source: string;
+  target: string;
+  /** Index into a service's `calls`, so two calls to the same block stay apart. */
+  index: number;
+  /** The call's settings, or null for a load balancer's target (it has none). */
+  spec: CallSpec | null;
+}
+
+export function linksOf(design: Design): Link[] {
+  const out: Link[] = [];
+  for (const n of design.nodes) {
+    switch (n.kind) {
+      case "client":
+      case "cache":
+      case "queue":
+        if (n.call.to) out.push({ id: `${n.id}>${n.call.to}#0`, source: n.id, target: n.call.to, index: 0, spec: n.call });
+        break;
+      case "loadBalancer":
+        n.to.forEach((t, i) => out.push({ id: `${n.id}>${t}#${i}`, source: n.id, target: t, index: i, spec: null }));
+        break;
+      case "service":
+        (n.calls ?? []).forEach((c, i) => out.push({ id: `${n.id}>${c.to}#${i}`, source: n.id, target: c.to, index: i, spec: c }));
+        break;
+    }
+  }
+  return out;
+}
+
+/** Why a connection from `source` to `target` isn't allowed, or null when it is. */
+export function connectionProblem(design: Design, source: string, target: string): string | null {
+  const s = design.nodes.find((n) => n.id === source);
+  const t = design.nodes.find((n) => n.id === target);
+  if (!s || !t) return "That block doesn't exist.";
+  if (source === target) return "A block can't send requests to itself.";
+  if (t.kind === "client") return "Users only send requests; nothing sends requests to them.";
+  if (targetsOf(s).includes(target) && s.kind !== "service") return "Those two are already connected.";
+  // Would requests come back round to where they started?
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const reaches = (from: string): boolean => {
+    if (from === source) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    const n = byId.get(from);
+    return !!n && targetsOf(n).filter(Boolean).some(reaches);
+  };
+  if (reaches(target)) return "That would send requests round in a loop.";
+  return null;
+}
+
+const mapNode = (design: Design, id: string, f: (n: DesignNode) => DesignNode): Design => ({ nodes: design.nodes.map((n) => (n.id === id ? f(n) : n)) });
+
+/** Connect two blocks. Clients, caches and queues have one target, so connecting them again replaces it. */
+export function connect(design: Design, source: string, target: string): Design {
+  if (connectionProblem(design, source, target)) return design;
+  return mapNode(design, source, (n) => {
+    switch (n.kind) {
+      case "client":
+      case "cache":
+      case "queue":
+        return { ...n, call: { ...n.call, to: target } };
+      case "loadBalancer":
+        return { ...n, to: [...n.to, target] };
+      case "service":
+        return { ...n, calls: [...(n.calls ?? []), { to: target }] };
+    }
+  });
+}
+
+export function disconnect(design: Design, link: Pick<Link, "source" | "index">): Design {
+  return mapNode(design, link.source, (n) => {
+    switch (n.kind) {
+      case "client":
+      case "cache":
+      case "queue":
+        return { ...n, call: { ...n.call, to: "" } };
+      case "loadBalancer":
+        return { ...n, to: n.to.filter((_, i) => i !== link.index) };
+      case "service":
+        return { ...n, calls: (n.calls ?? []).filter((_, i) => i !== link.index) };
+    }
+  });
+}
+
+/** Change one call's settings (timeout, retries, reads or writes only). */
+export function updateCall(design: Design, link: Pick<Link, "source" | "index">, patch: Partial<Omit<CallSpec, "to">>): Design {
+  return mapNode(design, link.source, (n) => {
+    switch (n.kind) {
+      case "client":
+      case "cache":
+      case "queue":
+        return { ...n, call: { ...n.call, ...patch } };
+      case "service":
+        return { ...n, calls: (n.calls ?? []).map((c, i) => (i === link.index ? { ...c, ...patch } : c)) };
+      case "loadBalancer":
+        return n;
+    }
+  });
+}
+
+/** Remove a block and every connection into it. */
+export function removeNode(cd: CanvasDesign, id: string): CanvasDesign {
+  const nodes = cd.design.nodes
+    .filter((n) => n.id !== id)
+    .map((n): DesignNode => {
+      switch (n.kind) {
+        case "client":
+        case "cache":
+        case "queue":
+          return n.call.to === id ? { ...n, call: { ...n.call, to: "" } } : n;
+        case "loadBalancer":
+          return { ...n, to: n.to.filter((t) => t !== id) };
+        case "service":
+          return { ...n, calls: (n.calls ?? []).filter((c) => c.to !== id) };
+      }
+    });
+  const { [id]: _p, ...positions } = cd.positions;
+  const { [id]: _f, ...faults } = cd.faults;
+  return { design: { nodes }, positions, faults };
+}
+
+export function updateNode(design: Design, id: string, patch: Partial<DesignNode>): Design {
+  return mapNode(design, id, (n) => ({ ...n, ...patch }) as DesignNode);
+}
+
+// ---------------------------------------------------------------------------
+// Checks before a run.
+
+export interface Issue {
+  /** The block it's about, if any, so the canvas can highlight it. */
+  node?: string;
+  message: string;
+}
+
+/** Problems that stop the design from running. Empty when it can run. */
+export function validateCanvas(cd: CanvasDesign): Issue[] {
+  const { design } = cd;
+  const issues: Issue[] = [];
+  const name = (n: DesignNode) => n.label ?? n.id;
+  if (!design.nodes.some((n) => n.kind === "client")) issues.push({ message: "Add Users: without them, no requests are sent." });
+  for (const n of design.nodes) {
+    if ((n.kind === "client" || n.kind === "cache" || n.kind === "queue") && !n.call.to) {
+      const what = n.kind === "client" ? "where to send its requests" : n.kind === "cache" ? "where to look on a miss" : "who handles its messages";
+      issues.push({ node: n.id, message: `${name(n)} needs a connection: ${what}.` });
+    }
+    if (n.kind === "loadBalancer" && !n.to.length) issues.push({ node: n.id, message: `${name(n)} needs at least one block to send to.` });
+  }
+  if (issues.length) return issues;
+  // The engine's own checks: names, numbers in range, loops.
+  return validateDesign(design, toScenario(cd, 1)).map((message) => ({ message }));
+}
+
+/** Blocks no request can reach from any Users block. They run, but sit idle. */
+export function unreachable(design: Design): string[] {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const walk = (id: string) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const n = byId.get(id);
+    if (n) targetsOf(n).forEach(walk);
+  };
+  design.nodes.filter((n) => n.kind === "client").forEach((n) => walk(n.id));
+  return design.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id);
+}
+
+/** Machines the design uses: every block that does work or holds data. Users and load balancers are free, as in v1. */
+export const machineCount = (design: Design): number => design.nodes.filter((n) => n.kind === "service" || n.kind === "cache" || n.kind === "queue").length;
+
+// ---------------------------------------------------------------------------
+// Running it.
+
+export function toScenario(cd: CanvasDesign, seed: number): Scenario {
+  const faults: Scenario["faults"] = Object.entries(cd.faults)
+    .filter(([id]) => cd.design.nodes.some((n) => n.id === id))
+    .map(([node, kind]) => (kind === "crash" ? { node, kind, atMs: FAULT_FROM, untilMs: FAULT_UNTIL } : { node, kind, atMs: FAULT_FROM, untilMs: FAULT_UNTIL, factor: SLOW_DB_FACTOR }));
+  return { durationMs: RUN_MS, seed, warmupMs: WARMUP_MS, bucketMs: 1000, faults };
+}
+
+// ---------------------------------------------------------------------------
+// Layout: columns by how many hops a block is from the users, rows in order.
+
+export const COL_GAP = 240;
+export const ROW_GAP = 120;
+
+export function autoLayout(design: Design): Record<string, XY> {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const depth = new Map<string, number>();
+  // Longest path from any client, so every arrow points right. The design has no loops, so this ends.
+  const visit = (id: string, d: number, stack: Set<string>) => {
+    if (!id || stack.has(id) || (depth.get(id) ?? -1) >= d) return;
+    depth.set(id, d);
+    const n = byId.get(id);
+    if (!n) return;
+    stack.add(id);
+    targetsOf(n).forEach((t) => visit(t, d + 1, stack));
+    stack.delete(id);
+  };
+  design.nodes.filter((n) => n.kind === "client").forEach((n) => visit(n.id, 0, new Set()));
+  const maxDepth = Math.max(0, ...depth.values());
+  const columns = new Map<number, string[]>();
+  for (const n of design.nodes) {
+    const d = depth.get(n.id) ?? maxDepth + 1;
+    columns.set(d, [...(columns.get(d) ?? []), n.id]);
+  }
+  const tallest = Math.max(1, ...[...columns.values()].map((c) => c.length));
+  const out: Record<string, XY> = {};
+  for (const [d, ids] of columns) {
+    const top = ((tallest - ids.length) * ROW_GAP) / 2;
+    ids.forEach((id, i) => (out[id] = { x: d * COL_GAP, y: top + i * ROW_GAP }));
+  }
+  return out;
+}
+
+/** Where to drop a new block when it's added by click rather than drag: right of everything, so it never covers another. */
+export function freeSpot(positions: Record<string, XY>): XY {
+  const all = Object.values(positions);
+  if (!all.length) return { x: 0, y: 0 };
+  return { x: Math.max(...all.map((p) => p.x)) + COL_GAP, y: Math.min(...all.map((p) => p.y)) };
+}
+
+/** v1's default guided design, as a starting canvas. */
+export function starterCanvas(): CanvasDesign {
+  const design = mergeReadWrite(toDesign(DEFAULT_CONFIG));
+  return { design, positions: autoLayout(design), faults: {} };
+}
+
+/**
+ * v1 sends reads and writes as two calls, which on a canvas draws two arrows on
+ * top of each other when both go to the same block. A read-only call plus a
+ * write-only call to one target is the same as one call for everything (each
+ * request makes exactly one of them), so fold such pairs into one.
+ */
+export function mergeReadWrite(design: Design): Design {
+  const sameApartFromOn = (a: CallSpec, b: CallSpec) => JSON.stringify({ ...a, on: undefined }) === JSON.stringify({ ...b, on: undefined });
+  return {
+    nodes: design.nodes.map((n) => {
+      if (n.kind !== "service" || !n.calls) return n;
+      const calls: CallSpec[] = [];
+      const used = new Set<number>();
+      n.calls.forEach((c, i) => {
+        if (used.has(i)) return;
+        const pair = c.on === "read" || c.on === "write" ? n.calls!.findIndex((o, j) => j > i && !used.has(j) && o.on === (c.on === "read" ? "write" : "read") && o.to === c.to && sameApartFromOn(o, c)) : -1;
+        if (pair >= 0) {
+          used.add(pair);
+          const { on: _on, ...rest } = c;
+          calls.push(rest);
+        } else calls.push(c);
+      });
+      return { ...n, calls };
+    }),
+  };
+}
+
+export const emptyCanvas = (): CanvasDesign => ({ design: { nodes: [] }, positions: {}, faults: {} });
