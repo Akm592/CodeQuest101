@@ -55,8 +55,9 @@ import { buildForestFrames, fitForest } from "../ml/randomForest";
 import { buildSamplingSteps, PROMPTS } from "../ml/sampling";
 import { buildWalkSteps } from "../sysdesign/caching";
 import { buildLbWalk, POLICY_ORDER } from "../sysdesign/loadBalancing";
+import { buildUpiWalk, SCENARIOS } from "../sysdesign/upi";
 import { buildChWalk } from "../sysdesign/consistentHashing";
-import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor } from "./systemDesignGuides";
+import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor } from "./systemDesignGuides";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -303,6 +304,15 @@ const cases: [string, GuideCase][] = [
       guide: consistentHashingGuide,
       runs: [run(buildChWalk(), consistentHashingGuideStepFor)],
       finalStages: ["done"],
+    },
+  ],
+  [
+    "upi",
+    {
+      guide: upiGuide,
+      // The ten-message walk, and each failure: the lookup, then what UPI does about it.
+      runs: [run(buildUpiWalk(), upiGuideStepFor), ...SCENARIOS.map((s) => run([...buildUpiWalk().slice(0, 3), ...s.handling], upiGuideStepFor))],
+      finalStages: ["tell", "wait"],
     },
   ],
   [
