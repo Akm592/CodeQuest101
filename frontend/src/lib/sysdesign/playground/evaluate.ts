@@ -145,8 +145,8 @@ export interface GoalCheck {
   target: string;
 }
 
-const ms = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${Math.round(x)} ms`);
-const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
+export const ms = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${Math.round(x)} ms`);
+export const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 
 export function checkGoals(s: RunSummary, c: PlaygroundConfig, g: Goals): { passed: boolean; checks: GoalCheck[] } {
   const checks: GoalCheck[] = [];

@@ -8,7 +8,7 @@ it into a fixed fact sheet for the prompt.
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 LbPolicy = Literal["roundRobin", "random", "leastOutstanding", "powerOfTwo"]
 CachePolicy = Literal["lru", "lfu", "fifo"]
@@ -67,6 +67,55 @@ class Design(BaseModel):
     machines: int = Field(ge=1, le=1000)
 
 
+BlockKind = Literal["client", "loadBalancer", "service", "cache", "queue"]
+
+
+class CanvasBlock(BaseModel):
+    """One block the learner placed on the canvas, with its settings and what the run measured there.
+
+    Settings that don't apply to a block's kind are left out.
+    """
+
+    id: str = Field(max_length=60)
+    label: str = Field(max_length=60)
+    kind: BlockKind
+    # Challenges say which services play the app servers and which the database.
+    role: Optional[Literal["app", "db"]] = None
+    sends_to: List[str] = Field(default_factory=list, max_length=40)
+    # Users.
+    rps: Optional[int] = Field(default=None, ge=1, le=100_000)
+    write_pct: Optional[int] = Field(default=None, ge=0, le=100)
+    # Users, caches and queues make one call; None means the caller never gives up.
+    timeout_ms: Optional[int] = Field(default=None, ge=1, le=60_000)
+    retries: Optional[int] = Field(default=None, ge=0, le=10)
+    # Load balancers.
+    lb_policy: Optional[LbPolicy] = None
+    # Services; for queues, workers are its consumers.
+    workers: Optional[int] = Field(default=None, ge=1, le=1000)
+    ms: Optional[int] = Field(default=None, ge=0, le=10_000)
+    # Caches and queues.
+    capacity: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    cache_policy: Optional[CachePolicy] = None
+    fault: Optional[Literal["crash", "slow"]] = None
+    # Measured.
+    util: Optional[float] = Field(default=None, ge=0, le=1.5)
+    max_queue: Optional[float] = Field(default=None, ge=0, le=1e9)
+    hit_rate: Optional[float] = Field(default=None, ge=0, le=1)
+    failed: Optional[int] = Field(default=None, ge=0, le=10**9)
+
+    @field_validator("sends_to")
+    @classmethod
+    def _short_ids(cls, v: List[str]) -> List[str]:
+        return [x[:60] for x in v]
+
+
+class CanvasDesign(BaseModel):
+    """A design drawn on the canvas: any blocks, connected any way."""
+
+    blocks: List[CanvasBlock] = Field(min_length=1, max_length=40)
+    machines: int = Field(ge=0, le=1000)
+
+
 class TierResult(BaseModel):
     """How busy one tier was."""
 
@@ -86,8 +135,9 @@ class Results(BaseModel):
     goodput_rps: float = Field(ge=0, le=1e7)
     retry_share: float = Field(ge=0, le=100)
     hit_rate: Optional[float] = Field(default=None, ge=0, le=1)
-    app: TierResult
-    db: TierResult
+    # The guided builder's two tiers. A canvas design reports each block instead.
+    app: Optional[TierResult] = None
+    db: Optional[TierResult] = None
 
 
 class GoalCheck(BaseModel):
@@ -112,14 +162,23 @@ class ChallengeInfo(BaseModel):
 
 
 class ReviewRequest(BaseModel):
-    """One run to review."""
+    """One run to review: a guided design, or one drawn on the canvas."""
 
-    design: Design
+    design: Optional[Design] = None
+    canvas: Optional[CanvasDesign] = None
     results: Results
     challenge: Optional[ChallengeInfo] = None
     # The page's own plain-language diagnosis, computed from the same numbers.
     diagnosis: List[str] = Field(default_factory=list, max_length=8)
     question: Optional[str] = Field(default=None, max_length=400)
+
+    @model_validator(mode="after")
+    def _one_design(self) -> "ReviewRequest":
+        if (self.design is None) == (self.canvas is None):
+            raise ValueError("send either design or canvas")
+        if self.design is not None and (self.results.app is None or self.results.db is None):
+            raise ValueError("a guided design needs results for app and db")
+        return self
 
     @field_validator("diagnosis")
     @classmethod

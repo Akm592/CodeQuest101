@@ -1,0 +1,78 @@
+// Above the canvas: pick one of the guided builder's challenges, or build
+// freely. A challenge shows its brief, its goals (the machine count live) and
+// hints revealed one at a time, ending with a design that passes.
+
+import { CheckCircle2, Lightbulb } from "lucide-react";
+import * as React from "react";
+
+import { CHALLENGES, type Challenge } from "../../../../lib/sysdesign/playground/challenges";
+import { cn } from "../../../../lib/utils";
+import { C } from "../../../ml/colors";
+import { Surface } from "../../../ui/surface";
+import { msLabel, pct } from "./labels";
+
+export const SANDBOX = "sandbox";
+
+export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) => void; passed: Set<string> }> = ({ mode, onChoose, passed }) => (
+  <div role="group" aria-label="Pick a challenge, or build freely" className="flex flex-wrap gap-2">
+    {[{ id: SANDBOX, title: "Free sandbox" }, ...CHALLENGES.map((c, i) => ({ id: c.id, title: `${i + 1}. ${c.title}` }))].map((o) => (
+      <button
+        key={o.id}
+        type="button"
+        aria-pressed={mode === o.id}
+        onClick={() => onChoose(o.id)}
+        className={cn(
+          "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
+          mode === o.id ? "border-primary bg-primary/[0.08] font-semibold text-primary" : "border-ink/[0.08] text-foreground hover:bg-ink/[0.04]",
+        )}
+      >
+        {o.title}
+        {passed.has(o.id) && <CheckCircle2 className="h-4 w-4" style={{ color: C.green }} aria-label="passed" />}
+      </button>
+    ))}
+  </div>
+);
+
+export const ChallengeCard: React.FC<{ challenge: Challenge; machines: number; hints: number; onHint: () => void; onLoadSolution: () => void }> = ({ challenge, machines, hints, onHint, onLoadSolution }) => {
+  const g = challenge.goals;
+  const goals = [
+    g.p99Ms !== undefined && `p99 under ${msLabel(g.p99Ms)}`,
+    g.maxErrorRate !== undefined && `at most ${pct(g.maxErrorRate, g.maxErrorRate < 0.01 ? 1 : 0)} failed`,
+    g.maxServers !== undefined && `at most ${g.maxServers} machines (now ${machines})`,
+  ].filter(Boolean) as string[];
+  return (
+    <Surface variant="card" radius="2xl" className="space-y-3 p-4 sm:p-5">
+      <div className="space-y-1.5">
+        <p className="text-lg font-semibold text-foreground">{challenge.title}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">{challenge.brief}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Goals:</span>
+        {goals.map((t) => (
+          <span key={t} className="glass-pill px-3 py-1 text-foreground">
+            {t}
+          </span>
+        ))}
+      </div>
+      {challenge.hints.slice(0, hints).map((h, i) => (
+        <p key={h} className="flex gap-2 rounded-xl border border-ink/[0.08] px-3 py-2 text-sm text-foreground">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" style={{ color: C.amber }} />
+          <span>
+            <span className="font-medium">Hint {i + 1}.</span> {h}
+          </span>
+        </p>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        {hints < challenge.hints.length ? (
+          <button type="button" onClick={onHint} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
+            <Lightbulb className="h-4 w-4" /> {hints ? "Another hint" : "Show a hint"} ({hints + 1} of {challenge.hints.length})
+          </button>
+        ) : (
+          <button type="button" onClick={onLoadSolution} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
+            Load a design that passes
+          </button>
+        )}
+      </div>
+    </Surface>
+  );
+};

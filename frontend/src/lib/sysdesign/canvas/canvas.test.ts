@@ -112,6 +112,12 @@ describe("canvas model", () => {
     expect(Object.keys(cd.positions).sort()).toEqual(cd.design.nodes.map((n) => n.id).sort());
   });
 
+  it("starts from a design that works: nothing fails and no server is near its limit", async () => {
+    const r = await runCanvas(starterCanvas(), [1, 2, 3], (d, sc) => Promise.resolve(runSimulation(d, sc)));
+    expect(r.summary.errorRate).toBe(0);
+    for (const b of Object.values(r.summary.blocks)) expect(b.util ?? 0).toBeLessThan(0.7);
+  });
+
   it("keeps call settings when editing a link", () => {
     const { design } = built();
     const link = linksOf(design).find((l) => l.source === "appServer1")!;

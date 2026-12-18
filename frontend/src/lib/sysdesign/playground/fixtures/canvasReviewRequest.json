@@ -1,0 +1,154 @@
+{
+  "canvas": {
+    "blocks": [
+      {
+        "id": "users",
+        "label": "Users",
+        "kind": "client",
+        "sends_to": [
+          "lb"
+        ],
+        "rps": 400,
+        "write_pct": 10,
+        "timeout_ms": 2000,
+        "retries": 0
+      },
+      {
+        "id": "lb",
+        "label": "Load balancer",
+        "kind": "loadBalancer",
+        "sends_to": [
+          "app1",
+          "app2",
+          "app3",
+          "app4",
+          "app5"
+        ],
+        "lb_policy": "leastOutstanding",
+        "failed": 812
+      },
+      {
+        "id": "app1",
+        "label": "App server 1",
+        "kind": "service",
+        "sends_to": [
+          "primary"
+        ],
+        "role": "app",
+        "workers": 4,
+        "ms": 20,
+        "fault": "crash",
+        "util": 0.351,
+        "max_queue": 2,
+        "failed": 812
+      },
+      {
+        "id": "app2",
+        "label": "App server 2",
+        "kind": "service",
+        "sends_to": [
+          "primary"
+        ],
+        "role": "app",
+        "workers": 4,
+        "ms": 20,
+        "util": 0.631,
+        "max_queue": 4
+      },
+      {
+        "id": "app3",
+        "label": "App server 3",
+        "kind": "service",
+        "sends_to": [
+          "primary"
+        ],
+        "role": "app",
+        "workers": 4,
+        "ms": 20,
+        "util": 0.63,
+        "max_queue": 4
+      },
+      {
+        "id": "app4",
+        "label": "App server 4",
+        "kind": "service",
+        "sends_to": [
+          "primary"
+        ],
+        "role": "app",
+        "workers": 4,
+        "ms": 20,
+        "util": 0.631,
+        "max_queue": 4
+      },
+      {
+        "id": "app5",
+        "label": "App server 5",
+        "kind": "service",
+        "sends_to": [
+          "primary"
+        ],
+        "role": "app",
+        "workers": 4,
+        "ms": 20,
+        "util": 0.634,
+        "max_queue": 4
+      },
+      {
+        "id": "primary",
+        "label": "Primary database",
+        "kind": "service",
+        "sends_to": [],
+        "role": "db",
+        "workers": 16,
+        "ms": 10,
+        "util": 0.23
+      }
+    ],
+    "machines": 6
+  },
+  "results": {
+    "p50_ms": 28.5,
+    "p99_ms": 108.9,
+    "error_rate": 0.0753,
+    "timeouts": 0,
+    "errors": 812,
+    "rejected": 0,
+    "goodput_rps": 369.4,
+    "retry_share": 0,
+    "hit_rate": null
+  },
+  "challenge": {
+    "id": "crash",
+    "title": "Survive a crash",
+    "brief": "App server 1 crashes at 10 s and comes back at 20 s. The health check takes 3 s to notice. Keep failures at 1% or less.",
+    "passed": false,
+    "checks": [
+      {
+        "label": "p99 latency",
+        "ok": true,
+        "actual": "109 ms",
+        "target": "under 200 ms"
+      },
+      {
+        "label": "Failed requests",
+        "ok": false,
+        "actual": "7.5%",
+        "target": "at most 1%"
+      },
+      {
+        "label": "Machines",
+        "ok": true,
+        "actual": "6",
+        "target": "at most 6"
+      }
+    ],
+    "hints_seen": 2,
+    "hints_total": 3
+  },
+  "diagnosis": [
+    "7.5% of requests failed: 812 got an error.",
+    "App server 1 crashed at 10 s. Requests sent to it failed until a load balancer's health check noticed (3 s), unless they were retried on another server."
+  ],
+  "question": "Why does least busy make the crash worse?"
+}

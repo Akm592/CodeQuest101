@@ -54,6 +54,9 @@ export interface Review {
 
 export const MAX_QUESTION = 400;
 
+/** Any review request: the guided builder's above, or a canvas design (lib/sysdesign/canvas/review.ts). */
+export type AnyReviewPayload = ReviewPayload | (Omit<ReviewPayload, "design" | "results"> & { canvas: unknown; results: Omit<ReviewPayload["results"], "app" | "db"> });
+
 const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 
 export function reviewPayload(c: PlaygroundConfig, s: RunSummary, challenge: Challenge | undefined, hintsSeen: number, question?: string): ReviewPayload {
@@ -117,7 +120,7 @@ function readable(error: unknown): ReviewError {
 // The same run and question reviewed twice in one visit costs one request.
 const cache = new Map<string, Promise<Review>>();
 
-export function fetchReview(payload: ReviewPayload): Promise<Review> {
+export function fetchReview(payload: AnyReviewPayload): Promise<Review> {
   const key = JSON.stringify(payload);
   const hit = cache.get(key);
   if (hit) return hit;
