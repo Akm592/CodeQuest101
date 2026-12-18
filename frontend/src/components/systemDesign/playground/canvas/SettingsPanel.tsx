@@ -74,9 +74,9 @@ function CallKnobs({ id, spec, onChange, lockTimeout }: { id: string; spec: Call
   );
 }
 
-const LockNote: React.FC = () => (
+const LockNote: React.FC<{ by: CanvasLocks["by"] }> = ({ by }) => (
   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-    <Lock className="h-3 w-3" aria-hidden /> Greyed-out settings are part of this challenge.
+    <Lock className="h-3 w-3" aria-hidden /> Greyed-out settings are part of this {by}.
   </p>
 );
 
@@ -103,7 +103,7 @@ function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; ap
 
 function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: DesignNode; apply: Apply; locks: CanvasLocks | null }) {
   const set = (patch: Partial<DesignNode>, key: string) => apply({ ...cd, design: updateNode(cd.design, node.id, patch) }, `${node.id}-${key}`);
-  const isUsers = !!locks && node.id === locks.usersId;
+  const isUsers = !!locks && locks.users.has(node.id);
   const role = cd.roles?.[node.id] ?? "app";
   const lockWorkers = !!locks && (role === "app" ? locks.appWorkers : locks.dbWorkers);
   const anyLock = isUsers || (!!locks && node.kind === "service") || (!!locks && node.kind !== "client" && node.kind !== "loadBalancer");
@@ -147,7 +147,7 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
 
       {node.kind === "cache" && (
         <>
-          <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} />
+          <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} disabled={locks?.cacheSize !== undefined} />
           <Segmented label="Evicts" value={node.policy} options={CACHE_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />
           <p className="text-xs text-muted-foreground">Hits answer at once. A miss asks the block it's connected to, then keeps the answer. Writes clear the key.</p>
         </>
@@ -161,7 +161,8 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
         </>
       )}
 
-      {node.kind !== "client" && node.kind !== "loadBalancer" && (
+      {/* A problem's failures come from its scenarios, so there is nothing to set here. */}
+      {node.kind !== "client" && node.kind !== "loadBalancer" && locks?.by !== "problem" && (
         <Segmented
           label={`What goes wrong (${FAULT_FROM / 1000}–${FAULT_UNTIL / 1000} s)`}
           value={fault}
@@ -176,7 +177,7 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
 
       <ConnectTo cd={cd} node={node} apply={apply} />
 
-      {anyLock && <LockNote />}
+      {anyLock && locks && <LockNote by={locks.by} />}
 
       {!locks?.undeletable.has(node.id) && (
         <button type="button" onClick={() => apply(removeNode(cd, node.id))} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
@@ -188,7 +189,7 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
 }
 
 function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link; apply: Apply; locks: CanvasLocks | null }) {
-  const lockTimeout = !!locks && link.source === locks.usersId;
+  const lockTimeout = !!locks && locks.users.has(link.source);
   const source = cd.design.nodes.find((n) => n.id === link.source);
   const target = cd.design.nodes.find((n) => n.id === link.target);
   const id = `cv-link-${link.source}-${link.index}`;
@@ -205,7 +206,7 @@ function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link
       )}
       {link.spec && source?.kind === "service" && <Segmented label="Sends" value={link.spec.on ?? "all"} options={ON_OPTIONS} onChange={(v) => patch({ on: v === "all" ? undefined : v }, "on")} />}
       {link.spec && source?.kind !== "cache" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} />}
-      {lockTimeout && <LockNote />}
+      {lockTimeout && locks && <LockNote by={locks.by} />}
       <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
         <Trash2 className="h-4 w-4" /> Remove connection
       </button>
