@@ -67,6 +67,7 @@ import {
   Workflow,
   DatabaseZap,
   Gamepad2,
+  ClipboardList,
   Server,
 } from "lucide-react";
 import * as React from "react";
@@ -218,6 +219,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Consistent Hashing", seoTitle: "Consistent Hashing: the Hash Ring, Virtual Nodes and Sharding, Interactive", description: "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server.", icon: <Orbit />, key: "consistentHashing", level: "Medium" },
     { title: "Case Study: Design UPI", seoTitle: "UPI System Design: How India's Payment System Works, Step by Step", description: "Follow one UPI payment through ten messages and two banks, then break it: pick a failure, decide what to do and see whether money appears or vanishes. With real volumes, settlement, retry storms and an interview plan.", icon: <IndianRupee />, key: "upi", level: "Medium" },
     { title: "System Design Playground", seoTitle: "System Design Playground: Build, Load-Test and Fix a Design", description: "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike.", icon: <Gamepad2 />, key: "playground", level: "Medium" },
+    { title: "Design Problems", seoTitle: "System Design Practice Problems: Design It, Then Load-Test It", description: "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a machine budget.", icon: <ClipboardList />, key: "designProblems", level: "Medium" },
   ],
 };
 
@@ -239,6 +241,7 @@ export type VisualizationKey =
   | "loadBalancing"
   | "consistentHashing"
   | "playground"
+  | "designProblems"
   | "upi";
 
 export const allVisualizations: Visualization[] = [

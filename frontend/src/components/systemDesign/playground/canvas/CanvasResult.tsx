@@ -22,7 +22,8 @@ const niceTop = (v: number) => {
   return ([1, 2, 5, 10].find((m) => m * p >= x) ?? 10) * p;
 };
 
-const Charts: React.FC<{ cd: CanvasDesign; run: CanvasRun }> = ({ cd, run }) => {
+/** The run second by second. `notes` replaces the line on what happened (faults, traffic changes), for pages that set those up themselves. */
+export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "runs">; notes?: string[] }> = ({ cd, run, notes: given }) => {
   const tl = run.runs[0].series;
   const n = tl.t.length;
   const top = niceTop(Math.max(10, ...tl.ok.map((v, i) => v + tl.failed[i])));
@@ -32,7 +33,7 @@ const Charts: React.FC<{ cd: CanvasDesign; run: CanvasRun }> = ({ cd, run }) => 
   const users = cd.design.nodes.find((x) => x.kind === "client");
   const timeout = users?.kind === "client" ? users.call.timeoutMs : undefined;
   const name = (id: string) => cd.design.nodes.find((x) => x.id === id)?.label || id;
-  const notes = [
+  const notes = given ?? [
     ...Object.entries(cd.faults).map(([id, f]) => (f === "crash" ? `${name(id)} is down from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s` : `${name(id)} is ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s`)),
     ...(users?.kind === "client" && users.steps?.length ? [`traffic changes at ${users.steps.map((s) => `${s.atMs / 1000} s`).join(" and ")}`] : []),
   ];
@@ -133,7 +134,7 @@ export const CanvasResult: React.FC<{
         </ul>
       </div>
 
-      <Charts cd={cd} run={run} />
+      <CanvasCharts cd={cd} run={run} />
 
       {run.runs.length > 1 && (
         <p className="text-xs text-muted-foreground">

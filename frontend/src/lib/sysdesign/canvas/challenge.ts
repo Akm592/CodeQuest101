@@ -38,17 +38,22 @@ export function challengeCanvas(c: PlaygroundConfig): CanvasDesign {
   return { design, positions: autoLayout(design), faults, roles };
 }
 
-/** What the learner may not change in this challenge. */
+/** What the learner may not change in a challenge or a design problem. */
 export interface CanvasLocks {
+  /** What sets the rules, for messages: "this challenge" or "this problem". */
+  by: "challenge" | "problem";
   /** Blocks that can't be deleted: the users, and any block the challenge breaks. */
   undeletable: Set<string>;
-  usersId: string;
+  /** The users blocks: their traffic, writes and patience are the problem. */
+  users: Set<string>;
   /** Failures are part of the problem: none can be added or removed. */
   faults: true;
   /** A server's own work per request. */
   serviceMs: true;
   appWorkers: boolean;
   dbWorkers: boolean;
+  /** Problems fix what one cache machine holds, as they fix a server's speed. */
+  cacheSize?: number;
   /** Palette blocks that can't be added here. */
   noAdd: Set<Preset>;
 }
@@ -59,8 +64,9 @@ export function canvasLocks(ch: Challenge): CanvasLocks {
   const noAdd = new Set<Preset>(["users"]);
   if (l.has("servers")) noAdd.add("appServer");
   return {
+    by: "challenge",
     undeletable: new Set(["users", ...Object.keys(start.faults)]),
-    usersId: "users",
+    users: new Set(["users"]),
     faults: true,
     serviceMs: true,
     appWorkers: l.has("workers"),
@@ -87,10 +93,10 @@ export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: Challeng
 export function enforceCanvasLocks(cd: CanvasDesign, ch: Challenge): CanvasDesign {
   const start = challengeCanvas(ch.start);
   const locks = canvasLocks(ch);
-  const startUsers = start.design.nodes.find((n) => n.id === locks.usersId);
+  const startUsers = start.design.nodes.find((n) => n.id === "users");
   const roles = cd.roles ?? {};
   const nodes = cd.design.nodes.map((n): DesignNode => {
-    if (n.kind === "client" && n.id === locks.usersId && startUsers?.kind === "client") {
+    if (n.kind === "client" && locks.users.has(n.id) && startUsers?.kind === "client") {
       const call = { ...n.call, timeoutMs: startUsers.call.timeoutMs };
       return { ...n, rps: startUsers.rps, writeShare: startUsers.writeShare, ...(startUsers.steps ? { steps: startUsers.steps } : {}), call };
     }
