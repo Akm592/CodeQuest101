@@ -18,6 +18,8 @@ export interface CanvasDesign {
   design: Design;
   positions: Record<string, XY>;
   faults: Record<string, BlockFault>;
+  /** In a challenge: which services are app servers and which are databases, so the challenge's locks know what to hold. */
+  roles?: Record<string, "app" | "db">;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,7 +197,7 @@ export function removeNode(cd: CanvasDesign, id: string): CanvasDesign {
     });
   const { [id]: _p, ...positions } = cd.positions;
   const { [id]: _f, ...faults } = cd.faults;
-  return { design: { nodes }, positions, faults };
+  return { ...cd, design: { nodes }, positions, faults };
 }
 
 export function updateNode(design: Design, id: string, patch: Partial<DesignNode>): Design {
@@ -298,9 +300,16 @@ export function freeSpot(positions: Record<string, XY>): XY {
   return { x: Math.max(...all.map((p) => p.x)) + COL_GAP, y: Math.min(...all.map((p) => p.y)) };
 }
 
-/** v1's default guided design, as a starting canvas. */
+/**
+ * v1's default guided design with three app servers, as a starting canvas.
+ * v1's default has one app server for 200 requests a second, which is exactly
+ * its limit, so it failed almost every request: a confusing first run for a
+ * sandbox that has no challenge to explain it. Each server also holds a worker
+ * while it waits on the database, so two would still run near 80%; three run
+ * at about half busy, and the learner starts from a design that works.
+ */
 export function starterCanvas(): CanvasDesign {
-  const design = mergeReadWrite(toDesign(DEFAULT_CONFIG));
+  const design = mergeReadWrite(toDesign({ ...DEFAULT_CONFIG, app: { ...DEFAULT_CONFIG.app, servers: 3 } }));
   return { design, positions: autoLayout(design), faults: {} };
 }
 

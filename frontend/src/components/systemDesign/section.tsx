@@ -38,10 +38,10 @@ export function sdPlace(key: string) {
   return { group, index: peers.findIndex((v) => v.key === key), of: peers.length, next: all[i + 1] as Visualization | undefined };
 }
 
-function badgeLabel(place: NonNullable<ReturnType<typeof sdPlace>>) {
+function badgeLabel(place: NonNullable<ReturnType<typeof sdPlace>>, key: string) {
   if (place.group === "blocks") return `Building block · ${place.index + 1} of ${place.of}`;
   if (place.group === "cases") return "Case study";
-  return "Playground";
+  return key === "playground" ? "Playground" : "Practice";
 }
 
 /** Header pill naming the kind of page, in place of the generic "Interactive". */
@@ -51,7 +51,7 @@ export const SystemDesignBadge: React.FC<{ pageKey: string }> = ({ pageKey }) =>
   const tone = SD_TONE[place.group];
   return (
     <span className={cn("hidden rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-widest sm:block", tone.text, tone.border, tone.soft)}>
-      {badgeLabel(place)}
+      {badgeLabel(place, pageKey)}
     </span>
   );
 };
@@ -271,6 +271,24 @@ const Lab: React.FC<{ viz: Visualization }> = ({ viz }) => (
   </div>
 );
 
+/** Any other Practice page (Design Problems): a plainer card under the Playground's. */
+const PracticeCard: React.FC<{ viz: Visualization }> = ({ viz }) => (
+  <div className="rounded-3xl border border-secondary-bright/50 p-5 sm:p-7">
+    <div className="flex max-w-3xl flex-col gap-3.5">
+      <Chip className={cn("self-start uppercase", SD_TONE.lab.text, SD_TONE.lab.border, SD_TONE.lab.soft)}>Beta</Chip>
+      <h4 className="text-xl font-bold leading-tight">{viz.title}</h4>
+      <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">{viz.description}</p>
+      <Link
+        to={`/visualize/${viz.key}`}
+        className="mt-1 inline-flex min-h-11 w-fit items-center gap-2 rounded-xl bg-secondary-bright px-5 font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-bright"
+      >
+        Open {viz.title}
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </div>
+  </div>
+);
+
 /** The System Design part of /visualizations: Learn, Apply, Practice. */
 export const SystemDesignDirectory: React.FC = () => {
   const groups = SD_GROUPS.map((g) => ({ g, items: groupItems(g.key) })).filter((x) => x.items.length);
@@ -298,7 +316,7 @@ export const SystemDesignDirectory: React.FC = () => {
           <GroupHeading g={g} n={i + 1} />
           {g.key === "blocks" && <Blocks items={items} />}
           {g.key === "cases" && <Cases items={items} />}
-          {g.key === "lab" && items.map((viz) => <Lab key={viz.key} viz={viz} />)}
+          {g.key === "lab" && items.map((viz) => (viz.key === "playground" ? <Lab key={viz.key} viz={viz} /> : <PracticeCard key={viz.key} viz={viz} />))}
         </section>
       ))}
     </>

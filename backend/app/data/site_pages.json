@@ -469,6 +469,13 @@
   "description": "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike."
  },
  {
+  "key": "designProblems",
+  "title": "Design Problems",
+  "seoTitle": "System Design Practice Problems: Design It, Then Load-Test It",
+  "path": "/visualize/designProblems",
+  "description": "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a machine budget."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",

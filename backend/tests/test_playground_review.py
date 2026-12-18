@@ -115,6 +115,82 @@ def test_the_frontends_request_fixture_validates_and_reads_well():
     assert "THE LEARNER'S QUESTION: Why does least busy make the crash worse?" in text
 
 
+def _canvas_fixture():
+    root = Path(__file__).resolve().parents[2]
+    path = root / "frontend/src/lib/sysdesign/playground/fixtures/canvasReviewRequest.json"
+    return json.loads(path.read_text())
+
+
+def test_a_canvas_design_is_described_block_by_block():
+    """The frontend's tests check that its canvas payload has this fixture's shape."""
+    text = fact_sheet(ReviewRequest.model_validate(_canvas_fixture()))
+    assert "CHALLENGE: Survive a crash" in text
+    assert "DESIGN, drawn on a canvas" in text
+    assert (
+        "- Load balancer [load balancer]: policy least busy (fewest requests in progress);"
+        " sends to App server 1, App server 2, App server 3, App server 4, App server 5." in text
+    )
+    assert (
+        "- App server 1 [service]: 4 worker(s), 20 ms of its own work per request (an app server in this challenge); "
+        "CRASHES from 10 s to 20 s; sends to Primary database." in text
+    )
+    assert (
+        "- Primary database [service]: 16 worker(s), 10 ms of its own work per request"
+        " (the database in this challenge); sends nowhere" in text
+    )
+    assert (
+        "- Users [users]: 400 requests a second, 10% writes; "
+        "give up after 2.0 s, no retries; sends to Load balancer." in text
+    )
+    assert (
+        "- App server 1: 35% busy, up to 2 requests waiting, "
+        "812 requests through it failed (here or in a block further on)." in text
+    )
+    assert "- Machines used: 6" in text
+    assert "Failed: 7.5% of requests (0 timed out, 812 got an error" in text
+    # The guided builder's tier lines don't apply to a canvas.
+    assert "busiest one" not in text
+    assert "THE LEARNER'S QUESTION: Why does least busy make the crash worse?" in text
+
+
+def test_a_canvas_cache_and_queue_read_well():
+    body = _canvas_fixture()
+    del body["challenge"]
+    body["canvas"]["blocks"] += [
+        {"id": "c", "label": "Cache", "kind": "cache", "sends_to": ["primary"], "capacity": 1000, "cache_policy": "lfu",
+         "retries": 0, "hit_rate": 0.62},
+        {"id": "q", "label": "Queue", "kind": "queue", "sends_to": [], "capacity": 500, "workers": 2,
+         "timeout_ms": 1500, "retries": 2},
+    ]
+    text = fact_sheet(ReviewRequest.model_validate(body))
+    assert "MODE: free sandbox" in text
+    assert (
+        "- Cache [cache]: holds 1000 of 10,000 keys, evicts LFU; "
+        "misses: never give up, no retries; sends to Primary database." in text
+    )
+    assert (
+        "- Queue [queue]: holds up to 500 messages, 2 consumer(s); "
+        "give up after 1.5 s, retry 2 time(s) after a failure; sends nowhere" in text
+    )
+    assert "- Cache: 62% of lookups hit." in text
+
+
+def test_a_request_needs_exactly_one_design():
+    canvas = _canvas_fixture()
+    with pytest.raises(ValidationError):
+        ReviewRequest.model_validate({**canvas, "design": BODY["design"]})
+    with pytest.raises(ValidationError):
+        ReviewRequest.model_validate({k: v for k, v in canvas.items() if k != "canvas"})
+    guided = copy.deepcopy(BODY)
+    del guided["results"]["app"]
+    with pytest.raises(ValidationError):
+        ReviewRequest.model_validate(guided)
+    too_many = _canvas_fixture()
+    too_many["canvas"]["blocks"] = too_many["canvas"]["blocks"] * 6
+    with pytest.raises(ValidationError):
+        ReviewRequest.model_validate(too_many)
+
+
 # --- Schemas ---------------------------------------------------------------
 
 
@@ -157,6 +233,12 @@ def test_the_same_run_is_reviewed_once(client, reviews):
     assert client.post("/playground/review", json=BODY).status_code == 200
     assert client.post("/playground/review", json=BODY).status_code == 200
     assert len(reviews) == 1
+
+
+def test_the_endpoint_reviews_a_canvas_run(client, reviews):
+    res = client.post("/playground/review", json=_canvas_fixture())
+    assert res.status_code == 200
+    assert reviews[0].canvas.machines == 6 and reviews[0].design is None
 
 
 def test_bad_requests_get_422(client, reviews):

@@ -9,9 +9,11 @@ import * as React from "react";
 import { POLICY_LABEL, type Policy } from "../../../../lib/sysdesign/cache";
 import type { CallSpec, DesignNode, LbPolicy } from "../../../../lib/sysdesign/engine/types";
 import { FAULT_FROM, FAULT_UNTIL, LIMITS, SLOW_DB_FACTOR } from "../../../../lib/sysdesign/playground/config";
-import { removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
+import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
+import { connect, connectionProblem, linksOf, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
 import { CANVAS_LIMITS } from "../../../../lib/sysdesign/canvas/share";
 import { Slider } from "../../../ui/slider";
+import { cn } from "../../../../lib/utils";
 import { Segmented } from "../../../ml/shared";
 import { LB_LABEL, msLabel } from "./labels";
 
@@ -31,10 +33,11 @@ const ON_OPTIONS: { value: NonNullable<CallSpec["on"]>; label: string }[] = [
 ];
 
 const Knob: React.FC<{ id: string; label: string; shown: string; value: number; range: readonly [number, number, number]; onChange: (v: number) => void; disabled?: boolean }> = ({ id, label, shown, value, range, onChange, disabled }) => (
-  <div className="space-y-1.5">
+  <div className={cn("space-y-1.5", disabled && "opacity-60")}>
     <div className="flex items-baseline justify-between gap-2">
-      <label htmlFor={id} className="text-sm font-medium text-muted-foreground">
+      <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
         {label}
+        {disabled && <Lock className="h-3 w-3" aria-label="fixed in this challenge" />}
       </label>
       <span className="font-mono text-sm tabular-nums text-foreground">{shown}</span>
     </div>
@@ -43,7 +46,7 @@ const Knob: React.FC<{ id: string; label: string; shown: string; value: number; 
 );
 
 /** Timeout and retries on one call: the caller gives up after the timeout and may try again. */
-function CallKnobs({ id, spec, onChange }: { id: string; spec: CallSpec; onChange: (patch: Partial<CallSpec>, key: string) => void }) {
+function CallKnobs({ id, spec, onChange, lockTimeout }: { id: string; spec: CallSpec; onChange: (patch: Partial<CallSpec>, key: string) => void; lockTimeout?: boolean }) {
   const timeout = spec.timeoutMs;
   const retries = spec.retry?.max ?? 0;
   return (
@@ -56,8 +59,9 @@ function CallKnobs({ id, spec, onChange }: { id: string; spec: CallSpec; onChang
           { value: "set", label: "A time limit" },
         ]}
         onChange={(v) => onChange({ timeoutMs: v === "never" ? undefined : 2000 }, `${id}-timeout-mode`)}
+        disabled={lockTimeout}
       />
-      {timeout !== undefined && <Knob id={`${id}-timeout`} label="Time limit" shown={msLabel(timeout)} value={timeout} range={LIMITS.timeoutMs} onChange={(v) => onChange({ timeoutMs: v }, `${id}-timeout`)} />}
+      {timeout !== undefined && <Knob id={`${id}-timeout`} label="Time limit" shown={msLabel(timeout)} value={timeout} range={LIMITS.timeoutMs} onChange={(v) => onChange({ timeoutMs: v }, `${id}-timeout`)} disabled={lockTimeout} />}
       <Knob
         id={`${id}-retries`}
         label="Retries after a failure"
@@ -70,8 +74,39 @@ function CallKnobs({ id, spec, onChange }: { id: string; spec: CallSpec; onChang
   );
 }
 
-function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; apply: Apply }) {
+const LockNote: React.FC<{ by: CanvasLocks["by"] }> = ({ by }) => (
+  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <Lock className="h-3 w-3" aria-hidden /> Greyed-out settings are part of this {by}.
+  </p>
+);
+
+/** Connect by tapping: every block this one can send to, as a button. The same rules as dragging a connection. */
+function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; apply: Apply }) {
+  const linked = new Set(linksOf(cd.design).filter((l) => l.source === node.id).map((l) => l.target));
+  // Users, caches and queues send to one block: connecting again would quietly move that connection.
+  if ((node.kind === "client" || node.kind === "cache" || node.kind === "queue") && linked.size) return null;
+  const options = cd.design.nodes.filter((n) => n.id !== node.id && !linked.has(n.id) && !connectionProblem(cd.design, node.id, n.id));
+  if (!options.length) return null;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium text-muted-foreground">Connect to</p>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((n) => (
+          <button key={n.id} type="button" onClick={() => apply({ ...cd, design: connect(cd.design, node.id, n.id) })} className="glass-pill glass-hover inline-flex min-h-10 items-center px-3 text-sm text-foreground">
+            {n.label ?? n.id}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: DesignNode; apply: Apply; locks: CanvasLocks | null }) {
   const set = (patch: Partial<DesignNode>, key: string) => apply({ ...cd, design: updateNode(cd.design, node.id, patch) }, `${node.id}-${key}`);
+  const isUsers = !!locks && locks.users.has(node.id);
+  const role = cd.roles?.[node.id] ?? "app";
+  const lockWorkers = !!locks && (role === "app" ? locks.appWorkers : locks.dbWorkers);
+  const anyLock = isUsers || (!!locks && node.kind === "service") || (!!locks && node.kind !== "client" && node.kind !== "loadBalancer");
   const fault = cd.faults[node.id] ?? "none";
   const L = CANVAS_LIMITS;
   const id = `cv-${node.id}`;
@@ -92,9 +127,9 @@ function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode
 
       {node.kind === "client" && (
         <>
-          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.rps} onChange={(v) => set({ rps: v }, "rps")} />
-          <Knob id={`${id}-writes`} label="Writes" shown={`${Math.round((node.writeShare ?? 0) * 100)}%`} value={Math.round((node.writeShare ?? 0) * 100)} range={L.writePct} onChange={(v) => set({ writeShare: v / 100 }, "writes")} />
-          <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} />
+          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.rps} onChange={(v) => set({ rps: v }, "rps")} disabled={isUsers} />
+          <Knob id={`${id}-writes`} label="Writes" shown={`${Math.round((node.writeShare ?? 0) * 100)}%`} value={Math.round((node.writeShare ?? 0) * 100)} range={L.writePct} onChange={(v) => set({ writeShare: v / 100 }, "writes")} disabled={isUsers} />
+          <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} lockTimeout={isUsers} />
         </>
       )}
 
@@ -102,8 +137,8 @@ function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode
 
       {node.kind === "service" && (
         <>
-          <Knob id={`${id}-workers`} label="Requests it works on at once" shown={String(node.workers)} value={node.workers} range={L.workers} onChange={(v) => set({ workers: v }, "workers")} />
-          <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} />
+          <Knob id={`${id}-workers`} label="Requests it works on at once" shown={String(node.workers)} value={node.workers} range={L.workers} onChange={(v) => set({ workers: v }, "workers")} disabled={lockWorkers} />
+          <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} disabled={!!locks} />
           <p className="text-xs text-muted-foreground">
             On its own it handles about {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. It waits for its calls before taking the next one.
           </p>
@@ -112,7 +147,7 @@ function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode
 
       {node.kind === "cache" && (
         <>
-          <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} />
+          <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} disabled={locks?.cacheSize !== undefined} />
           <Segmented label="Evicts" value={node.policy} options={CACHE_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />
           <p className="text-xs text-muted-foreground">Hits answer at once. A miss asks the block it's connected to, then keeps the answer. Writes clear the key.</p>
         </>
@@ -126,11 +161,13 @@ function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode
         </>
       )}
 
-      {node.kind !== "client" && node.kind !== "loadBalancer" && (
+      {/* A problem's failures come from its scenarios, so there is nothing to set here. */}
+      {node.kind !== "client" && node.kind !== "loadBalancer" && locks?.by !== "problem" && (
         <Segmented
           label={`What goes wrong (${FAULT_FROM / 1000}–${FAULT_UNTIL / 1000} s)`}
           value={fault}
           options={FAULT_OPTIONS}
+          disabled={!!locks}
           onChange={(v) => {
             const { [node.id]: _old, ...rest } = cd.faults;
             apply({ ...cd, faults: v === "none" ? rest : { ...rest, [node.id]: v } }, `${node.id}-fault`);
@@ -138,14 +175,21 @@ function BlockSettings({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode
         />
       )}
 
-      <button type="button" onClick={() => apply(removeNode(cd, node.id))} className="glass-pill glass-hover inline-flex min-h-9 items-center gap-2 px-4 text-sm text-foreground">
-        <Trash2 className="h-4 w-4" /> Delete block
-      </button>
+      <ConnectTo cd={cd} node={node} apply={apply} />
+
+      {anyLock && locks && <LockNote by={locks.by} />}
+
+      {!locks?.undeletable.has(node.id) && (
+        <button type="button" onClick={() => apply(removeNode(cd, node.id))} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
+          <Trash2 className="h-4 w-4" /> Delete block
+        </button>
+      )}
     </div>
   );
 }
 
-function LinkSettings({ cd, link, apply }: { cd: CanvasDesign; link: Link; apply: Apply }) {
+function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link; apply: Apply; locks: CanvasLocks | null }) {
+  const lockTimeout = !!locks && locks.users.has(link.source);
   const source = cd.design.nodes.find((n) => n.id === link.source);
   const target = cd.design.nodes.find((n) => n.id === link.target);
   const id = `cv-link-${link.source}-${link.index}`;
@@ -161,27 +205,19 @@ function LinkSettings({ cd, link, apply }: { cd: CanvasDesign; link: Link; apply
         </p>
       )}
       {link.spec && source?.kind === "service" && <Segmented label="Sends" value={link.spec.on ?? "all"} options={ON_OPTIONS} onChange={(v) => patch({ on: v === "all" ? undefined : v }, "on")} />}
-      {link.spec && source?.kind !== "cache" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} />}
-      <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-9 items-center gap-2 px-4 text-sm text-foreground">
+      {link.spec && source?.kind !== "cache" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} />}
+      {lockTimeout && locks && <LockNote by={locks.by} />}
+      <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
         <Trash2 className="h-4 w-4" /> Remove connection
       </button>
     </div>
   );
 }
 
-export function SettingsPanel({ cd, selected, links, apply }: { cd: CanvasDesign; selected: { type: "node" | "link"; id: string } | null; links: Link[]; apply: Apply }) {
+export function SettingsPanel({ cd, selected, links, apply, locks }: { cd: CanvasDesign; selected: { type: "node" | "link"; id: string } | null; links: Link[]; apply: Apply; locks: CanvasLocks | null }) {
   const node = selected?.type === "node" ? cd.design.nodes.find((n) => n.id === selected.id) : undefined;
   const link = selected?.type === "link" ? links.find((l) => l.id === selected.id) : undefined;
-  if (node) return <BlockSettings key={node.id} cd={cd} node={node} apply={apply} />;
-  if (link) return <LinkSettings key={link.id} cd={cd} link={link} apply={apply} />;
-  return (
-    <div className="space-y-2 text-sm text-muted-foreground">
-      <p>Select a block or a connection to change it.</p>
-      <ul className="list-disc space-y-1 pl-5 text-xs">
-        <li>Drag a block from the list onto the canvas, or click it to add it.</li>
-        <li>Drag from a block's right dot to another block's left dot to connect them.</li>
-        <li>Delete or Backspace removes what's selected. Ctrl+Z undoes.</li>
-      </ul>
-    </div>
-  );
+  if (node) return <BlockSettings key={node.id} cd={cd} node={node} apply={apply} locks={locks} />;
+  if (link) return <LinkSettings key={link.id} cd={cd} link={link} apply={apply} locks={locks} />;
+  return null;
 }

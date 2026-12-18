@@ -31,6 +31,7 @@ import { Surface } from "../ui/surface";
 import { C } from "../ml/colors";
 import { SectionTitle } from "../ml/mathBlocks";
 import { Segmented, Stat } from "../ml/shared";
+import { reviewPayload } from "../../lib/sysdesign/playground/review";
 import { TutorReview } from "./playground/TutorReview";
 import { TimeChart } from "./TimeChart";
 
@@ -516,7 +517,7 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
           </Surface>
         )}
 
-        {shown && <TutorReview key={shown.id} config={shown.config} summary={shown.run.summary} challenge={challenge} hintsSeen={hints} stale={stale} />}
+        {shown && <TutorReview key={shown.id} payload={(q) => reviewPayload(shown.config, shown.run.summary, challenge, hints, q)} stale={stale} />}
 
         {challenge && (
           <div className="space-y-2">

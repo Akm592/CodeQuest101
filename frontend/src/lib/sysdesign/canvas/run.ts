@@ -13,19 +13,27 @@ export interface BlockStats {
   maxQueue: number;
   /** Caches: share of lookups that hit. */
   hitRate: number | null;
-  /** Requests turned away or failed here. */
+  /** Requests that passed through here and failed, here or in a block further on, or were turned away here. */
   failed: number;
 }
 
 export interface CanvasSummary {
   sent: number;
   ok: number;
-  /** Share of requests that failed (timed out, turned away or errored). */
+  /** Share of requests that failed (timed out, turned away or errored). Requests still in flight when the run ends are not failures. */
   errorRate: number;
   p50: number;
   p99: number;
   goodputRps: number;
+  /** How the users' requests that failed ended. */
+  timeouts: number;
+  errors: number;
+  rejected: number;
+  /** Retries sent, as a share of requests. */
+  retryShare: number;
   blocks: Record<string, BlockStats>;
+  /** Per second over the run, summed over every group of users (p99: the worst group's). */
+  series: { t: number[]; ok: number[]; failed: number[]; p99: number[] };
 }
 
 export function summariseCanvas(r: SimResult): CanvasSummary {
@@ -35,6 +43,9 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
   // Latency across clients: the worst client's p99 is the honest headline when there are several.
   const p99 = clients.length ? Math.max(...clients.map((c) => c.latency.p99)) : 0;
   const p50 = clients.length ? Math.max(...clients.map((c) => c.latency.p50)) : 0;
+  const sum = (f: (c: (typeof clients)[number]) => number) => clients.reduce((a, c) => a + f(c), 0);
+  const retries = clients.reduce((a, c) => a + (r.nodes[c.id]?.totals.retries ?? 0), 0);
+  const perBucket = (f: (c: (typeof clients)[number]) => number[]) => r.times.map((_, i) => clients.reduce((a, c) => a + (f(c)[i] ?? 0), 0));
   const blocks: Record<string, BlockStats> = {};
   for (const n of Object.values(r.nodes)) {
     const lookups = n.totals.hits + n.totals.misses;
@@ -48,11 +59,21 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
   return {
     sent,
     ok,
-    errorRate: sent ? 1 - ok / sent : 0,
+    errorRate: sent ? sum((c) => c.failed.timeout + c.failed.error + c.failed.rejected) / sent : 0,
     p50,
     p99,
     goodputRps: clients.reduce((a, c) => a + c.goodputRps, 0),
+    timeouts: sum((c) => c.failed.timeout),
+    errors: sum((c) => c.failed.error),
+    rejected: sum((c) => c.failed.rejected),
+    retryShare: sent ? retries / sent : 0,
     blocks,
+    series: {
+      t: r.times.map((t) => t / 1000),
+      ok: perBucket((c) => c.series.ok),
+      failed: perBucket((c) => c.series.failed),
+      p99: r.times.map((_, i) => Math.max(0, ...clients.map((c) => c.series.p99[i] ?? 0))),
+    },
   };
 }
 
