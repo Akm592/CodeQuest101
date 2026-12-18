@@ -7,7 +7,7 @@ to explain those facts, not to judge again or invent numbers.
 
 from typing import List
 
-from app.schemas.playground_schemas import ReviewRequest
+from app.schemas.playground_schemas import CanvasBlock, CanvasDesign, ReviewRequest
 
 _POLICY = {
     "roundRobin": "round robin",
@@ -23,6 +23,68 @@ def _ms(x: float) -> str:
 
 def _pct(x: float, digits: int = 1) -> str:
     return f"{x * 100:.{digits}f}%"
+
+
+_KIND = {
+    "client": "users",
+    "loadBalancer": "load balancer",
+    "service": "service",
+    "cache": "cache",
+    "queue": "queue",
+}
+
+
+def _call(b: CanvasBlock) -> str:
+    patience = f"give up after {_ms(b.timeout_ms)}" if b.timeout_ms else "never give up"
+    retries = f", retry {b.retries} time(s) after a failure" if b.retries else ", no retries"
+    return patience + retries
+
+
+def _block_design(b: CanvasBlock, names: dict) -> str:
+    """One block's settings, in words."""
+    parts: List[str] = []
+    if b.kind == "client":
+        parts.append(f"{b.rps} requests a second, {b.write_pct or 0}% writes; {_call(b)}")
+    elif b.kind == "loadBalancer":
+        parts.append(f"policy {_POLICY.get(b.lb_policy or '', b.lb_policy or 'unknown')}")
+    elif b.kind == "service":
+        role = {"app": " (an app server in this challenge)", "db": " (the database in this challenge)"}.get(b.role or "", "")
+        parts.append(f"{b.workers} worker(s), {b.ms} ms of its own work per request{role}")
+    elif b.kind == "cache":
+        parts.append(f"holds {b.capacity} of 10,000 keys, evicts {(b.cache_policy or 'lru').upper()}; misses: {_call(b)}")
+    elif b.kind == "queue":
+        parts.append(f"holds up to {b.capacity} messages, {b.workers} consumer(s); {_call(b)}")
+    if b.fault == "crash":
+        parts.append("CRASHES from 10 s to 20 s")
+    elif b.fault == "slow":
+        parts.append("runs 3x slower from 10 s to 20 s")
+    targets = ", ".join(names.get(t, t) for t in b.sends_to)
+    parts.append(f"sends to {targets}" if targets else "sends nowhere (the end of the line)")
+    return f"- {b.label} [{_KIND[b.kind]}]: " + "; ".join(parts) + "."
+
+
+def _block_measured(b: CanvasBlock) -> str:
+    bits: List[str] = []
+    if b.util is not None:
+        bits.append(f"{_pct(b.util, 0)} busy")
+    if b.max_queue:
+        bits.append(f"up to {round(b.max_queue)} requests waiting")
+    if b.hit_rate is not None:
+        bits.append(f"{_pct(b.hit_rate, 0)} of lookups hit")
+    if b.failed:
+        bits.append(f"{b.failed} requests through it failed (here or in a block further on)")
+    return f"- {b.label}: " + (", ".join(bits) if bits else "nothing notable") + "."
+
+
+def _canvas_lines(c: CanvasDesign) -> List[str]:
+    names = {b.id: b.label for b in c.blocks}
+    return [
+        "DESIGN, drawn on a canvas (a 30 s run; the first 3 s are warm-up). Blocks and where each sends requests:",
+        *[_block_design(b, names) for b in c.blocks],
+        "A service's worker stays busy while it waits for the blocks it calls. A cache answers hits itself and"
+        " sends misses on; writes delete the key. A load balancer spreads requests over the blocks it sends to.",
+        f"- Machines used: {c.machines} (services, caches and queues; users and load balancers are free).",
+    ]
 
 
 def fact_sheet(req: ReviewRequest) -> str:
@@ -43,13 +105,28 @@ def fact_sheet(req: ReviewRequest) -> str:
     else:
         lines.append("MODE: free sandbox, no goals.")
 
+    none = "none (nothing succeeded)"
+    measured = [
+        "",
+        "MEASURED (median of the runs):",
+        f"- Median latency (p50): {_ms(r.p50_ms) if r.p50_ms > 0 else none}.",
+        f"- p99 latency (the slowest 1% of successful requests): {_ms(r.p99_ms) if r.p99_ms > 0 else none}.",
+        f"- Failed: {_pct(r.error_rate)} of requests ({r.timeouts} timed out,"
+        f" {r.errors} got an error, {r.rejected} turned away).",
+        f"- Successful requests a second: {round(r.goodput_rps)}.",
+        f"- Retries: {_pct(r.retry_share, 0)} extra requests on top of the users' own.",
+    ]
+    if req.canvas is not None:
+        lines += ["", *_canvas_lines(req.canvas), *measured, "Each block:", *[_block_measured(b) for b in req.canvas.blocks]]
+        return "\n".join(lines + _tail(req))
+    assert d is not None and r.app is not None and r.db is not None
+
     faults = [
         d.faults.crash_app and "app server 1 crashes from 10 s to 20 s (health checks take 3 s to notice)",
         d.faults.slow_db and "the primary database runs 3x slower from 10 s to 20 s",
         d.faults.spike and "traffic doubles from 10 s to 15 s",
     ]
     cache = f"on, holds {d.cache.size} of 10,000 keys, evicts {d.cache.policy.upper()}" if d.cache.enabled else "off"
-    none = "none (nothing succeeded)"
     lines += [
         "",
         "DESIGN (a 30 s run; the first 3 s are warm-up):",
@@ -65,20 +142,18 @@ def fact_sheet(req: ReviewRequest) -> str:
         " Writes go to the primary; reads are shared by the primary and replicas.",
         f"- Faults: {'; '.join(f for f in faults if f) or 'none'}.",
         f"- Machines used: {d.machines} (app servers + cache + primary + replicas; the load balancer is free).",
-        "",
-        "MEASURED (median of the runs):",
-        f"- Median latency (p50): {_ms(r.p50_ms) if r.p50_ms > 0 else none}.",
-        f"- p99 latency (the slowest 1% of successful requests): {_ms(r.p99_ms) if r.p99_ms > 0 else none}.",
-        f"- Failed: {_pct(r.error_rate)} of requests ({r.timeouts} timed out,"
-        f" {r.errors} got an error, {r.rejected} turned away).",
-        f"- Successful requests a second: {round(r.goodput_rps)}.",
-        f"- Retries: {_pct(r.retry_share, 0)} extra requests on top of the users' own.",
+        *measured,
         f"- App servers: busiest one {_pct(r.app.util, 0)} busy, up to {round(r.app.max_queue)} requests waiting.",
         f"- Primary database: {_pct(r.db.util, 0)} busy, up to {round(r.db.max_queue)} requests waiting.",
         f"- Cache: {_pct(r.hit_rate, 0) + ' of reads answered by the cache' if r.hit_rate is not None else 'none'}.",
     ]
+    return "\n".join(lines + _tail(req))
+
+
+def _tail(req: ReviewRequest) -> List[str]:
+    lines: List[str] = []
     if req.diagnosis:
         lines += ["", "THE PAGE'S OWN DIAGNOSIS:", *[f"- {line}" for line in req.diagnosis]]
     if req.question:
         lines += ["", f"THE LEARNER'S QUESTION: {req.question}"]
-    return "\n".join(lines)
+    return lines

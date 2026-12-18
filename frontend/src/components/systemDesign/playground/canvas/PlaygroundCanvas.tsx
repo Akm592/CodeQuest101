@@ -18,7 +18,7 @@ import {
   type FinalConnectionState,
   type NodeChange,
 } from "@xyflow/react";
-import { AlertTriangle, Copy, Database, Eraser, Inbox, LayoutGrid, Loader2, Network, Play, Redo2, RotateCcw, Server, Undo2, Users, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Copy, Database, Eraser, Inbox, LayoutGrid, Loader2, Network, Play, Redo2, RotateCcw, Server, Undo2, Users, X, Zap, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import "@xyflow/react/dist/style.css";
 
@@ -35,6 +35,7 @@ import {
   machineCount,
   makeNode,
   PRESETS,
+  presetInfo,
   removeNode,
   starterCanvas,
   unreachable,
@@ -43,16 +44,20 @@ import {
   type Issue,
   type Preset,
 } from "../../../../lib/sysdesign/canvas/model";
+import { bottleneckOf, canvasLocks, challengeCanvas, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge } from "../../../../lib/sysdesign/canvas/challenge";
+import { canvasReviewPayload } from "../../../../lib/sysdesign/canvas/review";
 import { runCanvas, type CanvasRun } from "../../../../lib/sysdesign/canvas/run";
+import { challengeById } from "../../../../lib/sysdesign/playground/challenges";
 import { decodeCanvas, encodeCanvas, MAX_BLOCKS } from "../../../../lib/sysdesign/canvas/share";
 import { RUN_MS } from "../../../../lib/sysdesign/playground/config";
 import { useTheme } from "../../../../lib/theme";
-import { cn } from "../../../../lib/utils";
 import { C } from "../../../ml/colors";
-import { Stat } from "../../../ml/shared";
 import { Surface } from "../../../ui/surface";
 import { BLOCK_H, BLOCK_W, BlockNode, type BlockFlowNode } from "./BlockNode";
-import { msLabel, pct } from "./labels";
+import { TutorReview } from "../TutorReview";
+import { CanvasResult } from "./CanvasResult";
+import { msLabel } from "./labels";
+import { ChallengeCard, ChallengePicker, SANDBOX } from "./ChallengeBar";
 import { SettingsPanel } from "./SettingsPanel";
 
 const DND_TYPE = "application/x-codequest-block";
@@ -73,7 +78,7 @@ const EDGE = {
 
 type Selected = { type: "node" | "link"; id: string } | null;
 
-type Action = { type: "apply"; next: CanvasDesign; key?: string } | { type: "undo" } | { type: "redo" } | { type: "reset"; next: CanvasDesign };
+type Action = { type: "apply"; next: CanvasDesign; key?: string } | { type: "undo" } | { type: "redo" } | { type: "reset"; next: CanvasDesign } | { type: "start"; next: CanvasDesign };
 
 /** Consecutive edits with the same key (one slider drag, one block drag) fold into one undo step. */
 function reducer(state: { h: History<CanvasDesign>; lastKey?: string }, a: Action) {
@@ -86,6 +91,9 @@ function reducer(state: { h: History<CanvasDesign>; lastKey?: string }, a: Actio
       return { h: redo(state.h) };
     case "reset":
       return { h: push(state.h, a.next) };
+    // A new challenge starts a new history, so undo can't step back into a design that breaks its rules.
+    case "start":
+      return { h: startHistory(a.next) };
   }
 }
 
@@ -98,7 +106,7 @@ function initial(): CanvasDesign {
   return starterCanvas();
 }
 
-const fingerprint = (cd: CanvasDesign) => JSON.stringify([cd.design, cd.faults]);
+const fingerprint = (cd: CanvasDesign, mode: string) => JSON.stringify([cd.design, cd.faults, mode]);
 
 function Canvas({ active }: { active: boolean }) {
   const theme = useTheme();
@@ -109,7 +117,17 @@ function Canvas({ active }: { active: boolean }) {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [issues, setIssues] = React.useState<Issue[]>([]);
   const [running, setRunning] = React.useState(false);
-  const [result, setResult] = React.useState<{ run: CanvasRun; fp: string } | null>(null);
+  const [result, setResult] = React.useState<{ id: number; run: CanvasRun; fp: string; cd: CanvasDesign; mode: string } | null>(null);
+  const runs = React.useRef(0);
+  // Sandbox, or the id of the guided builder's challenge being played here.
+  const [mode, setMode] = React.useState<string>(SANDBOX);
+  const [hints, setHints] = React.useState(0);
+  const [passed, setPassed] = React.useState<Set<string>>(() => new Set());
+  const challenge = challengeById(mode);
+  const locks = React.useMemo(() => (challenge ? canvasLocks(challenge) : null), [challenge]);
+  // apply() is stable for React Flow's handlers, so it reads the challenge through a ref.
+  const challengeRef = React.useRef(challenge);
+  challengeRef.current = challenge;
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const token = React.useRef(0);
@@ -117,14 +135,16 @@ function Canvas({ active }: { active: boolean }) {
   const dragSession = React.useRef(0);
 
   const apply = React.useCallback((next: CanvasDesign, key?: string) => {
-    dispatch({ type: "apply", next, key });
+    const ch = challengeRef.current;
+    dispatch({ type: "apply", next: ch ? enforceCanvasLocks(next, ch) : next, key });
     setIssues([]);
   }, []);
 
   const links = React.useMemo(() => linksOf(cd.design), [cd.design]);
   const idle = React.useMemo(() => new Set(unreachable(cd.design)), [cd.design]);
-  const stale = !!result && result.fp !== fingerprint(cd);
+  const stale = !!result && result.fp !== fingerprint(cd, mode);
   const stats = result && !stale ? result.run.summary.blocks : undefined;
+  const bottleneck = result && !stale ? bottleneckOf(result.cd, result.run.summary) : null;
   const issueByNode = React.useMemo(() => new Map(issues.filter((i) => i.node).map((i) => [i.node!, i.message])), [issues]);
 
   // Drop the selection if what it pointed at is gone (deleted, or undone away).
@@ -140,7 +160,8 @@ function Canvas({ active }: { active: boolean }) {
     width: BLOCK_W,
     height: BLOCK_H,
     selected: selected?.type === "node" && selected.id === n.id,
-    data: { node: n, stats: stats?.[n.id], fault: cd.faults[n.id], issue: issueByNode.get(n.id), idle: idle.has(n.id) },
+    deletable: !locks?.undeletable.has(n.id),
+    data: { node: n, stats: stats?.[n.id], fault: cd.faults[n.id], issue: issueByNode.get(n.id), idle: idle.has(n.id), bottleneck: bottleneck === n.id, locked: !!locks?.undeletable.has(n.id) },
   }));
 
   const colors = EDGE[theme];
@@ -188,7 +209,9 @@ function Canvas({ active }: { active: boolean }) {
     // Remove links first, highest index first, so the indexes of the rest stay right.
     const doomed = links.filter((l) => es.some((e) => e.id === l.id)).sort((a, b) => b.index - a.index);
     for (const l of doomed) next = { ...next, design: disconnect(next.design, l) };
-    for (const n of ns) next = removeNode(next, n.id);
+    const kept = ns.filter((n) => locks?.undeletable.has(n.id));
+    for (const n of ns) if (!locks?.undeletable.has(n.id)) next = removeNode(next, n.id);
+    if (kept.length) setNotice(`${kept.map((n) => cd.design.nodes.find((x) => x.id === n.id)?.label ?? n.id).join(" and ")} ${kept.length === 1 ? "is" : "are"} part of this challenge and can't be deleted.`);
     if (next !== cd) apply(next);
     setSelected(null);
   };
@@ -210,9 +233,12 @@ function Canvas({ active }: { active: boolean }) {
 
   const add = (preset: Preset, at?: { x: number; y: number }) => {
     if (cd.design.nodes.length >= MAX_BLOCKS) return setNotice(`A design can have up to ${MAX_BLOCKS} blocks.`);
-    const node = makeNode(preset, cd.design);
+    if (locks?.noAdd.has(preset)) return setNotice(`This challenge doesn't allow another ${presetInfo(preset).label.toLowerCase()}.`);
+    const made = challenge ? makeChallengeNode(preset, cd, challenge) : { node: makeNode(preset, cd.design), role: undefined };
+    const node = made.node;
     const position = at ?? freeSpot(cd.positions);
-    apply({ ...cd, design: { nodes: [...cd.design.nodes, node] }, positions: { ...cd.positions, [node.id]: position } });
+    const roles = made.role ? { ...cd.roles, [node.id]: made.role } : cd.roles;
+    apply({ ...cd, design: { nodes: [...cd.design.nodes, node] }, positions: { ...cd.positions, [node.id]: position }, ...(roles ? { roles } : {}) });
     setSelected({ type: "node", id: node.id });
     setNotice(null);
   };
@@ -240,8 +266,28 @@ function Canvas({ active }: { active: boolean }) {
     window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
   };
 
+  /** Play one of the guided builder's challenges here, or go back to building freely with the current design. */
+  const choose = (id: string) => {
+    if (id === mode) return;
+    token.current++;
+    cancelRuns();
+    setRunning(false);
+    setMode(id);
+    setResult(null);
+    setError(null);
+    setHints(0);
+    const ch = challengeById(id);
+    if (ch) {
+      dispatch({ type: "start", next: challengeCanvas(ch.start) });
+      setSelected(null);
+      setIssues([]);
+      setNotice(null);
+      window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
+    }
+  };
+
   const run = async () => {
-    const found = validateCanvas(cd);
+    const found = [...(challenge ? missingForChallenge(cd, challenge).map((message) => ({ message })) : []), ...validateCanvas(cd)];
     setIssues(found);
     if (found.length) return;
     const my = ++token.current;
@@ -249,8 +295,10 @@ function Canvas({ active }: { active: boolean }) {
     setRunning(true);
     setError(null);
     try {
-      const r = await runCanvas(cd, SEEDS);
-      if (my === token.current) setResult({ run: r, fp: fingerprint(cd) });
+      const r = await runCanvas(cd, challenge ? CHALLENGE_SEEDS : SEEDS);
+      if (my !== token.current) return;
+      setResult({ id: ++runs.current, run: r, fp: fingerprint(cd, mode), cd, mode });
+      if (challenge && checkCanvasGoals(r.summary, cd, challenge.goals).passed) setPassed((p) => new Set(p).add(challenge.id));
     } catch (e) {
       if (my === token.current) setError(e instanceof Error ? e.message : "The simulation failed.");
     } finally {
@@ -300,29 +348,34 @@ function Canvas({ active }: { active: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [active]);
 
-  const s = result?.run.summary;
   const toolBtn = "glass-pill glass-hover inline-flex min-h-9 items-center gap-1.5 px-3 text-sm text-foreground disabled:opacity-50";
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 lg:grid-cols-[11rem_minmax(0,1fr)_18rem]">
+      <ChallengePicker mode={mode} onChoose={choose} passed={passed} />
+      {challenge && <ChallengeCard challenge={challenge} machines={machineCount(cd.design)} hints={hints} onHint={() => setHints((h) => h + 1)} onLoadSolution={() => reset(challengeCanvas(challenge.solution))} />}
+
+      <div className="grid gap-3 lg:grid-cols-[11rem_minmax(0,1fr)]">
         {/* Palette */}
         <Surface variant="card" radius="2xl" className="space-y-2 p-3">
           <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Blocks</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1" aria-label="Blocks you can add">
             {PRESETS.map((p) => {
               const Icon = PALETTE_ICON[p.preset];
+              const blocked = !!locks?.noAdd.has(p.preset);
               return (
                 <button
                   key={p.preset}
                   type="button"
-                  draggable
+                  disabled={blocked}
+                  title={blocked ? "Not in this challenge" : undefined}
+                  draggable={!blocked}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(DND_TYPE, p.preset);
                     e.dataTransfer.effectAllowed = "move";
                   }}
                   onClick={() => add(p.preset)}
-                  className="glass-hover flex cursor-grab items-center gap-2 rounded-xl border border-ink/[0.08] px-2.5 py-2 text-left text-sm text-foreground active:cursor-grabbing"
+                  className="glass-hover flex min-h-10 cursor-grab items-center gap-2 rounded-xl border border-ink/[0.08] px-2.5 py-2 text-left text-sm text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={`Add ${p.label}`}
                 >
                   <Icon className="h-4 w-4 shrink-0" style={{ color: PALETTE_TONE[p.preset] }} aria-hidden />
@@ -345,17 +398,26 @@ function Canvas({ active }: { active: boolean }) {
             <button type="button" className={toolBtn} onClick={tidy} disabled={!cd.design.nodes.length}>
               <LayoutGrid className="h-4 w-4" /> Tidy up
             </button>
-            <button type="button" className={toolBtn} onClick={() => reset(starterCanvas())}>
-              <RotateCcw className="h-4 w-4" /> Starter design
-            </button>
-            <button type="button" className={toolBtn} onClick={() => reset(emptyCanvas())} disabled={!cd.design.nodes.length}>
-              <Eraser className="h-4 w-4" /> Clear
-            </button>
+            {challenge ? (
+              <button type="button" className={toolBtn} onClick={() => reset(challengeCanvas(challenge.start))}>
+                <RotateCcw className="h-4 w-4" /> Reset challenge
+              </button>
+            ) : (
+              <>
+                <button type="button" className={toolBtn} onClick={() => reset(starterCanvas())}>
+                  <RotateCcw className="h-4 w-4" /> Starter design
+                </button>
+                <button type="button" className={toolBtn} onClick={() => reset(emptyCanvas())} disabled={!cd.design.nodes.length}>
+                  <Eraser className="h-4 w-4" /> Clear
+                </button>
+              </>
+            )}
             <span className="ml-auto pr-1 font-mono text-xs tabular-nums text-muted-foreground">
               {machineCount(cd.design)} {machineCount(cd.design) === 1 ? "machine" : "machines"}
             </span>
           </div>
-          <div className="relative h-[380px] sm:h-[560px]" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label="Design canvas">
+          <div className="relative">
+          <div className="relative h-[420px] sm:h-[560px]" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label="Design canvas">
             <ReactFlow<BlockFlowNode>
               nodes={nodes}
               edges={edges}
@@ -385,6 +447,24 @@ function Canvas({ active }: { active: boolean }) {
               <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">Drag blocks here, or click one in the list, to start a design.</p>
             )}
           </div>
+          {/* Settings float over the canvas on wide screens, and sit under it on phones, only while something is selected. */}
+          {selected && (
+            <div className="space-y-3 border-t border-ink/[0.08] p-4 lg:absolute lg:inset-y-3 lg:right-3 lg:w-80 lg:overflow-y-auto lg:rounded-2xl lg:border lg:glass-strong">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-foreground">{selected.type === "node" ? "Block settings" : "Connection settings"}</p>
+                <button type="button" onClick={() => setSelected(null)} aria-label="Close settings" className="grid h-10 w-10 place-items-center rounded-lg text-muted-foreground hover:bg-ink/5 hover:text-foreground">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <SettingsPanel cd={cd} selected={selected} links={links} apply={apply} locks={locks} />
+            </div>
+          )}
+          </div>
+          {!selected && (
+            <p className="border-t border-ink/[0.08] px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+              Select a block to change it or connect it to another, or drag from a block's right dot to another block's left dot. Delete removes what's selected; Ctrl+Z undoes.
+            </p>
+          )}
           {notice && (
             <p role="status" className="border-t border-ink/[0.08] px-3 py-2 text-sm" style={{ color: C.redText }}>
               {notice}
@@ -392,10 +472,6 @@ function Canvas({ active }: { active: boolean }) {
           )}
         </Surface>
 
-        {/* Settings */}
-        <Surface variant="card" radius="2xl" className="p-4">
-          <SettingsPanel cd={cd} selected={selected} links={links} apply={apply} />
-        </Surface>
       </div>
 
       {/* Run */}
@@ -439,23 +515,12 @@ function Canvas({ active }: { active: boolean }) {
         </p>
       )}
 
-      {s && (
-        <Surface variant="card" radius="2xl" className={cn("space-y-3 p-4 sm:p-5", stale && "opacity-70")}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-semibold text-foreground">Last run</p>
-            {stale && <p className="text-xs text-muted-foreground">You've changed the design since. Run again to update.</p>}
-          </div>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <Stat label="Requests sent" value={s.sent.toLocaleString()} />
-            <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
-            <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
-            <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} />
-            <Stat label="Answered a second" value={Math.round(s.goodputRps).toLocaleString()} />
-            <Stat label="Machines" value={machineCount(cd.design)} />
-          </dl>
-          <p className="text-xs text-muted-foreground">Colours on the blocks show how busy each one was. Times are for users' requests, retries included; the first few seconds are left out while the system warms up.</p>
+      {result && (
+        <Surface variant="card" radius="2xl" className="p-4 sm:p-5">
+          <CanvasResult cd={result.cd} run={result.run} challenge={challengeById(result.mode)} stale={stale} />
         </Surface>
       )}
+      {result && <TutorReview key={result.id} payload={(q) => canvasReviewPayload(result.cd, result.run.summary, challengeById(result.mode), hints, q)} stale={stale} />}
     </div>
   );
 }

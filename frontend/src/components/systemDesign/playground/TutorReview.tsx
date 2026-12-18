@@ -5,20 +5,16 @@
 import { GraduationCap, Loader2, Sparkles } from "lucide-react";
 import * as React from "react";
 
-import type { Challenge } from "../../../lib/sysdesign/playground/challenges";
-import type { PlaygroundConfig } from "../../../lib/sysdesign/playground/config";
-import type { RunSummary } from "../../../lib/sysdesign/playground/evaluate";
-import { fetchReview, MAX_QUESTION, reviewPayload, type Review } from "../../../lib/sysdesign/playground/review";
+import { fetchReview, MAX_QUESTION, type AnyReviewPayload, type Review } from "../../../lib/sysdesign/playground/review";
 import { C } from "../../ml/colors";
 
 export const TutorReview: React.FC<{
-  config: PlaygroundConfig;
-  summary: RunSummary;
-  challenge?: Challenge;
-  hintsSeen: number;
+  /** The run's facts for the tutor, with the learner's question. */
+  payload: (question: string) => AnyReviewPayload;
   /** The design changed since this run: reviewing it would describe the old one. */
   stale: boolean;
-}> = ({ config, summary, challenge, hintsSeen, stale }) => {
+}> = ({ payload, stale }) => {
+  const id = React.useId();
   const [question, setQuestion] = React.useState("");
   const [state, setState] = React.useState<{ kind: "idle" } | { kind: "loading" } | { kind: "done"; review: Review } | { kind: "error"; message: string }>({ kind: "idle" });
   const alive = React.useRef(true);
@@ -32,7 +28,7 @@ export const TutorReview: React.FC<{
   const ask = async () => {
     setState({ kind: "loading" });
     try {
-      const review = await fetchReview(reviewPayload(config, summary, challenge, hintsSeen, question));
+      const review = await fetchReview(payload(question));
       if (alive.current) setState({ kind: "done", review });
     } catch (e) {
       if (alive.current) setState({ kind: "error", message: e instanceof Error ? e.message : "Couldn't reach the AI tutor." });
@@ -41,15 +37,15 @@ export const TutorReview: React.FC<{
 
   const r = state.kind === "done" ? state.review : null;
   return (
-    <div className="space-y-3 rounded-2xl border border-ink/[0.08] p-4" aria-labelledby="pg-tutor-title">
-      <p id="pg-tutor-title" className="flex items-center gap-2 text-sm font-semibold text-foreground">
+    <div className="space-y-3 rounded-2xl border border-ink/[0.08] p-4" aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <GraduationCap className="h-4 w-4" style={{ color: C.teal }} /> Ask the AI tutor about this run
       </p>
-      <label htmlFor="pg-question" className="block text-xs text-muted-foreground">
+      <label htmlFor={`${id}-question`} className="block text-xs text-muted-foreground">
         It explains what happened and what to try next. Ask a question too if you like (optional).
       </label>
       <textarea
-        id="pg-question"
+        id={`${id}-question`}
         value={question}
         maxLength={MAX_QUESTION}
         rows={2}

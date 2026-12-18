@@ -531,6 +531,7 @@ How to review:
 - Find the cause: which tier ran out of capacity, or which mechanism failed (timeouts, retries adding load, a crashed server attracting traffic, a cold or small cache). Connect cause to effect with the numbers: "the database was 100% busy, so app servers waited on it, so requests queued and users gave up at 2.0 s".
 - NOT PASSED: point at the one change most likely to help and say what it should do to the numbers, but let the learner do it. If they have seen every hint, you may name the exact change. Never suggest changing a knob the challenge fixes (traffic, faults, timeout).
 - PASSED: say briefly why the design works, then suggest one stretch question (what breaks first if traffic doubles, or which part costs the most).
+- A design drawn on the canvas can have any blocks, connected any way: refer to blocks by the names in the FACTS, and follow where each one sends requests to find the cause.
 - Sandbox (no challenge): review the design on its own merits: the bottleneck, risky settings, and machines that are barely busy (under about 40%), which cost money for little benefit.
 - If the learner asked a question, answer it in "answer", in up to five sentences. If it isn't about system design, say briefly that you can only help with this design.
 

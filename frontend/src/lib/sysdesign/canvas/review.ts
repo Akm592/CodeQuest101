@@ -1,0 +1,120 @@
+// The AI tutor's review of a canvas run. A canvas can be any graph, so instead
+// of the guided builder's fixed tiers it sends every block: its settings,
+// where it sends requests, and what the run measured there. The backend turns
+// it into a fact sheet (backend/app/llm/playground_review.py).
+
+import type { CallSpec } from "../engine/types";
+import type { Challenge } from "../playground/challenges";
+import { MAX_QUESTION, type ReviewPayload } from "../playground/review";
+import { checkCanvasGoals, diagnoseCanvas } from "./challenge";
+import { linksOf, machineCount, type CanvasDesign } from "./model";
+import type { CanvasSummary } from "./run";
+
+export interface CanvasBlockPayload {
+  id: string;
+  label: string;
+  kind: "client" | "loadBalancer" | "service" | "cache" | "queue";
+  role?: "app" | "db";
+  sends_to: string[];
+  rps?: number;
+  write_pct?: number;
+  timeout_ms?: number;
+  retries?: number;
+  lb_policy?: string;
+  workers?: number;
+  ms?: number;
+  capacity?: number;
+  cache_policy?: string;
+  fault?: "crash" | "slow";
+  util?: number;
+  max_queue?: number;
+  hit_rate?: number;
+  failed?: number;
+}
+
+export interface CanvasReviewPayload extends Omit<ReviewPayload, "design" | "results"> {
+  canvas: { blocks: CanvasBlockPayload[]; machines: number };
+  results: Omit<ReviewPayload["results"], "app" | "db">;
+}
+
+const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+const clip = (x: string, n = 60) => x.slice(0, n);
+
+export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challenge: Challenge | undefined, hintsSeen: number, question?: string): CanvasReviewPayload {
+  const links = linksOf(cd.design);
+  const blocks = cd.design.nodes.map((n): CanvasBlockPayload => {
+    const st = s.blocks[n.id];
+    const b: CanvasBlockPayload = { id: clip(n.id), label: clip(n.label || n.id), kind: n.kind, sends_to: links.filter((l) => l.source === n.id).map((l) => clip(l.target)) };
+    const role = cd.roles?.[n.id];
+    if (role && n.kind === "service") b.role = role;
+    const call = (c: CallSpec) => {
+      if (c.timeoutMs !== undefined) b.timeout_ms = Math.round(c.timeoutMs);
+      b.retries = c.retry?.max ?? 0;
+    };
+    switch (n.kind) {
+      case "client":
+        b.rps = Math.round(n.rps);
+        b.write_pct = Math.round((n.writeShare ?? 0) * 100);
+        call(n.call);
+        break;
+      case "loadBalancer":
+        b.lb_policy = n.policy;
+        break;
+      case "service":
+        b.workers = n.workers;
+        b.ms = Math.round(n.service.meanMs);
+        break;
+      case "cache":
+        b.capacity = n.capacity;
+        b.cache_policy = n.policy;
+        call(n.call);
+        break;
+      case "queue":
+        b.capacity = n.capacity;
+        b.workers = n.consumers;
+        call(n.call);
+        break;
+    }
+    if (cd.faults[n.id]) b.fault = cd.faults[n.id];
+    if (st) {
+      if (st.util != null) b.util = round(Math.min(st.util, 1.5));
+      if (st.maxQueue) b.max_queue = Math.round(st.maxQueue);
+      if (st.hitRate != null) b.hit_rate = round(st.hitRate);
+      // Users: the totals already say how many failed.
+      if (st.failed && n.kind !== "client") b.failed = Math.round(st.failed);
+    }
+    return b;
+  });
+  const verdict = challenge ? checkCanvasGoals(s, cd, challenge.goals) : null;
+  const q = question?.trim().slice(0, MAX_QUESTION);
+  const caches = Object.values(s.blocks).filter((b) => b.hitRate != null);
+  return {
+    canvas: { blocks, machines: machineCount(cd.design) },
+    results: {
+      p50_ms: round(s.p50, 1),
+      p99_ms: round(s.p99, 1),
+      error_rate: round(s.errorRate, 4),
+      timeouts: Math.round(s.timeouts),
+      errors: Math.round(s.errors),
+      rejected: Math.round(s.rejected),
+      goodput_rps: round(s.goodputRps, 1),
+      retry_share: round(s.retryShare),
+      hit_rate: caches.length === 1 ? round(caches[0].hitRate!) : null,
+    },
+    ...(challenge && verdict
+      ? {
+          challenge: {
+            id: challenge.id,
+            title: challenge.title,
+            brief: challenge.brief,
+            passed: verdict.passed,
+            checks: verdict.checks.map(({ label, ok, actual, target }) => ({ label, ok, actual, target })),
+            hints_seen: Math.min(hintsSeen, challenge.hints.length),
+            hints_total: challenge.hints.length,
+          },
+        }
+      : {}),
+    diagnosis: diagnoseCanvas(cd, s).slice(0, 8),
+    ...(q ? { question: q } : {}),
+  };
+}
