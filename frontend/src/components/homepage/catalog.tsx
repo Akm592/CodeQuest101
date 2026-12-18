@@ -44,6 +44,7 @@ import {
   GitFork,
   Hash,
   Grid,
+  IndianRupee,
   Layers,
   Layers3,
   Split,
@@ -215,6 +216,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Caching", seoTitle: "Caching in System Design: LRU, LFU, Cache-Aside and TTL, Simulated", description: "Send live traffic through a cache in front of a database and watch hit rate, latency and the database queue. Compare LRU, LFU and FIFO, and see what writes do to stale data.", icon: <DatabaseZap />, key: "caching", level: "Easy" },
     { title: "Load Balancing", seoTitle: "Load Balancing: Round Robin, Least Connections and Power of Two Choices, Simulated", description: "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks.", icon: <Split />, key: "loadBalancing", level: "Easy" },
     { title: "Consistent Hashing", seoTitle: "Consistent Hashing: the Hash Ring, Virtual Nodes and Sharding, Interactive", description: "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server.", icon: <Orbit />, key: "consistentHashing", level: "Medium" },
+    { title: "Case Study: Design UPI", seoTitle: "UPI System Design: How India's Payment System Works, Step by Step", description: "Follow one UPI payment through ten messages and two banks, then break it: pick a failure, decide what to do and see whether money appears or vanishes. With real volumes, settlement, retry storms and an interview plan.", icon: <IndianRupee />, key: "upi", level: "Medium" },
     { title: "System Design Playground", seoTitle: "System Design Playground: Build, Load-Test and Fix a Design", description: "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike.", icon: <Gamepad2 />, key: "playground", level: "Medium" },
   ],
 };
@@ -236,7 +238,8 @@ export type VisualizationKey =
   | "caching"
   | "loadBalancing"
   | "consistentHashing"
-  | "playground";
+  | "playground"
+  | "upi";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

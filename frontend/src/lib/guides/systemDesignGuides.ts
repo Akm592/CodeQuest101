@@ -6,9 +6,11 @@
 import type { WalkStep } from "../sysdesign/caching";
 import type { ChWalkStep } from "../sysdesign/consistentHashing";
 import type { LbWalkStep } from "../sysdesign/loadBalancing";
+import type { HandlingStep } from "../sysdesign/upi";
 import consistentHashPy from "./python/consistent_hash.py?raw";
 import loadBalancerPy from "./python/load_balancer.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
+import upiSagaPy from "./python/upi_saga.py?raw";
 import type { AlgorithmGuide } from "./types";
 
 export const cachingGuide: AlgorithmGuide = {
@@ -158,3 +160,52 @@ export const consistentHashingGuide: AlgorithmGuide = {
 };
 
 export const consistentHashingGuideStepFor = (s: ChWalkStep) => s.phase;
+
+export const upiGuide: AlgorithmGuide = {
+  title: "a payment across two banks",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "Two banks can't share one database transaction. So a payment becomes a chain of small steps, each with a way to undo it: debit one bank, credit the other, and if the second step is refused, reverse the first. This pattern is called a saga.",
+    "The hard case is silence. When a bank doesn't answer in time, the step may or may not have happened. Treating that as a failure can lose money or create it, so the payment is marked pending until the bank's records show the truth.",
+    "Retries are only safe because every message carries the payment's ID. A bank that sees the same ID twice does the work once. This is called idempotency.",
+  ],
+  whenToUse: [
+    "Payments and wallets: UPI, card refunds, moving money between two ledgers.",
+    "Orders that touch several services: reserve stock, charge the card, book a courier, and undo the earlier steps if a later one fails.",
+    "Interview questions: “design UPI”, “design a payment system”, “design a digital wallet”, “how do you avoid charging someone twice?”.",
+  ],
+  stages: [
+    { id: "lookup", title: "Find out who is being paid", detail: "The switch asks the payee's partner bank which account the UPI ID points to. No money moves yet.", pseudo: "account = payee_psp.resolve('ravi@bank')" },
+    { id: "debit", title: "Debit the payer", detail: "The payer's bank checks the PIN and takes the money. It goes first because money taken too early can be given back.", pseudo: "payer.apply(txn, 'debit', -500)" },
+    { id: "credit", title: "Credit the payee", detail: "The payee's bank has 15 seconds to answer yes or no.", pseudo: "payee.apply(txn, 'credit', +500)" },
+    { id: "reverse", title: "Refused, or the debit went quiet: undo the debit", detail: "Safe when the credit definitely didn't happen. The reversal carries the payment's ID, so a bank that never debited ignores it.", pseudo: "payer.reverse(txn)" },
+    { id: "wait", title: "The credit went quiet: wait and find out", detail: "Nobody knows yet whether the payee has the money. Keep it pending, ask again, and compare records the next day.", pseudo: "status[txn] = 'PENDING'; later: reconcile(txn)" },
+    { id: "tell", title: "Tell both apps", detail: "Show success or failure only once the state is known.", pseudo: "save(txn, 'SUCCESS' or 'FAILED')" },
+  ],
+  legend: [
+    { tone: "pointer", label: "In Asha's account" },
+    { tone: "compare", label: "Taken, not yet given" },
+    { tone: "found", label: "In Ravi's account" },
+  ],
+  complexity: {
+    time: "10 messages per payment, 4 of them to or from the two banks",
+    space: "One status record per payment at the switch, one log entry per action at each bank",
+    why: "The work per payment is constant. What limits the system is the slowest bank, and how many payments are open at once: payments a second × seconds each stays open.",
+  },
+  pitfalls: [
+    "Treating a timeout as a failure. The bank may have done the work and only the answer was lost.",
+    "Two-phase commit across banks. Every bank would hold locks while it waits for the slowest one.",
+    "Retrying without an ID. The second message becomes a second payment.",
+    "Reversing a debit and then letting a late debit through. The bank must remember that the payment was cancelled.",
+    "Asking for the status too often. When a bank is struggling, extra checks keep it down.",
+  ],
+  tryThis: [
+    "Step through the payment and stop after message 5. Where is the ₹500?",
+    "In Break it yourself, give the money back when the credit got no reply.",
+    "Find the only failure where marking the payment as failed is right.",
+    "Switch the retry storm to 3 checks and compare the totals.",
+  ],
+  python: upiSagaPy,
+};
+
+export const upiGuideStepFor = (s: HandlingStep) => s.phase;

@@ -530,6 +530,46 @@ check("the page's walkthrough: erin, trent and walter move to E",
       sorted(k for k in ch.keys if ring.get(k) != before[k]) == ["erin", "trent", "walter"]
       and all(ring.get(k) == "E" for k in ["erin", "trent", "walter"]))
 
+print("\nupi payment saga (system design)")
+us = load("upi_saga")
+urng = random.Random(1357)  # its own stream, so later checks see the same random inputs
+FAULTS = [None, "refused", "lost", "late"]
+ok_total = ok_state = ok_repeat = True
+for debit in FAULTS:
+    for credit in FAULTS:
+        a, b, sw = us.Bank(2000), us.Bank(300), us.Switch()
+        first = sw.pay("T", a, b, 500, debit=debit, credit=credit)
+        ok_state &= first == ("FAILED" if debit or credit == "refused" else "PENDING" if credit else "SUCCESS")
+        final = sw.reconcile("T", a, b)
+        want = (1500, 800) if debit is None and credit in (None, "late") else (2000, 300)
+        ok_total &= (a.balance, b.balance) == want and final == ("SUCCESS" if want[0] == 1500 else "FAILED")
+        sw.pay("T", a, b, 500)  # the same ID again must change nothing
+        ok_repeat &= (a.balance, b.balance) == want
+check("all 16 fault pairs: every payment ends fully done or fully undone", ok_total)
+check("only a credit with no reply is left pending", ok_state)
+check("repeating a payment ID never pays twice", ok_repeat)
+ok = True
+for _ in range(200):
+    banks, sw = [us.Bank(urng.randint(0, 3000)) for _ in range(4)], us.Switch()
+    total = sum(x.balance for x in banks)
+    jobs = []
+    for t in range(25):
+        p, q = urng.sample(banks, 2)
+        sw.pay(t, p, q, urng.randint(1, 900), debit=urng.choice(FAULTS), credit=urng.choice(FAULTS))
+        jobs.append((t, p, q))
+    for t, p, q in jobs:
+        sw.reconcile(t, p, q)
+    ok &= sum(x.balance for x in banks) == total and "PENDING" not in sw.status.values()
+check("5,000 random payments with faults: no money created or lost", ok)
+late = us.Bank(1000)
+late.reverse("L")
+try:
+    late.apply("L", "debit", -100)
+    refused = False
+except us.Refused:
+    refused = True
+check("a debit that arrives after its reversal is refused", refused and late.balance == 1000)
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

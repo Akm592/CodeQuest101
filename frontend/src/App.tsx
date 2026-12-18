@@ -89,6 +89,7 @@ const DecodingVisualizer = lazy(() => import("./components/ml/DecodingVisualizer
 const CachingVisualizer = lazy(() => import("./components/systemDesign/CachingVisualizer"));
 const LoadBalancingVisualizer = lazy(() => import("./components/systemDesign/LoadBalancingVisualizer"));
 const ConsistentHashingVisualizer = lazy(() => import("./components/systemDesign/ConsistentHashingVisualizer"));
+const UpiVisualizer = lazy(() => import("./components/systemDesign/UpiVisualizer"));
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
@@ -138,6 +139,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   caching: { kind: "page", title: "Caching", Component: CachingVisualizer },
   loadBalancing: { kind: "page", title: "Load Balancing", Component: LoadBalancingVisualizer },
   consistentHashing: { kind: "page", title: "Consistent Hashing", Component: ConsistentHashingVisualizer },
+  upi: { kind: "page", title: "Design UPI: Two Banks, One Payment", Component: UpiVisualizer },
   playground: { kind: "page", title: "System Design Playground", Component: PlaygroundVisualizer },
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },
   aiAgents: { kind: "own", Component: AiAgentsCourse, nested: true },

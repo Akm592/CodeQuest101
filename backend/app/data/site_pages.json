@@ -455,6 +455,13 @@
   "description": "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server."
  },
  {
+  "key": "upi",
+  "title": "Case Study: Design UPI",
+  "seoTitle": "UPI System Design: How India's Payment System Works, Step by Step",
+  "path": "/visualize/upi",
+  "description": "Follow one UPI payment through ten messages and two banks, then break it: pick a failure, decide what to do and see whether money appears or vanishes. With real volumes, settlement, retry storms and an interview plan."
+ },
+ {
   "key": "playground",
   "title": "System Design Playground",
   "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",
