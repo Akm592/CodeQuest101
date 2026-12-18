@@ -48,10 +48,12 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
     elif b.kind == "loadBalancer":
         parts.append(f"policy {_POLICY.get(b.lb_policy or '', b.lb_policy or 'unknown')}")
     elif b.kind == "service":
-        role = {"app": " (an app server in this challenge)", "db": " (the database in this challenge)"}.get(b.role or "", "")
+        roles = {"app": " (an app server in this challenge)", "db": " (the database in this challenge)"}
+        role = roles.get(b.role or "", "")
         parts.append(f"{b.workers} worker(s), {b.ms} ms of its own work per request{role}")
     elif b.kind == "cache":
-        parts.append(f"holds {b.capacity} of 10,000 keys, evicts {(b.cache_policy or 'lru').upper()}; misses: {_call(b)}")
+        policy = (b.cache_policy or "lru").upper()
+        parts.append(f"holds {b.capacity} of 10,000 keys, evicts {policy}; misses: {_call(b)}")
     elif b.kind == "queue":
         parts.append(f"holds up to {b.capacity} messages, {b.workers} consumer(s); {_call(b)}")
     if b.fault == "crash":
@@ -117,7 +119,8 @@ def fact_sheet(req: ReviewRequest) -> str:
         f"- Retries: {_pct(r.retry_share, 0)} extra requests on top of the users' own.",
     ]
     if req.canvas is not None:
-        lines += ["", *_canvas_lines(req.canvas), *measured, "Each block:", *[_block_measured(b) for b in req.canvas.blocks]]
+        each = [_block_measured(b) for b in req.canvas.blocks]
+        lines += ["", *_canvas_lines(req.canvas), *measured, "Each block:", *each]
         return "\n".join(lines + _tail(req))
     assert d is not None and r.app is not None and r.db is not None
 
