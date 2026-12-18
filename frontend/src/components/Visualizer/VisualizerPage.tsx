@@ -20,6 +20,12 @@ export interface VisualizerPageProps {
   className?: string;
   /** Extra controls in the header bar. */
   headerExtra?: React.ReactNode;
+  /** Replaces the header's "Interactive" pill. */
+  badge?: React.ReactNode;
+  /** A strip between the header and the page, e.g. a section's trail. */
+  belowHeader?: React.ReactNode;
+  /** The Playground's graph-paper background. */
+  lab?: boolean;
 }
 
 export const VisualizerPage: React.FC<VisualizerPageProps> = ({
@@ -29,13 +35,17 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({
   description,
   className,
   headerExtra,
+  badge,
+  belowHeader,
+  lab,
 }) => (
   // min-h-dvh rather than min-h-screen: on mobile browsers with a dynamic
   // toolbar, 100vh overflows and pushes controls below the fold.
-  <div className="flex min-h-dvh w-full flex-col text-foreground">
-    <VisualizerHeader title={title} onBack={onBack}>
+  <div className={cn("flex min-h-dvh w-full flex-col text-foreground", lab && "lab-grid")}>
+    <VisualizerHeader title={title} onBack={onBack} badge={badge} className={lab ? "border-b-secondary-bright/40" : undefined}>
       {headerExtra}
     </VisualizerHeader>
+    {belowHeader}
 
     <main className={cn("mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-8", className)}>
       {description && (

@@ -25,6 +25,8 @@ export interface VisualizerHeaderProps {
   className?: string;
   /** Extra control on the left, e.g. the layout's sidebar toggle. */
   leading?: React.ReactNode;
+  /** Replaces the "Interactive" pill, e.g. with the kind of System Design page. */
+  badge?: React.ReactNode;
 }
 
 export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
@@ -33,6 +35,7 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
   children,
   className,
   leading,
+  badge,
 }) => (
   <Surface
     as="header"
@@ -64,6 +67,7 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
 
     <div className="flex shrink-0 items-center gap-2">
       {children}
+      {badge ?? (
       <Surface
         variant="chip"
         radius="full"
@@ -71,6 +75,7 @@ export const VisualizerHeader: React.FC<VisualizerHeaderProps> = ({
       >
         Interactive
       </Surface>
+      )}
       <ThemeToggle />
     </div>
   </Surface>

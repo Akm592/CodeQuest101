@@ -316,6 +316,19 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
     setHints(0);
   };
 
+  // The directory links straight to a challenge or the sandbox with
+  // ?challenge=<id> (or =sandbox). Read after mount, not during render, so the
+  // prerendered page hydrates unchanged; a share link (#d=…) wins over it.
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("challenge");
+    if (id === null) return;
+    if (!initial && (id === SANDBOX || challengeById(id))) choose(id);
+    url.searchParams.delete("challenge");
+    window.history.replaceState(window.history.state, "", url.toString());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const run = async () => {
     const my = ++token.current;
     cancelRuns();
