@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import Header from "./Header";
 import Footer from "./Footer";
 import { categories, groupVisualizations, type Visualization, visualizations } from "./homepage/catalog";
+import { SystemDesignDirectory } from "./systemDesign/section";
 
 function CardList({ items, Title }: { items: Visualization[]; Title: "h3" | "h4" }) {
   return (
@@ -30,7 +31,7 @@ export default function VisualizationDirectory() {
         {categories.map((category) => (
           <section key={category.key} aria-labelledby={`directory-${category.key}`} className="space-y-5">
             <h2 id={`directory-${category.key}`} className="scroll-mt-28 text-2xl font-semibold">{category.title}</h2>
-            {(() => {
+            {category.key === "systemDesign" ? <SystemDesignDirectory /> : (() => {
               const { loose, groups } = groupVisualizations(visualizations[category.key]);
               if (!groups.length) return <CardList items={loose} Title="h3" />;
               return (

@@ -284,6 +284,22 @@
     mask-composite: exclude;
   }
 
+  /* The System Design Playground's graph-paper ground, so it reads as a
+     workbench rather than an article. Faint enough to sit under glass cards. */
+  .lab-grid {
+    --lab-line: 0.05;
+    background-color: hsl(var(--secondary) / 0.03);
+    background-image:
+      linear-gradient(hsl(var(--secondary) / var(--lab-line)) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--secondary) / var(--lab-line)) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  /* On near-black the same lines need more strength to show at all. */
+  .dark .lab-grid {
+    --lab-line: 0.08;
+  }
+
   .glass-pill {
     border-radius: 9999px;
     box-shadow: inset 0 1px 0 hsl(var(--glass-inset));

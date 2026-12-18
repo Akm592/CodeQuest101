@@ -7,6 +7,7 @@ import { trackPointer } from '../../lib/spotlight';
 import { allVisualizations, categories, type CategoryKey, visualizations } from './catalog';
 import { BarsArt, NodesArt, ScatterArt, WindowArt } from './MiniArt';
 import { SystemArt } from './SystemArt';
+import { SystemDesignKinds } from '../systemDesign/section';
 
 // Where to start, as a bento of unequal tiles, each with its own little
 // picture of what that area feels like. Titles and blurbs come from the
@@ -64,7 +65,11 @@ export const PathsSection: React.FC = () => {
                   <div className="my-6 flex min-h-24 min-w-0 items-end overflow-hidden">
                     <Art />
                   </div>
-                  <span className="font-mono text-sm text-primary">{visualizations[category.key].length} visualizer{visualizations[category.key].length === 1 ? '' : 's'}</span>
+                  {category.key === 'systemDesign' ? (
+                    <SystemDesignKinds />
+                  ) : (
+                    <span className="font-mono text-sm text-primary">{visualizations[category.key].length} visualizer{visualizations[category.key].length === 1 ? '' : 's'}</span>
+                  )}
                 </Link>
               </li>
             );

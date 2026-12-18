@@ -21,6 +21,7 @@ import VisualizationDirectory from "./components/VisualizationDirectory";
 import LearningPath from "./components/LearningPath";
 import { NEETCODE_PATH, OLD_NEETCODE_PATH } from "./lib/learningPath";
 import VisualizerPage from "./components/Visualizer/VisualizerPage";
+import { systemDesignChrome } from "./components/systemDesign/section";
 import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
 import { canGoBack, directoryFor } from "./lib/navigation";
 
@@ -220,7 +221,7 @@ const VisualizeWrapper = () => {
               ) : (
                 // Suspense sits inside the page, not around it, so the header
                 // and its Back button are in the DOM while the chunk loads.
-                <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={backFor(key)}>
+                <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={backFor(key)} {...systemDesignChrome(key)}>
                   <Suspense fallback={<ChunkFallback />}>
                     <spec.Component />
                   </Suspense>
