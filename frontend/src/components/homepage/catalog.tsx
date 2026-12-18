@@ -83,6 +83,8 @@ export interface Visualization {
   level: "Easy" | "Medium" | "Hard";
   /** A sub-group inside the category (see ML_GROUPS and SD_GROUPS), shown as a subheading. */
   group?: MlGroupKey | SdGroupKey;
+  /** System Design building blocks only: a theme (Scaling, Data…) for the directory's filter, once there are many. */
+  theme?: string;
 }
 
 export type MlGroupKey = "foundations" | "classic" | "deep" | "apps";

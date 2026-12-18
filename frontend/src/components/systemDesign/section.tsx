@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 
 import { cn } from "../../lib/utils";
 import { CHALLENGES } from "../../lib/sysdesign/playground/challenges";
+import { SD_CAP_ALL, SD_CAP_FULL, themesOf } from "../directory/directoryModel";
 import { SD_GROUPS, type SdGroupKey, type Visualization, visualizations } from "../homepage/catalog";
 
 export const SD_TONE: Record<SdGroupKey, { text: string; border: string; soft: string }> = {
@@ -188,13 +189,13 @@ const GroupHeading: React.FC<{ g: (typeof SD_GROUPS)[number]; n: number }> = ({ 
   </div>
 );
 
-const Blocks: React.FC<{ items: Visualization[] }> = ({ items }) => (
+const Blocks: React.FC<{ items: Visualization[]; numberOf: (v: Visualization) => number }> = ({ items, numberOf }) => (
   <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {items.map((viz, i) => (
+    {items.map((viz) => (
       <li key={viz.key}>
         <Link to={`/visualize/${viz.key}`} className="glass glass-hover flex h-full flex-col gap-3 rounded-2xl p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           <span className="flex items-center justify-between">
-            <span className="font-mono text-2xl text-primary">{String(i + 1).padStart(2, "0")}</span>
+            <span className="font-mono text-2xl text-primary">{String(numberOf(viz)).padStart(2, "0")}</span>
             <Chip className="border-primary/40 text-primary">{viz.level}</Chip>
           </span>
           <h4 className="text-lg font-semibold">{viz.seoTitle ?? viz.title}</h4>
@@ -206,14 +207,14 @@ const Blocks: React.FC<{ items: Visualization[] }> = ({ items }) => (
 );
 
 const Cases: React.FC<{ items: Visualization[] }> = ({ items }) => (
-  <ul className="grid gap-4">
+  <ul className={cn("grid gap-4", items.length > 1 && "lg:grid-cols-2")}>
     {items.map((viz) => {
       const Art = CASE_ART[viz.key];
       return (
         <li key={viz.key}>
           <Link
             to={`/visualize/${viz.key}`}
-            className="glass glass-hover grid items-center gap-6 rounded-2xl border-viz-compare/45 p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:p-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+            className={cn("glass glass-hover grid h-full items-center gap-6 rounded-2xl border-viz-compare/45 p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:p-6", items.length === 1 && "lg:grid-cols-[minmax(0,1fr)_22rem]")}
           >
             <span className="flex min-w-0 flex-col gap-3">
               <span className="flex flex-wrap gap-2">
@@ -289,21 +290,90 @@ const PracticeCard: React.FC<{ viz: Visualization }> = ({ viz }) => (
   </div>
 );
 
-/** The System Design part of /visualizations: Learn, Apply, Practice. */
-export const SystemDesignDirectory: React.FC = () => {
-  const groups = SD_GROUPS.map((g) => ({ g, items: groupItems(g.key) })).filter((x) => x.items.length);
+const stepsWithItems = () => SD_GROUPS.map((g, i) => ({ g, n: i + 1, items: groupItems(g.key) })).filter((x) => x.items.length);
+
+const nounFor: Record<SdGroupKey, string> = { blocks: "building blocks", cases: "case studies", lab: "pages" };
+
+/** What each Practice entry point holds, shown under its name in the summary. */
+const PRACTICE_NOTE: Record<string, string> = {
+  playground: `${CHALLENGES.length} challenges and a free sandbox`,
+  designProblems: "Problems with a brief and hidden scenarios",
+};
+
+/**
+ * System Design on the directory's "All" view: the path in three columns,
+ * Learn → Apply → Practice. Each column shows at most SD_CAP_ALL pages, so
+ * it stays this size however many pages the section gains; Practice lists
+ * entry points (the Playground, Design Problems), never single problems.
+ */
+export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
+  <ol className="grid gap-4 lg:grid-cols-3 lg:gap-5">
+    {stepsWithItems().map(({ g, n, items }) => {
+      const tone = SD_TONE[g.key];
+      const shown = g.key === "lab" ? items : items.slice(0, SD_CAP_ALL);
+      return (
+        <li key={g.key} className={cn("relative flex flex-col gap-3 rounded-2xl border p-4", tone.border, tone.soft)}>
+          {n > 1 && <ArrowRight aria-hidden="true" className="absolute -left-[18px] top-6 hidden h-4 w-4 text-muted-foreground lg:block" />}
+          <div className="space-y-0.5">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className={cn("font-mono text-xs uppercase tracking-wide", tone.text)}>
+                {n} · {g.step}
+              </span>
+              <span className="font-semibold">{g.title}</span>
+              {g.key !== "lab" && <span className="font-mono text-xs text-muted-foreground">{items.length}</span>}
+            </p>
+            <p className="text-sm text-muted-foreground">{g.blurb}</p>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {shown.map((viz, i) => (
+              <li key={viz.key}>
+                <Link
+                  to={`/visualize/${viz.key}`}
+                  title={viz.seoTitle}
+                  className="glass glass-hover flex min-h-11 flex-col justify-center gap-0.5 rounded-xl px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <span className="flex items-center gap-2.5">
+                    {g.key === "blocks" && <span className={cn("font-mono text-sm", tone.text)}>{String(i + 1).padStart(2, "0")}</span>}
+                    <span className="min-w-0 flex-1 text-sm font-semibold">{viz.title}</span>
+                    {viz.key === "designProblems" ? <Chip className={cn("uppercase", tone.text, tone.border)}>Beta</Chip> : <Chip className="border-ink/[0.12] text-muted-foreground">{viz.level}</Chip>}
+                  </span>
+                  {PRACTICE_NOTE[viz.key] && <span className="text-xs text-muted-foreground">{PRACTICE_NOTE[viz.key]}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {items.length > shown.length && (
+            <button type="button" onClick={onOpen} className={cn("mt-auto self-start text-sm font-semibold hover:underline", tone.text)}>
+              All {items.length} {nounFor[g.key]} →
+            </button>
+          )}
+        </li>
+      );
+    })}
+  </ol>
+);
+
+/**
+ * System Design when it is the chosen topic: the whole path, as roomy cards.
+ * Building blocks and case studies show SD_CAP_FULL at a time with "Show all";
+ * building blocks gain theme chips once there are many (themesOf).
+ */
+export const SystemDesignFull: React.FC = () => {
+  const [open, setOpen] = React.useState<Partial<Record<SdGroupKey, boolean>>>({});
+  const [theme, setTheme] = React.useState("All");
+  const steps = stepsWithItems();
   return (
-    <>
+    <div className="space-y-8">
       <nav aria-label="System Design groups" className="flex flex-wrap items-center gap-2 text-sm">
-        {groups.map(({ g, items }, i) => (
+        {steps.map(({ g, n, items }) => (
           <React.Fragment key={g.key}>
-            {i > 0 && <ArrowRight className="hidden h-4 w-4 text-muted-foreground sm:block" aria-hidden="true" />}
+            {n > 1 && <ArrowRight className="hidden h-4 w-4 text-muted-foreground sm:block" aria-hidden="true" />}
             <a
               href={`#directory-systemDesign-${g.key}`}
               className={cn("glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-3.5", g.key === "lab" && cn("border", SD_TONE.lab.border, SD_TONE.lab.soft))}
             >
               <span className={cn("font-mono text-xs uppercase", SD_TONE[g.key].text)}>
-                {i + 1} · {g.step}
+                {n} · {g.step}
               </span>
               <span className="font-medium text-foreground">{g.title}</span>
               {g.key !== "lab" && <span className="text-muted-foreground">{items.length}</span>}
@@ -311,14 +381,41 @@ export const SystemDesignDirectory: React.FC = () => {
           </React.Fragment>
         ))}
       </nav>
-      {groups.map(({ g, items }, i) => (
-        <section key={g.key} aria-labelledby={`directory-systemDesign-${g.key}`} className="space-y-4 pt-2">
-          <GroupHeading g={g} n={i + 1} />
-          {g.key === "blocks" && <Blocks items={items} />}
-          {g.key === "cases" && <Cases items={items} />}
-          {g.key === "lab" && items.map((viz) => (viz.key === "playground" ? <Lab key={viz.key} viz={viz} /> : <PracticeCard key={viz.key} viz={viz} />))}
-        </section>
-      ))}
-    </>
+      {steps.map(({ g, n, items }) => {
+        const themes = g.key === "blocks" ? themesOf(items) : [];
+        const picked = themes.includes(theme) ? theme : "All";
+        const list = picked === "All" ? items : items.filter((v) => v.theme === picked);
+        const capped = g.key !== "lab" && !open[g.key] && list.length > SD_CAP_FULL;
+        const shown = capped ? list.slice(0, SD_CAP_FULL) : list;
+        return (
+          <section key={g.key} aria-labelledby={`directory-systemDesign-${g.key}`} className="space-y-4">
+            <GroupHeading g={g} n={n} />
+            {themes.length > 0 && (
+              <div role="group" aria-label="Building block themes" className="flex flex-wrap gap-2">
+                {["All", ...themes].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={picked === t}
+                    onClick={() => setTheme(t)}
+                    className={cn("min-h-9 rounded-full border px-3 text-sm", picked === t ? cn("font-semibold text-foreground", SD_TONE.blocks.border, SD_TONE.blocks.soft) : "border-ink/[0.1] text-muted-foreground")}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+            {g.key === "blocks" && <Blocks items={shown} numberOf={(v) => items.indexOf(v) + 1} />}
+            {g.key === "cases" && <Cases items={shown} />}
+            {g.key === "lab" && shown.map((viz) => (viz.key === "playground" ? <Lab key={viz.key} viz={viz} /> : <PracticeCard key={viz.key} viz={viz} />))}
+            {(capped || (open[g.key] && list.length > SD_CAP_FULL)) && (
+              <button type="button" onClick={() => setOpen((o) => ({ ...o, [g.key]: !o[g.key] }))} className={cn("min-h-10 text-sm font-semibold hover:underline", SD_TONE[g.key].text)}>
+                {capped ? `Show all ${list.length} ${nounFor[g.key]}` : "Show fewer"}
+              </button>
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 };
