@@ -570,6 +570,40 @@ except us.Refused:
     refused = True
 check("a debit that arrives after its reversal is refused", refused and late.balance == 1000)
 
+print("\nchat message delivery (system design)")
+cd = load("chat_delivery")
+crng = random.Random(2468)  # its own stream, so later checks see the same random inputs
+ok_once = ok_drained = ok_ticks = True
+for _ in range(300):
+    sv = cd.ChatServer()
+    devices = [f"d{i}" for i in range(crng.randint(1, 4))]
+    for d in devices:
+        sv.register("ravi", d)
+    sent = []
+    for step in range(crng.randint(5, 30)):
+        roll = crng.random()
+        if roll < 0.4 or not sent:
+            mid = f"m{len(sent)}"
+            sent.append(mid)
+            sv.send(mid, "ravi", mid)
+        elif roll < 0.55:
+            sv.send(crng.choice(sent), "ravi", "resend")  # a resend keeps the original id
+        elif roll < 0.8:
+            sv.connect(crng.choice(devices))
+        else:
+            sv.disconnect(crng.choice(devices))
+        for mid in sent:  # a tick is only shown once it is true
+            delivered = any(mid in sv.inbox[d] for d in devices)
+            ok_ticks &= (sv.ticks(mid) == "two") == delivered and sv.ticks(mid) != "clock"
+    for d in devices:
+        sv.connect(d)
+    for d in devices:
+        ok_once &= sv.inbox[d] == sent  # every message, once each, in order
+    ok_drained &= not any(sv.waiting.values())
+check("300 random runs: every device gets every message exactly once, in order", ok_once)
+check("nothing is left on the server once every device has connected", ok_drained)
+check("two ticks appear exactly when some device has the message", ok_ticks)
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]
