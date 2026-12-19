@@ -57,8 +57,9 @@ import { buildWalkSteps } from "../sysdesign/caching";
 import { buildLbWalk, POLICY_ORDER } from "../sysdesign/loadBalancing";
 import { buildUpiWalk, SCENARIOS } from "../sysdesign/upi";
 import { buildChWalk } from "../sysdesign/consistentHashing";
-import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor, whatsappGuide, whatsappGuideStepFor } from "./systemDesignGuides";
+import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor, whatsappGuide, whatsappGuideStepFor, youtubeGuide, youtubeGuideStepFor } from "./systemDesignGuides";
 import { buildChatWalk, SCENARIOS as CHAT_SCENARIOS } from "../sysdesign/whatsapp";
+import { buildVideoWalk, SCENARIOS as VIDEO_SCENARIOS } from "../sysdesign/youtube";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -323,6 +324,15 @@ const cases: [string, GuideCase][] = [
       // The twelve-hop walk, and each failure: the key lookup, then what happens.
       runs: [run(buildChatWalk(), whatsappGuideStepFor), ...CHAT_SCENARIOS.map((s) => run([...buildChatWalk().slice(0, 2), ...s.handling], whatsappGuideStepFor))],
       finalStages: ["receipt", "send", "deliver", "wait"],
+    },
+  ],
+  [
+    "youtube",
+    {
+      guide: youtubeGuide,
+      // The fourteen-hop walk, and each failure: the first hop, then what happens.
+      runs: [run(buildVideoWalk(), youtubeGuideStepFor), ...VIDEO_SCENARIOS.map((s) => run([...buildVideoWalk().slice(0, 1), ...s.handling], youtubeGuideStepFor))],
+      finalStages: ["stream", "store", "publish", "count"],
     },
   ],
   [
