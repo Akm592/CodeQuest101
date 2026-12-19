@@ -57,7 +57,8 @@ import { buildWalkSteps } from "../sysdesign/caching";
 import { buildLbWalk, POLICY_ORDER } from "../sysdesign/loadBalancing";
 import { buildUpiWalk, SCENARIOS } from "../sysdesign/upi";
 import { buildChWalk } from "../sysdesign/consistentHashing";
-import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor } from "./systemDesignGuides";
+import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor, whatsappGuide, whatsappGuideStepFor } from "./systemDesignGuides";
+import { buildChatWalk, SCENARIOS as CHAT_SCENARIOS } from "../sysdesign/whatsapp";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -313,6 +314,15 @@ const cases: [string, GuideCase][] = [
       // The ten-message walk, and each failure: the lookup, then what UPI does about it.
       runs: [run(buildUpiWalk(), upiGuideStepFor), ...SCENARIOS.map((s) => run([...buildUpiWalk().slice(0, 3), ...s.handling], upiGuideStepFor))],
       finalStages: ["tell", "wait"],
+    },
+  ],
+  [
+    "whatsapp",
+    {
+      guide: whatsappGuide,
+      // The twelve-hop walk, and each failure: the key lookup, then what happens.
+      runs: [run(buildChatWalk(), whatsappGuideStepFor), ...CHAT_SCENARIOS.map((s) => run([...buildChatWalk().slice(0, 2), ...s.handling], whatsappGuideStepFor))],
+      finalStages: ["receipt", "send", "deliver", "wait"],
     },
   ],
   [

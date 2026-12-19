@@ -91,6 +91,7 @@ const CachingVisualizer = lazy(() => import("./components/systemDesign/CachingVi
 const LoadBalancingVisualizer = lazy(() => import("./components/systemDesign/LoadBalancingVisualizer"));
 const ConsistentHashingVisualizer = lazy(() => import("./components/systemDesign/ConsistentHashingVisualizer"));
 const UpiVisualizer = lazy(() => import("./components/systemDesign/UpiVisualizer"));
+const WhatsappVisualizer = lazy(() => import("./components/systemDesign/WhatsappVisualizer"));
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const DesignProblemsVisualizer = lazy(() => import("./components/systemDesign/DesignProblemsVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
@@ -142,6 +143,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   loadBalancing: { kind: "page", title: "Load Balancing", Component: LoadBalancingVisualizer },
   consistentHashing: { kind: "page", title: "Consistent Hashing", Component: ConsistentHashingVisualizer },
   upi: { kind: "page", title: "Design UPI: Two Banks, One Payment", Component: UpiVisualizer },
+  whatsapp: { kind: "page", title: "Design WhatsApp: One Message, Every Device", Component: WhatsappVisualizer },
   playground: { kind: "page", title: "System Design Playground", Component: PlaygroundVisualizer },
   designProblems: { kind: "page", title: "Design Problems", Component: DesignProblemsVisualizer },
   rag: { kind: "page", title: "RAG: Retrieval-Augmented Generation", Component: RagVisualizer },

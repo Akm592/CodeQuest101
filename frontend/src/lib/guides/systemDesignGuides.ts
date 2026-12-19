@@ -7,6 +7,8 @@ import type { WalkStep } from "../sysdesign/caching";
 import type { ChWalkStep } from "../sysdesign/consistentHashing";
 import type { LbWalkStep } from "../sysdesign/loadBalancing";
 import type { HandlingStep } from "../sysdesign/upi";
+import type { HandlingStep as ChatHandlingStep } from "../sysdesign/whatsapp";
+import chatDeliveryPy from "./python/chat_delivery.py?raw";
 import consistentHashPy from "./python/consistent_hash.py?raw";
 import loadBalancerPy from "./python/load_balancer.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
@@ -209,3 +211,53 @@ export const upiGuide: AlgorithmGuide = {
 };
 
 export const upiGuideStepFor = (s: HandlingStep) => s.phase;
+
+export const whatsappGuide: AlgorithmGuide = {
+  title: "delivering a chat message",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "Every phone keeps one connection open to a chat server, so a message can be pushed the moment it arrives. The sender's phone locks the message for each of the recipient's devices, and the server only passes along bytes it can't read.",
+    "The server is a waiting room, not an archive. It keeps a copy until each device has its own, then deletes it. A copy for a device that is offline waits, for up to 30 days on WhatsApp.",
+    "Networks drop replies, so a phone resends anything it isn't sure about, with the same message ID. The server recognises the ID and doesn't deliver it twice. Each tick is a promise, so it is sent only once it is true.",
+  ],
+  whenToUse: [
+    "Chat apps: one-to-one and group messages, read receipts, typing indicators, presence.",
+    "Anything pushed to a phone in real time: notifications, live scores, delivery tracking, multiplayer games.",
+    "Interview questions: “design WhatsApp”, “design a chat system”, “design Messenger or Slack”, “how do read receipts work?”.",
+  ],
+  stages: [
+    { id: "keys", title: "Get the recipient's devices and keys", detail: "Once per contact. The server returns each device's public keys, so the sender can encrypt even if the recipient is offline.", pseudo: "devices = server.keys_for('ravi')" },
+    { id: "send", title: "Upload a locked copy per device", detail: "The server stores them and answers “got it”: one grey tick.", pseudo: "for d in devices: server.send(msg_id, encrypt(d, 'Hi'))" },
+    { id: "route", title: "Pass it to the recipient's server", detail: "Find which chat server holds the recipient's connection and hand the message over.", pseudo: "server_of['ravi'].forward(msg)" },
+    { id: "deliver", title: "Push to each device, then delete", detail: "Each device confirms, and the server deletes that device's copy.", pseudo: "device.push(msg); waiting[device].remove(msg)" },
+    { id: "receipt", title: "Send the ticks back", detail: "Delivered to any device: two grey ticks. Read: two blue ones.", pseudo: "sender.receipt(msg_id, 'delivered' | 'read')" },
+    { id: "wait", title: "Offline: keep it, encrypted", detail: "Deliver when the device connects. Delete after 30 days if it never does.", pseudo: "waiting[device].append(msg)" },
+    { id: "retry", title: "No “got it”: resend with the same ID", detail: "The server ignores an ID it has already accepted, so retrying is safe.", pseudo: "if msg_id in seen: return 'got it'" },
+  ],
+  legend: [
+    { tone: "compare", label: "Waiting on the server" },
+    { tone: "found", label: "On Ravi's devices" },
+    { tone: "pointer", label: "Asha's ticks" },
+  ],
+  complexity: {
+    time: "12 hops for one message to two devices; a group message costs 1 upload, then one push per member device",
+    space: "One open connection per online device; stored messages only while they wait",
+    why: "The work per message is small and constant. What limits the system is how many connections a server can hold, how fast it can push, and how much has to wait for offline devices.",
+  },
+  pitfalls: [
+    "Sending the first tick before the message is stored safely. A crash then loses a message the sender was told was sent.",
+    "Resending without an ID. The second copy is a second message.",
+    "Keeping messages after delivery. It costs storage and is a privacy risk; WhatsApp deletes them.",
+    "Encrypting a group message once per member device. A group of 1,024 would mean over a thousand uploads per message; sender keys need one.",
+    "Retrying on a fixed timer after an outage. Every phone comes back at once and keeps the servers down.",
+  ],
+  tryThis: [
+    "Step through the message and stop after hop 6. How many copies is the server holding?",
+    "In Break it yourself, make Ravi's server crash and tick Asha as soon as the message is in memory.",
+    "In Groups, set 1,024 members and compare uploads from Asha's phone with and without a sender key.",
+    "In the reconnect storm, switch to random waits and compare how long it takes to get everyone back.",
+  ],
+  python: chatDeliveryPy,
+};
+
+export const whatsappGuideStepFor = (s: ChatHandlingStep) => s.phase;
