@@ -68,6 +68,7 @@ import {
   DatabaseZap,
   Gamepad2,
   ClipboardList,
+  MessageCircle,
   Server,
 } from "lucide-react";
 import * as React from "react";
@@ -230,6 +231,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Load Balancing", seoTitle: "Load Balancing: Round Robin, Least Connections and Power of Two Choices, Simulated", description: "Spread live traffic over a fleet of servers and compare round robin, random, least busy and best of two. Slow a server down or crash one and watch p99, failures and health checks.", icon: <Split />, key: "loadBalancing", group: "blocks", level: "Easy" },
     { title: "Consistent Hashing", seoTitle: "Consistent Hashing: the Hash Ring, Virtual Nodes and Sharding, Interactive", description: "Put servers and keys on a hash ring, add or remove a server and count the keys that move, compared with hash mod N. Then see virtual nodes even out the load, and why a hot key still lands on one server.", icon: <Orbit />, key: "consistentHashing", group: "blocks", level: "Medium" },
     { title: "Case Study: Design UPI", seoTitle: "UPI System Design: How India's Payment System Works, Step by Step", description: "Follow one UPI payment through ten messages and two banks, then break it: pick a failure, decide what to do and see whether money appears or vanishes. With real volumes, settlement, retry storms and an interview plan.", icon: <IndianRupee />, key: "upi", group: "cases", level: "Medium" },
+    { title: "Case Study: Design WhatsApp", seoTitle: "WhatsApp System Design: How a Message Is Delivered, Step by Step", description: "Follow one message from Asha's phone to Ravi's phone and laptop, tick by tick, then break it: offline phones, lost replies and crashed servers. With group fan-out, the reconnect storm, real scale and an interview plan.", icon: <MessageCircle />, key: "whatsapp", group: "cases", level: "Medium" },
     { title: "System Design Playground", seoTitle: "System Design Playground: Build, Load-Test and Fix a Design", description: "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike.", icon: <Gamepad2 />, key: "playground", group: "lab", level: "Medium" },
     { title: "Design Problems", seoTitle: "System Design Practice Problems: Design It, Then Load-Test It", description: "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a machine budget.", icon: <ClipboardList />, key: "designProblems", group: "lab", level: "Medium" },
   ],
@@ -254,7 +256,8 @@ export type VisualizationKey =
   | "consistentHashing"
   | "playground"
   | "designProblems"
-  | "upi";
+  | "upi"
+  | "whatsapp";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,
