@@ -469,6 +469,13 @@
   "description": "Follow one message from Asha's phone to Ravi's phone and laptop, tick by tick, then break it: offline phones, lost replies and crashed servers. With group fan-out, the reconnect storm, real scale and an interview plan."
  },
  {
+  "key": "youtube",
+  "title": "Case Study: Design YouTube",
+  "seoTitle": "YouTube System Design: How a Video Is Uploaded, Encoded and Streamed",
+  "path": "/visualize/youtube",
+  "description": "Follow one video from Priya's phone to Kabir's: a resumable upload, encoding into every size, and caches inside internet providers. Then break it, drive the player through a tunnel, and see real scale and an interview plan."
+ },
+ {
   "key": "playground",
   "title": "System Design Playground",
   "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",

@@ -166,6 +166,15 @@ const CASE_ART: Record<string, React.FC> = {
       <Box className="border-viz-found">Ravi ✓✓</Box>
     </div>
   ),
+  youtube: () => (
+    <div aria-hidden="true" className="flex items-center justify-between gap-2 rounded-xl bg-well/30 px-4 py-7">
+      <Box className="border-viz-pointer">Upload</Box>
+      <Arrow />
+      <Box className="border-primary">Encode</Box>
+      <Arrow />
+      <Box className="border-viz-found">ISP cache ▶</Box>
+    </div>
+  ),
 };
 
 const PipelineArt: React.FC = () => (

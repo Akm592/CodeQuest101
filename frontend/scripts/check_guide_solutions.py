@@ -604,6 +604,44 @@ check("300 random runs: every device gets every message exactly once, in order",
 check("nothing is left on the server once every device has connected", ok_drained)
 check("two ticks appear exactly when some device has the message", ok_ticks)
 
+print("\nvideo upload and encoding")
+vp = load("video_pipeline")
+vrng = random.Random(1357)  # its own stream, so later checks see the same random inputs
+ok_bytes = ok_sent = ok_jobs = ok_publish = True
+for _ in range(300):
+    video = bytes(vrng.randrange(256) for _ in range(vrng.randint(1, 3000)))
+    drops = sorted(vrng.sample(range(1, len(video) + 1), min(len(video), vrng.randint(0, 6))))
+    session = vp.UploadSession(len(video))
+    sent = 0
+    real_put = session.put
+
+    def counting_put(start, chunk, _real=real_put):
+        global sent
+        sent += len(chunk)
+        return _real(start, chunk)
+
+    session.put = counting_put
+    ok_bytes &= vp.upload(session, video, drops) == video
+    ok_sent &= sent == len(video)  # resuming never re-sends a byte
+    ok_bytes &= session.put(0, video[:1]) == (201, None)  # a late, stale retry changes nothing
+
+    pieces = vrng.randint(1, 6)
+    versions = ["240p", "720p", "1080p"][: vrng.randint(1, 3)]
+    q = vp.EncodeQueue(pieces, versions, timeout=vrng.randint(1, 4))
+    t, published_early = 0, False
+    while not q.live(pieces, versions) and t < 10_000:
+        job = q.take(now=t)
+        if job and vrng.random() > 0.3:  # 30% of machines die holding their job
+            q.finish(job)
+        t += 1
+        published_early |= q.live(pieces, versions) and len(q.done) != pieces * len(versions)
+    ok_jobs &= q.done == {(p, v) for p in range(pieces) for v in versions}
+    ok_publish &= q.live(pieces, versions) and not published_early
+check("300 random uploads with drops: the server ends with exactly the file", ok_bytes)
+check("resuming sends every byte exactly once", ok_sent)
+check("every piece of every version is encoded, though machines die", ok_jobs)
+check("the video is published only when every job is done", ok_publish)
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

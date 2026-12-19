@@ -8,11 +8,13 @@ import type { ChWalkStep } from "../sysdesign/consistentHashing";
 import type { LbWalkStep } from "../sysdesign/loadBalancing";
 import type { HandlingStep } from "../sysdesign/upi";
 import type { HandlingStep as ChatHandlingStep } from "../sysdesign/whatsapp";
+import type { HandlingStep as VideoHandlingStep } from "../sysdesign/youtube";
 import chatDeliveryPy from "./python/chat_delivery.py?raw";
 import consistentHashPy from "./python/consistent_hash.py?raw";
 import loadBalancerPy from "./python/load_balancer.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
 import upiSagaPy from "./python/upi_saga.py?raw";
+import videoPipelinePy from "./python/video_pipeline.py?raw";
 import type { AlgorithmGuide } from "./types";
 
 export const cachingGuide: AlgorithmGuide = {
@@ -261,3 +263,56 @@ export const whatsappGuide: AlgorithmGuide = {
 };
 
 export const whatsappGuideStepFor = (s: ChatHandlingStep) => s.phase;
+
+export const youtubeGuide: AlgorithmGuide = {
+  title: "uploading and streaming video",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "An upload is a session the server remembers. When the connection drops, the phone asks how much arrived and sends only the rest. The original is stored safely before the slow work starts, so every later step can be redone from it.",
+    "Encoding is cut into small jobs: every few-second piece, in every size and format, on many machines at once. A job a machine took but never finished goes back in the queue. The video is published only when every job is done.",
+    "Watching is reading the same chunks millions of times, so they are cached close to viewers, inside their internet providers. The player picks a quality for every chunk from how fast the last ones arrived and how much video is waiting.",
+  ],
+  whenToUse: [
+    "Video and audio: YouTube, Netflix, Spotify, course platforms, live streams.",
+    "Any big upload that must survive a bad connection: photos, backups, file sharing.",
+    "Interview questions: “design YouTube”, “design Netflix”, “design a video upload service”, “how does adaptive streaming work?”.",
+  ],
+  stages: [
+    { id: "upload", title: "Open an upload session and send the file", detail: "The server answers with a link for this one upload and counts the bytes it has.", pseudo: "link = start_upload(size); put(link, video)" },
+    { id: "resume", title: "Dropped? Ask how much arrived, send the rest", detail: "“308 Resume Incomplete” with the byte range the server has; the phone sends from there.", pseudo: "have = status(link); put(link, video[have:])" },
+    { id: "store", title: "Store the original first", detail: "Copied to several machines before anyone is told it's safe.", pseudo: "storage.save(video_id, original)" },
+    { id: "check", title: "Check it for copyright", detail: "Its fingerprint is compared with rights holders' reference files, alongside the encoding.", pseudo: "content_id.match(fingerprint(original))" },
+    { id: "transcode", title: "Encode every piece, in every version", detail: "Small jobs on many machines; a job that times out is handed to another machine.", pseudo: "for piece, version in jobs: queue.put(piece, version)" },
+    { id: "publish", title: "Publish when every job is done", detail: "Never with a piece missing.", pseudo: "if queue.all_done(): video.status = 'live'" },
+    { id: "cache", title: "Serve from a cache near the viewer", detail: "A miss is fetched once from the main network, then kept for the next viewer.", pseudo: "chunk = edge.get(key) or edge.fill(key)" },
+    { id: "stream", title: "Pick a quality for every chunk", detail: "From the speed the last chunks arrived at and how much video is waiting.", pseudo: "q = best_under(0.8 * speed if buffer >= 8 else 0.5 * speed)" },
+    { id: "count", title: "Count views that look real", detail: "Doubtful ones are held back and checked; fakes are thrown away.", pseudo: "if looks_real(play): views += 1 else review.put(play)" },
+  ],
+  legend: [
+    { tone: "compare", label: "Uploading or processing" },
+    { tone: "found", label: "Live, cached, playing" },
+    { tone: "pointer", label: "What Priya and Kabir see" },
+  ],
+  complexity: {
+    time: "Encoding work grows with length × versions; VP9 takes 5× the computing of H.264",
+    space: "The original plus every version; the most-watched videos also sit in caches near viewers",
+    why: "Uploads are written once, encoded once and then read millions of times. The costs that matter are encoding every version, and sending the same bytes to viewers again and again, which caching near them cuts.",
+  },
+  pitfalls: [
+    "Restarting a big upload from zero after every drop. On a phone network it may never finish.",
+    "Telling the uploader it's safe before the original is stored. A crash then loses the video.",
+    "Encoding a whole video on one machine. It's slow, and one crash throws away all the work.",
+    "Publishing before every version is ready. Some viewers get a broken video.",
+    "Always sending the best quality. On a weak connection the video stops to load every few seconds.",
+    "Counting every play at once. Bots can fake popularity.",
+  ],
+  tryThis: [
+    "Step through the video and stop after hop 5. Where is the video, and what does Priya see?",
+    "In Break it yourself, drop the upload at 80% and keep what arrived.",
+    "In the streaming player, drive into a tunnel at 1080p, then switch to adaptive.",
+    "In the cache section, find the smallest cache that serves 70% of plays.",
+  ],
+  python: videoPipelinePy,
+};
+
+export const youtubeGuideStepFor = (s: VideoHandlingStep) => s.phase;
