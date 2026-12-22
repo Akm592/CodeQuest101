@@ -198,6 +198,9 @@ class TimeAverage {
   }
 }
 
+/** How long a run keeps going after its window, so requests already sent can finish. */
+const DRAIN_MS = 60_000;
+
 function summarise(h: LogHistogram): LatencySummary {
   return { count: h.count, mean: h.mean, p50: h.quantile(0.5), p90: h.quantile(0.9), p99: h.quantile(0.99), p999: h.quantile(0.999), max: h.count ? h.max : 0 };
 }
@@ -347,8 +350,10 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       this.busy++;
       this.st.busy.set(sim.now, this.busy);
       sim.schedule(sample(this.n.service, this.rng) * this.slow, () => {
-        const calls = job.req.write ? this.writeCalls : this.readCalls;
         const end = (ok: boolean) => this.end(job, ok);
+        // A crash while the job was running lost it: it calls nothing further on.
+        if (job.epoch !== this.epoch) return end(false);
+        const calls = job.req.write ? this.writeCalls : this.readCalls;
         if (!calls.length) return end(true);
         if (this.n.parallel) {
           let left = calls.length;
@@ -487,6 +492,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
   class CacheRuntime implements Runtime {
     private cache: Cache<number>;
     private crashed = false;
+    private slow = 1;
     private readonly send: ReturnType<typeof caller>;
     private inFlight = 0;
 
@@ -513,10 +519,10 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       }
       if (!this.crashed && hasKey && this.cache.get(req.key, sim.now).hit) {
         this.st.count("hits");
-        return sim.schedule(this.n.hitMs, () => done("ok"));
+        return sim.schedule(this.n.hitMs * this.slow, () => done("ok"));
       }
       this.st.count("misses");
-      sim.schedule(this.n.hitMs, () =>
+      sim.schedule(this.n.hitMs * this.slow, () =>
         this.send(req, (ok) => {
           if (ok && hasKey && !this.crashed) this.cache.set(req.key, true, sim.now);
           done(ok ? "ok" : "error");
@@ -534,7 +540,11 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       this.crashed = false;
     }
 
-    setSlow() {}
+    /** A slow cache takes longer for every lookup, hit or miss. */
+    setSlow(f: number) {
+      this.slow = f;
+    }
+
     finish() {
       this.st.busy.advance(sim.now);
     }
@@ -545,6 +555,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     private head = 0;
     private idle: number;
     private crashed = false;
+    private slow = 1;
     private readonly send: ReturnType<typeof caller>;
 
     constructor(
@@ -565,7 +576,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       if (this.waiting >= this.n.capacity) return answer("rejected");
       this.items.push({ req, tries: 0, at: sim.now });
       this.st.queueLength(this.waiting);
-      sim.schedule(this.n.enqueueMs ?? 1, () => answer("ok"));
+      sim.schedule((this.n.enqueueMs ?? 1) * this.slow, () => answer("ok"));
       this.dispatch();
     }
 
@@ -601,7 +612,11 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       this.dispatch();
     }
 
-    setSlow() {}
+    /** A slow queue takes longer to accept each message. */
+    setSlow(f: number) {
+      this.slow = f;
+    }
+
     finish() {
       this.st.busy.advance(sim.now);
       this.st.queue.advance(sim.now);
@@ -615,6 +630,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     sent: number;
     ok: number;
     failed: Record<FailReason, number>;
+    /** Counted requests sent but not yet answered. */
+    pending: number;
     latency: LogHistogram;
     perBucket: LogHistogram[];
     series: { sent: number[]; ok: number[]; failed: number[] };
@@ -632,6 +649,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       sent: 0,
       ok: 0,
       failed: { timeout: 0, rejected: 0, error: 0 },
+      pending: 0,
       latency: new LogHistogram(),
       perBucket: Array.from({ length: nb }, () => new LogHistogram(0.02)),
       series: { sent: zeros(), ok: zeros(), failed: zeros() },
@@ -643,8 +661,12 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       cs.series.sent[bucket()]++;
       st.series.arrivals[bucket()]++;
       st.totals.arrivals++;
-      if (req.counted) cs.sent++;
+      if (req.counted) {
+        cs.sent++;
+        cs.pending++;
+      }
       send(req, (ok, why) => {
+        if (req.counted) cs.pending--;
         const b = bucket();
         if (ok) {
           cs.series.ok[b]++;
@@ -725,6 +747,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
 
   // ---- Results ----
 
+  // Charts and block stats describe the window itself, so take them now.
+  const clientSeries = new Map(clients.map((cs) => [cs, { sent: [...cs.series.sent], ok: [...cs.series.ok], failed: [...cs.series.failed], p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) }]));
   const nodes: Record<string, NodeResult> = {};
   for (const n of design.nodes) {
     const st = stats.get(n.id)!;
@@ -734,13 +758,26 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       id: n.id,
       kind: n.kind,
       label: n.label ?? n.id,
-      series: { ...st.series, queue: st.queue.averages(), busy },
+      series: { arrivals: [...st.series.arrivals], completed: [...st.series.completed], rejected: [...st.series.rejected], failed: [...st.series.failed], hits: [...st.series.hits], misses: [...st.series.misses], queue: st.queue.averages(), busy },
       totals: { ...st.totals },
       utilisation: workers ? busy.reduce((a, b) => a + b, 0) / (busy.length * workers) : 0,
       maxQueue: st.maxQueue,
       latency: summarise(st.latency),
     };
   }
+  // A request sent near the end may still be waiting (for its timeout, or a
+  // retry) when the window closes. It was sent, so it must count as ok or
+  // failed: let those finish, with no new arrivals, or the failure rate would
+  // leave out exactly the slowest failures. Anything still unanswered after
+  // DRAIN_MS never got an answer, which counts as a timeout.
+  const unanswered = () => clients.reduce((a, cs) => a + cs.pending, 0);
+  const drainUntil = durationMs + DRAIN_MS;
+  while (unanswered() > 0 && sim.pending > 0 && sim.now < drainUntil) sim.run(Math.min(drainUntil, sim.now + 250));
+  for (const cs of clients) {
+    cs.failed.timeout += cs.pending;
+    cs.pending = 0;
+  }
+
   const measured = Math.max(1, durationMs - warmup) / 1000;
   const clientResults: Record<string, ClientResult> = {};
   for (const cs of clients) {
@@ -752,7 +789,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       failed: cs.failed,
       goodputRps: cs.ok / measured,
       latency: summarise(cs.latency),
-      series: { ...cs.series, p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) },
+      series: clientSeries.get(cs)!,
     };
   }
 

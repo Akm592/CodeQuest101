@@ -102,6 +102,11 @@ const median = (xs: number[]) => {
 /** The median of each number across runs with different seeds. */
 export function medianSummary(runs: RunSummary[]): RunSummary {
   const pick = (f: (s: RunSummary) => number) => median(runs.map(f));
+  // A run where nothing succeeded has no latency (0): rank it as the slowest, not the fastest.
+  const latency = (f: (s: RunSummary) => number) => {
+    const m = median(runs.map((s) => (f(s) > 0 ? f(s) : Infinity)));
+    return Number.isFinite(m) ? m : 0;
+  };
   const tiers = {} as Record<Tier, TierSummary | null>;
   for (const t of TIERS) {
     const first = runs[0].tiers[t];
@@ -121,8 +126,8 @@ export function medianSummary(runs: RunSummary[]): RunSummary {
     errors: pick((s) => s.errors),
     rejected: pick((s) => s.rejected),
     goodputRps: pick((s) => s.goodputRps),
-    p50: pick((s) => s.p50),
-    p99: pick((s) => s.p99),
+    p50: latency((s) => s.p50),
+    p99: latency((s) => s.p99),
     retryShare: pick((s) => s.retryShare),
     hitRate: runs[0].hitRate === null ? null : pick((s) => s.hitRate!),
     tiers,

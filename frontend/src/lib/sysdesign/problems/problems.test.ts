@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runSimulation } from "../engine/engine";
 import type { Design, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
-import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemStart, PROBLEM_SEEDS, scenarioFor, structureProblems } from "./grade";
+import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
 import { layered, PROBLEMS, problemById } from "./problems";
 
 const run = (d: Design, s: Scenario) => Promise.resolve(runSimulation(d, s));
@@ -112,4 +112,40 @@ describe("what a problem fixes", () => {
     expect(spike.design.nodes.find((n) => n.id === "redirects")).toMatchObject({ rps: 2000, steps: [{ atMs: 10_000, rps: 3000 }, { atMs: 15_000, rps: 2000 }] });
     expect(spike.design.nodes.find((n) => n.id === "newLinks")).toMatchObject({ rps: 20 });
   });
+});
+
+describe("product catalogue: price changes clear the cache", () => {
+  const p = problemById("product-catalogue")!;
+  const hitRate = (sc: string) => {
+    const { design, scenario } = scenarioFor(p.reference(), p.scenarios.find((s) => s.id === sc)!, 1);
+    const t = runSimulation(design, scenario).nodes.cache1.totals;
+    return t.hits / (t.hits + t.misses);
+  };
+
+  it("flags price changes that skip a cache serving views", () => {
+    const bypass = layered(p, { apps: 4, cache: true, dbs: 2 });
+    expect(structureProblems(bypass, p)).toEqual(["Price changes don't pass through Cache, so it keeps serving old copies: send them through every cache that serves reads."]);
+    expect(structureProblems(p.reference(), p)).toEqual([]);
+  });
+
+  it("lowers the hit rate when prices change everywhere, as the lesson says", () => {
+    expect(hitRate("reprice")).toBeLessThan(hitRate("sale") - 0.02);
+  }, 30_000);
+});
+
+describe("the median of the seeds", () => {
+  it("ranks a seed where nothing succeeded as the slowest, not the fastest", async () => {
+    const p = PROBLEMS[0];
+    const sc = p.scenarios[0];
+    const real = await Promise.all(PROBLEM_SEEDS.map((seed) => { const { design, scenario } = scenarioFor(enforceProblem(p.reference(), p), sc, seed); return runSimulation(design, scenario); }));
+    // Seed 1 loses every redirect; seeds 2 and 3 succeed with p99s of 40 and 90 ms.
+    const runs = real.map((x) => structuredClone(x));
+    runs[0].clients.redirects.ok = 0;
+    runs[1].clients.redirects.latency.p99 = 40;
+    runs[2].clients.redirects.latency.p99 = 90;
+    let i = 0;
+    const r = await runScenario(enforceProblem(p.reference(), p), p, sc, () => Promise.resolve(runs[i++]));
+    // Ranked slowest-first: 90 ms is the middle, not 40 ms.
+    expect(r.byRequest.redirects.p99).toBe(90);
+  }, 30_000);
 });

@@ -17,13 +17,14 @@ const HEALTH_CHECK_MS = 3000;
  * servers → (cache for reads) → database(s), with several databases behind
  * their own load balancer.
  */
-export function layered(p: Problem, o: { apps: number; cache: boolean; dbs: number; policy?: LbPolicy; retries?: number }): CanvasDesign {
+export function layered(p: Problem, o: { apps: number; cache: boolean; dbs: number; policy?: LbPolicy; retries?: number; writesViaCache?: boolean }): CanvasDesign {
   const retry = o.retries ? { retry: { max: o.retries, baseMs: 20, capMs: 200, jitter: true } } : {};
   const users: DesignNode[] = p.requests.map((r) => ({ id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, call: { to: "lb", timeoutMs: r.timeoutMs, ...retry } }));
   const apps = Array.from({ length: o.apps }, (_, i) => `app${i + 1}`);
   const dbs = Array.from({ length: o.dbs }, (_, i) => `db${i + 1}`);
   const dbTarget = o.dbs > 1 ? "dblb" : "db1";
-  const calls: CallSpec[] = o.cache ? [{ to: "cache1", on: "read" }, { to: dbTarget, on: "write" }] : [{ to: dbTarget }];
+  // A cache passes writes on to the database and deletes the old copy on the way.
+  const calls: CallSpec[] = !o.cache ? [{ to: dbTarget }] : o.writesViaCache ? [{ to: "cache1" }] : [{ to: "cache1", on: "read" }, { to: dbTarget, on: "write" }];
   const nodes: DesignNode[] = [
     ...users,
     { id: "lb", label: "Load balancer", kind: "loadBalancer", policy: o.policy ?? "leastOutstanding", to: apps, healthCheckMs: HEALTH_CHECK_MS },
@@ -114,9 +115,10 @@ const productCatalogue: Problem = {
     "Popular products are viewed again and again. Cache them for reads; price changes still go to the database and clear the cached copy.",
     "Every price change and every cache miss reaches the database, and app servers wait for it, so a busy database fills the app servers too. Give the database a partner behind its own load balancer, and size both tiers for the rush, not the average.",
   ],
-  reference: () => layered(productCatalogue, { apps: 4, cache: true, dbs: 2 }),
+  reference: () => layered(productCatalogue, { apps: 4, cache: true, dbs: 2, writesViaCache: true }),
   lesson:
     "Cache-aside with delete-on-write keeps prices correct while the cache still takes most reads. But every write empties a cached product, so heavy writes lower the hit rate: size the database for the reads that get through, and leave headroom for the rush.",
+  writesClearCache: true,
 };
 
 export const PROBLEMS: Problem[] = [urlShortener, productCatalogue];

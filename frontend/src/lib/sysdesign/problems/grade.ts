@@ -87,9 +87,11 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   const roles = cd.roles ?? {};
   const name = (id: string) => byId.get(id)?.label ?? id;
   const out: string[] = [];
+  const passed = new Map<string, Set<string>>();
   for (const r of p.requests) {
     const ends = new Set<string>();
     const seen = new Set<string>();
+    passed.set(r.id, seen);
     const walk = (id: string) => {
       if (seen.has(id)) return;
       seen.add(id);
@@ -107,6 +109,14 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
     const bad = [...ends].filter((id) => !(byId.get(id)?.kind === "service" && roles[id] === "db"));
     const what = r.label.toLowerCase();
     if (bad.length) out.push(`Some ${what} end at ${bad.map(name).join(" and ")}, not at a database: every path must reach one.`);
+  }
+  if (p.writesClearCache) {
+    // A cache that serves reads keeps its old copy unless writes pass through it.
+    const readCaches = new Set(p.requests.filter((r) => r.op === "read").flatMap((r) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "cache")));
+    for (const r of p.requests.filter((x) => x.op === "write")) {
+      const missed = [...readCaches].filter((id) => !passed.get(r.id)!.has(id));
+      if (missed.length) out.push(`${r.label} don't pass through ${missed.map(name).join(" and ")}, so it keeps serving old copies: send them through every cache that serves reads.`);
+    }
   }
   return out;
 }
@@ -197,7 +207,9 @@ export async function runScenario(
   const byRequest: Record<string, RequestStats> = {};
   for (const r of p.requests) {
     const per = results.map((x) => requestStats(x, r.id));
-    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), p99: median(per.map((x) => x.p99)) };
+    // A seed where nothing succeeded has no p99: rank it as the slowest, not the fastest.
+    const p99 = median(per.map((x) => (x.p99 > 0 ? x.p99 : Infinity)));
+    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), p99: Number.isFinite(p99) ? p99 : 0 };
   }
   const checks = checkScenario(p, sc, failed, byRequest);
   const summary = summariseCanvas(results[0]);
