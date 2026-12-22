@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runSimulation } from "../engine/engine";
-import type { Design, Scenario } from "../engine/types";
+import type { CallSpec, Design, DesignNode, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
 import type { CanvasDesign } from "../canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
@@ -26,6 +26,17 @@ interface Trap {
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 const apps = (n: number, extra: Record<string, "app" | "db"> = {}) => ({ ...Object.fromEntries(ids("app", n).map((id) => [id, "app" as const])), ...extra });
 const front = (p: Problem, n: number, policy?: "roundRobin") => [...usersOf(p, "lb"), lbOf("lb", "Load balancer", ids("app", n), policy)];
+
+const flash = (p: Problem, n: number, consumers: number, capacity = 10_000) =>
+  build([...front(p, n), ...appsOf(p, n, [{ to: "db1", on: "read" }, { to: "q", on: "write" }]), queueOf("q", "Order queue", "db1", consumers, capacity), dbOf(p, "db1", "Database")], apps(n, { db1: "db" }));
+const foodShared = (p: Problem, n: number, pay: Partial<CallSpec> = {}) =>
+  build([...front(p, n), ...appsOf(p, n, [{ to: "db1" }, { to: "pay", on: "write", ...pay }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(n, { db1: "db" }));
+const foodSplit = (p: Problem, browse: number) =>
+  build([...usersOf(p, "", { route: { browse: "blb", orders: "olb" } }), lbOf("blb", "Browsing", ids("app", browse)), lbOf("olb", "Orders", ["ord1"]), ...appsOf(p, browse, [{ to: "db1" }]), ...appsOf(p, 1, [{ to: "db1" }, { to: "pay" }], { prefix: "ord" }), dbOf(p, "db1", "Database"), ...outsideOf(p)], { ...apps(browse), ord1: "app", db1: "db" });
+const tatkal = (p: Problem, n: number, cap?: number) =>
+  build([...front(p, n), ...appsOf(p, n, [{ to: "db1" }]).map((a) => (cap === undefined ? a : ({ ...a, queueCap: cap } as DesignNode))), dbOf(p, "db1", "Database")], apps(n, { db1: "db" }));
+const upi = (p: Problem, n: number, bank: Partial<CallSpec>) =>
+  build([...front(p, n), ...appsOf(p, n, [{ to: "payer", ...bank }, { to: "payee", ...bank }, { to: "db1" }]), dbOf(p, "db1", "Payment records"), ...outsideOf(p)], apps(n, { db1: "db" }));
 
 const TRAPS: Record<string, Trap[]> = {
   "url-shortener": [
@@ -65,6 +76,42 @@ const TRAPS: Record<string, Trap[]> = {
     { name: "two app servers", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "rc" }], { parallel: true }), dbOf(p, "db1", "Product database"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["slowreviews", "sale"] },
     { name: "a cache in front of stock", design: (p) => build([...front(p, 4), ...appsOf(p, 4, [{ to: "db1" }, { to: "price" }, { to: "sc" }, { to: "rc" }], { parallel: true }), dbOf(p, "db1", "Product database"), cacheOf(p, "sc", "Stock cache", "stock"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(4, { db1: "db" })), fails: [], structure: "sits in front of Stock service" },
   ],
+  "flash-sale-orders": [
+    { name: "one consumer", design: (p) => flash(p, 2, 1), fails: ["sale"] },
+    { name: "orders written straight to the database", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }]), dbOf(p, "db1", "Database")], apps(2, { db1: "db" })), fails: ["opens"] },
+    { name: "the queue's default size of 1,000", design: (p) => flash(p, 2, 16, 1000), fails: ["opens"] },
+    { name: "a queue of 3,000", design: (p) => flash(p, 2, 16, 3000), fails: ["opens"] },
+    { name: "10 consumers", design: (p) => flash(p, 2, 10), fails: ["long"] },
+    { name: "32 consumers", design: (p) => flash(p, 2, 32), fails: ["opens"] },
+    { name: "one app server", design: (p) => flash(p, 1, 16), fails: ["opens"] },
+  ],
+  "food-delivery": [
+    { name: "one app server for everything", design: (p) => foodShared(p, 1), fails: ["dinner"] },
+    { name: "one shared pool of four", design: (p) => foodShared(p, 4), fails: ["slowpay"] },
+    { name: "a shared pool with a 500 ms payment limit and a retry", design: (p) => foodShared(p, 4, { timeoutMs: 500, retry: { max: 1, baseMs: 50, capMs: 1000, jitter: true } }), fails: ["slowpay"] },
+    { name: "a shared pool with a 1 s payment limit", design: (p) => foodShared(p, 4, { timeoutMs: 1000 }), fails: ["slowpay"] },
+    { name: "one browsing server", design: (p) => foodSplit(p, 1), fails: ["rush"] },
+    { name: "payments through a queue", design: (p) => build([...usersOf(p, "", { route: { browse: "blb", orders: "olb" } }), lbOf("blb", "Browsing", ids("app", 2)), lbOf("olb", "Orders", ["ord1"]), ...appsOf(p, 2, [{ to: "db1" }]), ...appsOf(p, 1, [{ to: "db1" }, { to: "q" }], { prefix: "ord" }), queueOf("q", "Payment queue", "pay", 64, 5000), dbOf(p, "db1", "Database"), ...outsideOf(p)], { ...apps(2), ord1: "app", db1: "db" }), fails: [], structure: "sits in front of Payment provider" },
+  ],
+  "tatkal-booking": [
+    { name: "two booking servers", design: (p) => tatkal(p, 2, 30), fails: ["busy"] },
+    { name: "no waiting-line limit", design: (p) => tatkal(p, 3), fails: ["rush", "rushslow"] },
+    { name: "a limit of 100", design: (p) => tatkal(p, 3, 100), fails: ["rushslow"] },
+    { name: "a limit of 300", design: (p) => tatkal(p, 3, 300), fails: ["rush", "rushslow"] },
+  ],
+  "payment-switch": [
+    { name: "no time limit on the bank calls", design: (p) => upi(p, 2, {}), fails: ["peak"] },
+    { name: "a time limit with one retry", design: (p) => upi(p, 2, { timeoutMs: 150, retry: { max: 1, baseMs: 50, capMs: 1000, jitter: true, budget: 0.1 } }), fails: ["peak"] },
+    { name: "a 100 ms time limit", design: (p) => upi(p, 2, { timeoutMs: 100, retry: { max: 2, baseMs: 50, capMs: 1000, jitter: true, budget: 0.1 } }), fails: ["peak"] },
+    { name: "retries without a budget", design: (p) => upi(p, 2, { timeoutMs: 150, retry: { max: 2, baseMs: 50, capMs: 1000, jitter: true } }), fails: ["payerslow", "payeeslow"] },
+    { name: "one switch server", design: (p) => upi(p, 1, { timeoutMs: 150, retry: { max: 2, baseMs: 50, capMs: 1000, jitter: true, budget: 0.1 } }), fails: ["payerslow", "payeeslow"] },
+  ],
+};
+
+/** Other designs a worked solution says pass: each must be accepted too. */
+const ALSO_ACCEPTED: Record<string, { name: string; design: (p: Problem) => CanvasDesign }[]> = {
+  "flash-sale-orders": [{ name: "24 consumers", design: (p) => flash(p, 2, 24) }],
+  "tatkal-booking": [{ name: "a limit of 50", design: (p) => tatkal(p, 3, 50) }],
 };
 
 describe("every problem keeps its promises", () => {
@@ -111,6 +158,13 @@ describe("every problem keeps its promises", () => {
             const r = await runScenario(cd, p, p.scenarios.find((s) => s.id === id)!, run);
             expect({ trap: t.name, scenario: id, passed: r.passed }).toEqual({ trap: t.name, scenario: id, passed: false });
           }
+        }, 60_000);
+      }
+
+      for (const alt of ALSO_ACCEPTED[p.id] ?? []) {
+        it(`also accepts ${alt.name}`, async () => {
+          const r = await gradeDesign(enforceProblem(alt.design(p), p), p, "submit", run);
+          expect({ alt: alt.name, failing: r.scenarios.filter((x) => !x.passed).map((x) => x.scenario.id) }).toEqual({ alt: alt.name, failing: [] });
         }, 60_000);
       }
 

@@ -38,6 +38,12 @@ export interface OutsideService {
   label: string;
   workers: number;
   ms: number;
+  /**
+   * How uneven its answer times are (standard deviation over the mean). Leave
+   * out for the usual spread; set it for a service whose slowest answers take
+   * far longer than its typical one, like a bank's.
+   */
+  cv?: number;
   /** One line for the brief: who runs it and why it's slow. */
   note: string;
 }
@@ -128,6 +134,8 @@ export interface Problem {
   outside?: OutsideService[];
   /** Outside services whose answers change too fast to cache: no cache may sit in front of them. */
   freshOnly?: string[];
+  /** Outside services whose answer the user waits for (a payment): no queue may sit in front of them. */
+  waitFor?: string[];
   /** Request types that must reach these outside services, by request id: sign-ups must send an email. */
   mustReach?: Record<string, string[]>;
   /** The policy a new load balancer starts with. Default: least busy. */

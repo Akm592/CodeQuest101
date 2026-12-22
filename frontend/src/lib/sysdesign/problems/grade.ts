@@ -28,7 +28,7 @@ const usersNode = (p: Problem, i: number): DesignNode => {
   return { id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, call: { to: "", timeoutMs: r.timeoutMs } };
 };
 
-const outsideNode = (o: OutsideService): DesignNode => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: { kind: "exp", meanMs: o.ms }, calls: [] });
+const outsideNode = (o: OutsideService): DesignNode => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: o.cv ? { kind: "lognormal", meanMs: o.ms, cv: o.cv } : { kind: "exp", meanMs: o.ms }, calls: [] });
 
 const outsideIds = (p: Problem) => new Set((p.outside ?? []).map((o) => o.id));
 
@@ -140,6 +140,10 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   for (const id of p.freshOnly ?? []) {
     const caches = cd.design.nodes.filter((n) => n.kind === "cache" && n.call.to === id);
     if (caches.length) out.push(`${caches.map((c) => name(c.id)).join(" and ")} sits in front of ${name(id)}, whose answers change by the second: shoppers would see stale ones. Read it fresh.`);
+  }
+  for (const id of p.waitFor ?? []) {
+    const queues = cd.design.nodes.filter((n) => n.kind === "queue" && n.call.to === id);
+    if (queues.length) out.push(`${queues.map((q) => name(q.id)).join(" and ")} sits in front of ${name(id)}, but users must hear its answer before they're told anything. Call it directly.`);
   }
   for (const [rid, targets] of Object.entries(p.mustReach ?? {})) {
     const r = p.requests.find((x) => x.id === rid);

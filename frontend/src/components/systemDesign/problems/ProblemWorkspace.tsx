@@ -40,6 +40,7 @@ function structureRules(p: Problem): string[] {
     const r = p.requests.find((x) => x.id === rid);
     if (r) rules.push(`${r.label} always reach ${listOf(targets.map(label))}`);
   }
+  if (p.waitFor?.length) rules.push(`${listOf(p.waitFor.map(label))} ${p.waitFor.length > 1 ? "are" : "is"} called directly, never through a queue`);
   if (p.freshOnly?.length) rules.push(`${listOf(p.freshOnly.map(label))} ${p.freshOnly.length > 1 ? "are" : "is"} read fresh, never through a cache`);
   return rules;
 }

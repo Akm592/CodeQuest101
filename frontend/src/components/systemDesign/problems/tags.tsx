@@ -27,5 +27,3 @@ export const StatusTag: React.FC<{ status?: ProblemStatus }> = ({ status }) =>
       <CircleDashed className="h-3.5 w-3.5" aria-hidden /> Tried
     </span>
   ) : null;
-
-export const BetaTag: React.FC = () => <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">Beta</span>;
