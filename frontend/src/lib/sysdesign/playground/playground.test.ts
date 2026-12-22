@@ -117,3 +117,16 @@ describe("review payload", () => {
     expect(p.question).toBeUndefined();
   });
 });
+
+describe("the median of the seeds", () => {
+  it("ranks a run where nothing succeeded as the slowest, not the fastest", () => {
+    const base = summarise(runSimulation(toDesign(DEFAULT_CONFIG), toScenario(DEFAULT_CONFIG, 1)), DEFAULT_CONFIG);
+    const runs = [
+      { ...base, p50: 0, p99: 0 }, // nothing succeeded
+      { ...base, p50: 10, p99: 40 },
+      { ...base, p50: 20, p99: 90 },
+    ];
+    expect([medianSummary(runs).p50, medianSummary(runs).p99]).toEqual([20, 90]);
+    expect(medianSummary([runs[0], runs[0], runs[1]]).p99).toBe(0);
+  });
+});

@@ -84,4 +84,10 @@ export interface Problem {
   reference: () => CanvasDesign;
   /** The lesson, shown once accepted. */
   lesson: string;
+  /**
+   * Writes change data that reads may have cached (a price, not a new link),
+   * so every write must pass through each cache that serves reads, which
+   * deletes the old copy. A structure check enforces it.
+   */
+  writesClearCache?: boolean;
 }

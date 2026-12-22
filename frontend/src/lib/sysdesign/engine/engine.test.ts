@@ -175,8 +175,8 @@ describe("bookkeeping", () => {
       expect(t.arrivals, n.id).toBe(n.series.arrivals.reduce((a, b) => a + b, 0));
     }
     const u = r.clients.users;
-    expect(u.ok + u.failed.timeout + u.failed.rejected + u.failed.error).toBeLessThanOrEqual(u.sent);
-    expect(u.sent - (u.ok + u.failed.timeout + u.failed.rejected + u.failed.error)).toBeLessThan(900);
+    // Requests still waiting when the window closes are let finish, so every one sent is ok or failed.
+    expect(u.ok + u.failed.timeout + u.failed.rejected + u.failed.error).toBe(u.sent);
     for (const n of Object.values(r.nodes)) for (const s of Object.values(n.series)) for (const v of s) expect(Number.isFinite(v)).toBe(true);
   });
 
@@ -339,6 +339,43 @@ describe("components", () => {
     expect(share).toBeGreaterThan(0.22);
     expect(share).toBeLessThan(0.28);
     expect(r.nodes.reads.totals.arrivals + r.nodes.writes.totals.arrivals).toBe(r.nodes.app.totals.arrivals - r.nodes.app.totals.inFlight);
+  });
+
+  it("a crashed server loses the work in progress and calls nothing further on for it", () => {
+    // About 200 jobs are mid-way through 2 s of work when the app crashes at 5 s.
+    const d: Design = {
+      nodes: [
+        { id: "users", kind: "client", rps: 100, call: { to: "app" } },
+        { id: "app", kind: "service", workers: 500, service: { kind: "fixed", meanMs: 2000 }, calls: [{ to: "db" }] },
+        { id: "db", kind: "service", workers: 50, service: { kind: "exp", meanMs: 5 } },
+      ],
+    };
+    const r = runSimulation(d, { durationMs: 10_000, seed: 1, faults: [{ node: "app", kind: "crash", atMs: 5000, untilMs: 1e9 }] });
+    expect(window(r.nodes.db.series.arrivals, 3, 5)).toBeGreaterThan(80);
+    expect(r.nodes.db.series.arrivals.slice(5).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it("a slow cache or queue takes longer for every request while the fault lasts", () => {
+    const viaCache: Design = {
+      nodes: [
+        { id: "users", kind: "client", rps: 200, keys: { count: 10, skew: 1 }, call: { to: "cache" } },
+        { id: "cache", kind: "cache", capacity: 100, policy: "lru", hitMs: 5, call: { to: "db" } },
+        { id: "db", kind: "service", workers: 20, service: { kind: "exp", meanMs: 5 } },
+      ],
+    };
+    const viaQueue: Design = {
+      nodes: [
+        { id: "users", kind: "client", rps: 200, call: { to: "jobs" } },
+        { id: "jobs", kind: "queue", capacity: 5000, consumers: 4, enqueueMs: 5, call: { to: "worker" } },
+        { id: "worker", kind: "service", workers: 4, service: { kind: "exp", meanMs: 5 } },
+      ],
+    };
+    for (const [d, node] of [[viaCache, "cache"], [viaQueue, "jobs"]] as const) {
+      const r = runSimulation(d, { durationMs: 15_000, seed: 1, hopMs: 0, faults: [{ node, kind: "slow", atMs: 5000, untilMs: 10_000, factor: 3 }] });
+      const p50 = r.clients.users.series.p50;
+      expect(window(p50, 6, 10) / window(p50, 2, 5), node).toBeGreaterThan(2.5);
+      expect(window(p50, 11, 15) / window(p50, 2, 5), node).toBeLessThan(1.2);
+    }
   });
 
   it("queues answer at once and let a backlog build when consumers can't keep up", () => {
