@@ -145,6 +145,26 @@ describe("canvas runs", () => {
 });
 
 describe("canvas share links", () => {
+  it("keep calls made at once, waiting-line limits and retry budgets, clamped", () => {
+    const cd = {
+      design: {
+        nodes: [
+          { id: "u", kind: "client" as const, rps: 100, call: { to: "a", timeoutMs: 1000, retry: { max: 2, baseMs: 50, capMs: 1000, jitter: true, budget: 0.1 } } },
+          { id: "a", kind: "service" as const, workers: 4, service: { kind: "exp" as const, meanMs: 10 }, calls: [{ to: "b" }, { to: "c" }], parallel: true, queueCap: 5000 },
+          { id: "b", kind: "service" as const, workers: 4, service: { kind: "exp" as const, meanMs: 10 }, calls: [] },
+          { id: "c", kind: "service" as const, workers: 4, service: { kind: "exp" as const, meanMs: 10 }, calls: [] },
+        ],
+      },
+      positions: {},
+      faults: {},
+    };
+    const back = decodeCanvas(encodeCanvas(cd))!;
+    expect(back.design.nodes[0]).toMatchObject({ call: { retry: { max: 2, budget: 0.1 } } });
+    expect(back.design.nodes[1]).toMatchObject({ parallel: true, queueCap: 1000 });
+    expect(back.design.nodes[2]).not.toHaveProperty("parallel");
+    expect(back.design.nodes[2]).not.toHaveProperty("queueCap");
+  });
+
   it("round-trips a design", () => {
     const cd = { ...built(), faults: { database1: "slow" as const } };
     expect(decodeCanvas(encodeCanvas(cd))).toEqual({ ...cd, positions: Object.fromEntries(Object.entries(cd.positions).map(([k, p]) => [k, { x: Math.round(p.x), y: Math.round(p.y) }])) });

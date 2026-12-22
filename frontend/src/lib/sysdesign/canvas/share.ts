@@ -18,6 +18,8 @@ export const CANVAS_LIMITS = {
   queueCapacity: [10, 10_000, 10],
   consumers: [1, 64, 1],
   hitMs: [0, 20, 1],
+  queueCap: [0, 1000, 10],
+  retryBudget: [0.05, 1, 0.05],
 } as const;
 
 const toB64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -41,7 +43,10 @@ function call(v: unknown): CallSpec {
   const to = typeof c.to === "string" && (c.to === "" || ID.test(c.to)) ? c.to : "";
   const out: CallSpec = { to };
   if (c.timeoutMs !== undefined) out.timeoutMs = num(c.timeoutMs, LIMITS.timeoutMs, 2000);
-  if (isObj(c.retry)) out.retry = { max: Math.round(num(c.retry.max, LIMITS.retries, 0)), baseMs: 50, capMs: 1000, jitter: true };
+  if (isObj(c.retry)) {
+    out.retry = { max: Math.round(num(c.retry.max, LIMITS.retries, 0)), baseMs: 50, capMs: 1000, jitter: true };
+    if (c.retry.budget !== undefined) out.retry.budget = num(c.retry.budget, CANVAS_LIMITS.retryBudget, 0.1);
+  }
   if (c.on === "read" || c.on === "write") out.on = c.on;
   return out;
 }
@@ -57,7 +62,15 @@ function block(v: unknown): DesignNode | null {
       return { ...base, kind: "loadBalancer", policy: LB_POLICIES.includes(v.policy as LbPolicy) ? (v.policy as LbPolicy) : "leastOutstanding", to: Array.isArray(v.to) ? v.to.filter((t): t is string => typeof t === "string" && ID.test(t)) : [], healthCheckMs: 3000 };
     case "service": {
       const ms = isObj(v.service) ? num(v.service.meanMs, L.serviceMs, 20) : 20;
-      return { ...base, kind: "service", workers: Math.round(num(v.workers, L.workers, 4)), service: { kind: "exp", meanMs: ms }, calls: Array.isArray(v.calls) ? v.calls.slice(0, 8).map(call) : [] };
+      return {
+        ...base,
+        kind: "service",
+        workers: Math.round(num(v.workers, L.workers, 4)),
+        service: { kind: "exp", meanMs: ms },
+        calls: Array.isArray(v.calls) ? v.calls.slice(0, 8).map(call) : [],
+        ...(v.parallel === true ? { parallel: true } : {}),
+        ...(v.queueCap !== undefined ? { queueCap: Math.round(num(v.queueCap, L.queueCap, 100)) } : {}),
+      };
     }
     case "cache":
       return { ...base, kind: "cache", capacity: Math.round(num(v.capacity, L.cacheSize, 1000)), policy: CACHE_POLICIES.includes(v.policy as Policy) ? (v.policy as Policy) : "lru", hitMs: num(v.hitMs, L.hitMs, 1), call: call(v.call) };

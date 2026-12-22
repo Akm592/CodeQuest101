@@ -10,8 +10,8 @@ import { Link } from "react-router-dom";
 
 import { cancelRuns } from "../../../lib/sysdesign/engine/background";
 import { bottleneckOf, diagnoseCanvas } from "../../../lib/sysdesign/canvas/challenge";
-import { machineCount, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
-import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
+import { validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
+import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
 import { clearDraft, loadDraft, recordSubmit, saveDraft, statusOf } from "../../../lib/sysdesign/problems/progress";
 import type { Problem } from "../../../lib/sysdesign/problems/types";
 import { ms, pct } from "../../../lib/sysdesign/playground/evaluate";
@@ -23,15 +23,31 @@ import { Surface } from "../../ui/surface";
 import { CanvasEditor, IssueList } from "../playground/canvas/CanvasEditor";
 import { CanvasCharts } from "../playground/canvas/CanvasResult";
 import { FIT_VIEW, toolBtn, useCanvasHistory, type Selected } from "../playground/canvas/editorState";
+import { Solution } from "./Solution";
 import { DifficultyTag, StatusTag } from "./tags";
 
 const fingerprint = (cd: CanvasDesign) => JSON.stringify([cd.design, cd.roles]);
 
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The rules the drawing itself must follow, as the brief states them. The same sentences mark them passed in a result. */
+function structureRules(p: Problem): string[] {
+  const label = (id: string) => p.outside?.find((o) => o.id === id)?.label ?? id;
+  const rules = [p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
+  if (p.requests.some((r) => r.op === "write")) rules.push("Every write goes to one database, the primary");
+  if (p.writesClearCache) rules.push("Writes pass through every cache that serves reads");
+  for (const [rid, targets] of Object.entries(p.mustReach ?? {})) {
+    const r = p.requests.find((x) => x.id === rid);
+    if (r) rules.push(`${r.label} always reach ${listOf(targets.map(label))}`);
+  }
+  if (p.freshOnly?.length) rules.push(`${listOf(p.freshOnly.map(label))} ${p.freshOnly.length > 1 ? "are" : "is"} read fresh, never through a cache`);
+  return rules;
+}
+
 // ---------------------------------------------------------------------------
 // The brief
 
-const Brief: React.FC<{ p: Problem }> = ({ p }) => {
-  const [hints, setHints] = React.useState(0);
+const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p, hints, onHint }) => {
   const samples = p.scenarios.filter((s) => !s.hidden);
   const hidden = p.scenarios.length - samples.length;
   return (
@@ -54,9 +70,23 @@ const Brief: React.FC<{ p: Problem }> = ({ p }) => {
               Database: {p.machines.database.workers} queries at once, {ms(p.machines.database.ms)} each on average
             </li>
             <li>Cache: holds {p.machines.cache.capacity.toLocaleString()} entries, answers in about 1 ms</li>
+            <li>Queue: as many consumers and as much room as you set</li>
           </ul>
           <p className="text-xs text-muted-foreground">Users blocks and load balancers don't count towards the budget.</p>
         </div>
+        {!!p.outside?.length && (
+          <div className="space-y-1.5">
+            <p className="text-sm font-semibold text-foreground">Services you call (not yours)</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+              {p.outside.map((o) => (
+                <li key={o.id}>
+                  <span className="text-foreground">{o.label}</span>: {o.workers} requests at once, {ms(o.ms)} each on average; {o.note}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">They're already on the canvas. You can send requests to them, but not change them, and they don't count towards the budget.</p>
+          </div>
+        )}
       </div>
 
       <div className="space-y-4">
@@ -69,8 +99,18 @@ const Brief: React.FC<{ p: Problem }> = ({ p }) => {
               </li>
             ))}
             <li>At most {pct(p.goals.maxFailed, 1)} of requests fail</li>
+            {p.goals.queue && (
+              <>
+                <li>{p.goals.queue.maxLost ? `At most ${p.goals.queue.maxLost.toLocaleString()} ${p.goals.queue.what.toLowerCase()} lost` : `No ${p.goals.queue.what.toLowerCase()} lost`}</li>
+                <li>
+                  At most {p.goals.queue.maxWaitingAtEnd.toLocaleString()} {p.goals.queue.what.toLowerCase()} still waiting when the run ends
+                </li>
+              </>
+            )}
             <li>At most {p.budget.machines} machines</li>
-            <li>Every request reaches a database</li>
+            {structureRules(p).map((r) => (
+              <li key={r}>{r}</li>
+            ))}
           </ul>
           <p className="text-xs text-muted-foreground">Some scenarios relax a goal; the result says which.</p>
         </div>
@@ -96,7 +136,7 @@ const Brief: React.FC<{ p: Problem }> = ({ p }) => {
             </p>
           ))}
           {hints < p.hints.length && (
-            <button type="button" onClick={() => setHints((h) => h + 1)} className={toolBtn}>
+            <button type="button" onClick={onHint} className={toolBtn}>
               <Lightbulb className="h-4 w-4" /> {hints ? "Another hint" : "Show a hint"}
             </button>
           )}
@@ -166,7 +206,17 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
           <Check ok={sub.withinBudget}>
             {sub.machines} of {p.budget.machines} machines
           </Check>
-          {sub.structure.length ? sub.structure.map((s) => <Check key={s} ok={false}>{s}</Check>) : <Check ok>Every request reaches a database</Check>}
+          {sub.structure.length
+            ? sub.structure.map((s) => (
+                <Check key={s} ok={false}>
+                  {s}
+                </Check>
+              ))
+            : structureRules(p).map((r) => (
+                <Check key={r} ok>
+                  {r}
+                </Check>
+              ))}
         </ul>
         {sub.kind === "samples" && ok && <p className="text-sm text-foreground">Now submit: the hidden scenarios test the same design against a spike and a failure.</p>}
         {sub.accepted && <p className="text-sm leading-relaxed text-foreground">{p.lesson}</p>}
@@ -181,7 +231,7 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
                 </Link>
               </React.Fragment>
             ))}
-            , or show a hint above.
+            , or show a hint above. After a submit, the solution unlocks.
           </p>
         )}
       </div>
@@ -231,6 +281,7 @@ function Workspace({ p }: { p: Problem }) {
   const [open, setOpen] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState(() => statusOf(p.id));
+  const [hints, setHints] = React.useState(0);
   const token = React.useRef(0);
   const clearIssues = React.useCallback(() => setIssues([]), []);
 
@@ -262,6 +313,13 @@ function Workspace({ p }: { p: Problem }) {
     window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
   };
 
+  const loadSolution = () => {
+    history.reset(enforceProblem(p.reference(), p));
+    setSelected(null);
+    setIssues([]);
+    window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
+  };
+
   const go = async (kind: Submission["kind"]) => {
     const found = [...missingForProblem(cd, p).map((message) => ({ message })), ...validateCanvas(cd)];
     setIssues(found);
@@ -287,7 +345,7 @@ function Workspace({ p }: { p: Problem }) {
     }
   };
 
-  const machines = machineCount(cd.design);
+  const machines = problemMachines(cd, p);
   const btn = "inline-flex min-h-10 items-center gap-2 rounded-full px-5 text-sm font-medium transition-opacity disabled:opacity-60";
   return (
     <div className="space-y-4">
@@ -300,7 +358,8 @@ function Workspace({ p }: { p: Problem }) {
         <StatusTag status={status} />
       </div>
 
-      <Brief p={p} />
+      <Brief p={p} hints={hints} onHint={() => setHints((h) => Math.min(p.hints.length, h + 1))} />
+      <Solution p={p} unlocked={!!status || hints >= p.hints.length} onLoad={loadSolution} />
 
       <CanvasEditor
         history={history}
