@@ -513,9 +513,13 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       };
       const hasKey = req.key >= 0;
       if (req.write) {
-        // Delete on write, then let the write through.
-        if (hasKey) this.cache.delete(req.key);
-        return this.send(req, (ok) => done(ok ? "ok" : "error"));
+        // Write first, then delete the cached copy. Deleting first would leave
+        // a gap in which a read misses, fetches the old value and caches it
+        // again. Delete even if the write failed: it may have gone through.
+        return this.send(req, (ok) => {
+          if (hasKey) this.cache.delete(req.key);
+          done(ok ? "ok" : "error");
+        });
       }
       if (!this.crashed && hasKey && this.cache.get(req.key, sim.now).hit) {
         this.st.count("hits");

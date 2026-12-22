@@ -93,6 +93,15 @@ export const Solution: React.FC<{ p: Problem; unlocked: boolean; onLoad: () => v
               ))}
             </ul>
           </div>
+          <div>
+            <Heading>Beyond the simulator</Heading>
+            <p className="mb-1 text-sm leading-relaxed text-muted-foreground">What a real system also needs, and what an interviewer would ask next.</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
+              {e.beyond.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
     </Surface>
