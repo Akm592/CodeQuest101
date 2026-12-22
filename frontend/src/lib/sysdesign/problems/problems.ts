@@ -12,6 +12,37 @@ import type { Problem } from "./types";
 
 const HEALTH_CHECK_MS = 3000;
 
+// ---------------------------------------------------------------------------
+// Building blocks for reference designs (and tests): every block a learner
+// could draw, with the problem's own machine specs.
+
+type Role = "app" | "db";
+
+export const build = (nodes: DesignNode[], roles: Record<string, Role>): CanvasDesign => {
+  const design = { nodes };
+  return { design, positions: autoLayout(design), faults: {}, roles };
+};
+
+/** One users block per request type, each sending to `to` (or `route[id]`), with optional retries. */
+export const usersOf = (p: Problem, to: string, o: { retries?: number; route?: Record<string, string> } = {}): DesignNode[] =>
+  p.requests.map((r) => ({ id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, call: { to: o.route?.[r.id] ?? to, timeoutMs: r.timeoutMs, ...(o.retries ? { retry: { max: o.retries, baseMs: 50, capMs: 1000, jitter: true } } : {}) } }));
+
+export const lbOf = (id: string, label: string, to: string[], policy: LbPolicy = "leastOutstanding"): DesignNode => ({ id, label, kind: "loadBalancer", policy, to, healthCheckMs: HEALTH_CHECK_MS });
+
+export const appsOf = (p: Problem, n: number, calls: CallSpec[], o: { parallel?: boolean; prefix?: string; label?: string } = {}): DesignNode[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `${o.prefix ?? "app"}${i + 1}`, label: `${o.label ?? "App server"} ${i + 1}`, kind: "service", workers: p.machines.appServer.workers, service: { kind: "exp", meanMs: p.machines.appServer.ms }, calls, ...(o.parallel ? { parallel: true } : {}) }));
+
+export const dbOf = (p: Problem, id: string, label: string): DesignNode => ({ id, label, kind: "service", workers: p.machines.database.workers, service: { kind: "exp", meanMs: p.machines.database.ms } });
+
+export const cacheOf = (p: Problem, id: string, label: string, to: string): DesignNode => ({ id, label, kind: "cache", capacity: p.machines.cache.capacity, policy: "lru", hitMs: 1, call: { to } });
+
+export const queueOf = (id: string, label: string, to: string, consumers: number, capacity: number): DesignNode => ({ id, label, kind: "queue", capacity, consumers, call: { to } });
+
+export const outsideOf = (p: Problem): DesignNode[] => (p.outside ?? []).map((o) => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: { kind: "exp", meanMs: o.ms }, calls: [] }));
+
+const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+const appRoles = (prefix: string, n: number) => Object.fromEntries(ids(prefix, n).map((id) => [id, "app" as const]));
+
 /**
  * A layered design, for references and tests: users → load balancer → app
  * servers → (cache for reads) → database(s), with several databases behind
@@ -77,6 +108,30 @@ const urlShortener: Problem = {
   reference: () => layered(urlShortener, { apps: 4, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }),
   lesson:
     "Read-heavy systems are mostly a caching problem: a small cache holding the popular links takes most of the load off the database. Then design for failure: health checks remove a dead server, and a retry sends the unlucky requests to a healthy one.",
+  editorial: {
+    approach:
+      "Redirects outnumber new links 100 to 1, and a few links get most of the visits. So redirects ask a cache first and only misses reach the database, while new links go straight to the database. Then make the design survive a crashed app server: take turns between servers and let users retry once.",
+    numbers: [
+      ["One database", "8 queries at once ÷ 6 ms each ≈ 1,333 a second, but peak traffic is 2,020 a second. It can't answer every redirect itself."],
+      ["One app server", "A worker is busy for its own 3 ms plus about 2 ms asking the cache, so about 5 ms a redirect: 8 ÷ 5 ms ≈ 1,600 a second. The 3,000-a-second spike needs at least two; four leave room for a crash."],
+      ["The cache", "2,000 entries hold the 2% most popular of 100,000 links. Popularity is very uneven, so that small share answers most redirects."],
+    ],
+    design: [
+      "Users → a load balancer → four app servers.",
+      "App servers send redirects (reads) to the cache, which asks the database on a miss, and new links (writes) straight to the database.",
+      "The load balancer takes turns (round robin), and users retry once after a failure.",
+    ],
+    scenarios: {
+      spike: "Redirects jump to 3,000 a second for 5 s. It tests that the app servers have headroom beyond the evening peak.",
+      crash: "One app server is down for 10 s, and the load balancer needs 3 s to notice. Without a retry, every request it gets in those 3 s fails, more than the 1% allowed.",
+      bulk: "New links jump to 100 a second. Writes skip the cache, so this tests that the database has room for them on top of the cache misses.",
+    },
+    mistakes: [
+      "No cache: the database runs out of room at the evening peak and requests time out.",
+      "No retries: the crash scenario fails, because requests sent to the dead server before the health check have nowhere else to go.",
+      "Too few app servers: the evening peak passes, but the viral spike doesn't.",
+    ],
+  },
 };
 
 const productCatalogue: Problem = {
@@ -100,7 +155,7 @@ const productCatalogue: Problem = {
     { id: "views", label: "Product views", rps: 1200, op: "read", timeoutMs: 1000, keys: { count: 20_000, skew: 1.1 }, note: "opening product pages" },
     { id: "prices", label: "Price changes", rps: 60, op: "write", timeoutMs: 2000, keys: { count: 20_000, skew: 1.1 }, note: "the shop updating prices" },
   ],
-  machines: { appServer: { workers: 8, ms: 4 }, database: { workers: 8, ms: 12 }, cache: { capacity: 1000 } },
+  machines: { appServer: { workers: 8, ms: 4 }, database: { workers: 12, ms: 12 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { views: 150, prices: 400 }, maxFailed: 0.001 },
   budget: { machines: 7 },
   scenarios: [
@@ -113,14 +168,313 @@ const productCatalogue: Problem = {
   hints: [
     "Run the sale and find the bottleneck. How many product views does the database answer a second?",
     "Popular products are viewed again and again. Cache them for reads; price changes still go to the database and clear the cached copy.",
-    "Every price change and every cache miss reaches the database, and app servers wait for it, so a busy database fills the app servers too. Give the database a partner behind its own load balancer, and size both tiers for the rush, not the average.",
+    "Every price change and every cache miss reaches the database, and app servers wait for it, so a busy database fills the app servers too. Size the app servers for the rush, not the average, and send price changes through the cache so they clear the old copy.",
   ],
-  reference: () => layered(productCatalogue, { apps: 4, cache: true, dbs: 2, writesViaCache: true }),
+  reference: () => layered(productCatalogue, { apps: 4, cache: true, dbs: 1, writesViaCache: true }),
   lesson:
     "Cache-aside with delete-on-write keeps prices correct while the cache still takes most reads. But every write empties a cached product, so heavy writes lower the hit rate: size the database for the reads that get through, and leave headroom for the rush.",
   writesClearCache: true,
+  editorial: {
+    approach:
+      "Product views are read again and again, so a cache answers most of them. Price changes pass through the cache, which deletes the old copy before the write reaches the database: shoppers never see a stale price. Then size the app servers for the rush, not the average.",
+    numbers: [
+      ["One database", "12 queries at once ÷ 12 ms each = 1,000 a second, below the 1,260 a second of the sale. Without a cache it falls over."],
+      ["One app server", "A worker is busy for its own 4 ms plus about 2 ms at the cache, more on a miss: roughly 1,300 a second at best. The rush brings 2,400 views a second."],
+      ["In the simulator", "Three app servers pass both samples but fail the rush; four pass every scenario."],
+    ],
+    design: [
+      "Users → a load balancer → four app servers → one cache → one database.",
+      "Both views and price changes go through the cache: a view is answered from it or fetched on a miss, and a price change deletes that product from it and carries on to the database.",
+    ],
+    scenarios: {
+      rush: "Views double to 2,400 a second. It tests that the app servers, which wait on the cache and database, have room for the peak.",
+      reprice: "Price changes jump to 300 a second. Each one deletes a product from the cache, so more views miss and the database gets more reads as well as the writes.",
+      slowdb: "The database is twice as slow for 10 s. App servers wait longer for every miss and write, so this tests the headroom on both tiers.",
+    },
+    mistakes: [
+      "Sending price changes straight to the database: the cache keeps serving the old price. The structure check rejects it.",
+      "Two databases behind a load balancer: writes would land on either one, which needs sharding or replication. Send every write to one database.",
+      "Sizing the app servers for the sale instead of the rush.",
+    ],
+  },
 };
 
-export const PROBLEMS: Problem[] = [urlShortener, productCatalogue];
+const signupEmails: Problem = {
+  id: "signup-emails",
+  title: "Sign-up emails",
+  difficulty: "easy",
+  brief:
+    "A new app sends a welcome email to everyone who signs up. Saving the new account is quick, but the email provider takes a while to answer and sometimes slows right down. People signing up shouldn't wait for the email, and no email may be lost.",
+  facts: [
+    ["Sign-ups at peak", "150/s"],
+    ["Email provider", "about 150 ms per email"],
+    ["Emails lost", "none allowed"],
+    ["Budget", "5 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real apps send far more, but a slow outside provider is the usual shape.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [{ id: "signups", label: "Sign-ups", rps: 150, op: "write", timeoutMs: 2000, keys: { count: 100_000, skew: 0 }, note: "creating accounts" }],
+  outside: [{ id: "email", label: "Email provider", workers: 50, ms: 150, note: "a company you pay to send your email" }],
+  mustReach: { signups: ["email"] },
+  machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 8, ms: 10 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { signups: 200 }, maxFailed: 0.001, queue: { what: "Emails", maxLost: 0, maxWaitingAtEnd: 50 } },
+  budget: { machines: 5 },
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "100 sign-ups a second.", traffic: { signups: { rps: 100 } } },
+    { id: "peak", name: "Evening peak", hidden: false, what: "150 sign-ups a second." },
+    { id: "slow", name: "The email provider slows down", hidden: true, what: "The email provider is 3× slower from 10 s to 20 s.", faults: [{ kind: "slow", target: "outside", node: "email", which: "all", atMs: 10_000, untilMs: 20_000, factor: 3 }] },
+    { id: "launch", name: "Launch-day burst", hidden: true, what: "Sign-ups jump to 400 a second from 10 s to 15 s.", traffic: { signups: { steps: [{ atMs: 10_000, rps: 400 }, { atMs: 15_000, rps: 150 }] } } },
+  ],
+  hints: [
+    "Run the peak and look at the sign-ups' p99. What are they waiting for?",
+    "The new user doesn't need the email before the page answers. Put the email on a queue and let the queue's consumers talk to the provider.",
+    "When the provider slows, emails pile up in the queue. Give it enough consumers to catch up before the run ends, and room to hold the backlog.",
+  ],
+  reference: () =>
+    build(
+      [...usersOf(signupEmails, "lb"), lbOf("lb", "Load balancer", ids("app", 2)), ...appsOf(signupEmails, 2, [{ to: "db1" }, { to: "mail" }]), dbOf(signupEmails, "db1", "Database"), queueOf("mail", "Email queue", "email", 48, 3000), ...outsideOf(signupEmails)],
+      { ...appRoles("app", 2), db1: "db" },
+    ),
+  lesson:
+    "Work the user doesn't need to wait for belongs on a queue: the sign-up answers as soon as the account is saved, and the email goes out moments later. The queue also soaks up bursts and slow spells, as long as it has the consumers to catch up and the room to hold what's waiting.",
+  editorial: {
+    approach:
+      "The new user needs their account saved, not their email sent. So the app server saves the account, puts the email on a queue (about a millisecond) and answers. The queue's consumers send emails at the provider's pace, and the queue holds what's waiting when the provider slows.",
+    numbers: [
+      ["Sending inline", "Waiting for the provider adds 150 ms on average, and its slowest answers take far longer: in the simulator the slowest 1% of sign-ups took about 700 ms, past the 200 ms limit."],
+      ["Consumers needed", "Each consumer sends one email at a time: 150 ms each is about 6.7 a second. 150 sign-ups a second keep at least 23 consumers busy; fewer and the queue never catches up."],
+      ["The slowdown", "At 450 ms an email, 48 consumers send about 107 a second, so about 43 a second pile up for 10 s (roughly 430). Back at full speed they send about 320 a second and clear it in a couple of seconds."],
+      ["The provider's limit", "It handles 50 emails at once. Consumers beyond 50 would just wait there."],
+    ],
+    design: [
+      "Users → a load balancer → two app servers. One would keep up (about 890 sign-ups a second); the second is there so one server isn't a single point of failure.",
+      "Each app server calls the database (save the account), then the email queue.",
+      "The email queue has 48 consumers and room for 3,000 messages, and sends to the email provider.",
+    ],
+    scenarios: {
+      slow: "The provider is 3× slower for 10 s. Sign-ups don't notice, but emails pile up: the queue needs enough consumers to clear them before the run ends.",
+      launch: "Sign-ups jump to 400 a second for 5 s. The queue absorbs the burst, then drains it.",
+    },
+    mistakes: [
+      "Calling the provider from the app server: every sign-up waits for the email.",
+      "Too few consumers: with 16 the queue fills up at the evening peak, and with 32 it is still clearing the slowdown's backlog when the run ends.",
+      "A queue too small for the backlog: once it is full, new emails are turned away and those sign-ups fail.",
+    ],
+  },
+};
+
+const loginSessions: Problem = {
+  id: "login-sessions",
+  title: "Login sessions",
+  difficulty: "easy",
+  brief:
+    "Every page load on a busy site checks the visitor's session to see who they are. Logging in creates a new session. Sessions are read far more often than they're made, so they live in a cache, but the site must keep working when the cache crashes.",
+  facts: [
+    ["Page loads at peak", "1,500/s"],
+    ["Logins at peak", "30/s"],
+    ["Active sessions", "3,000"],
+    ["Budget", "6 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. The lesson, that the database must survive a cold cache, holds at any size.",
+  concepts: [
+    { key: "caching", label: "Caching" },
+    { key: "loadBalancing", label: "Load balancing" },
+  ],
+  requests: [
+    { id: "pages", label: "Page loads", rps: 1500, op: "read", timeoutMs: 1000, keys: { count: 3000, skew: 0.6 }, note: "checking a session" },
+    { id: "logins", label: "Logins", rps: 30, op: "write", timeoutMs: 2000, keys: { count: 3000, skew: 0.6 }, note: "creating a session" },
+  ],
+  machines: { appServer: { workers: 16, ms: 3 }, database: { workers: 8, ms: 8 }, cache: { capacity: 3000 } },
+  goals: { p99Ms: { pages: 35, logins: 300 }, maxFailed: 0.001 },
+  budget: { machines: 6 },
+  scenarios: [
+    { id: "morning", name: "A quiet morning", hidden: false, what: "800 page loads and 15 logins a second.", traffic: { pages: { rps: 800 }, logins: { rps: 15 } } },
+    { id: "peak", name: "Evening peak", hidden: false, what: "1,500 page loads and 30 logins a second." },
+    { id: "cachecrash", name: "The cache tier goes down", hidden: true, what: "A bad deploy takes every cache down from 10 s to 20 s; they come back empty.", faults: [{ kind: "crash", target: "cache", which: "all", atMs: 10_000, untilMs: 20_000 }], goals: { maxFailed: 0.005, p99Ms: { pages: 400 } } },
+    { id: "logins", name: "Everyone logs in", hidden: true, what: "Logins jump to 200 a second for the whole run, after a forced log-out.", traffic: { logins: { rps: 200 } } },
+  ],
+  hints: [
+    "Run the peak and find the bottleneck. How many page loads a second can one database answer?",
+    "Most page loads ask for a session that was used a moment ago. A cache answers those without the database.",
+    "If the cache crashes, every page load goes to the database at once. Plan for it: databases that only serve reads can share that load, while logins still write to one.",
+  ],
+  reference: () =>
+    build(
+      [
+        ...usersOf(loginSessions, "lb"),
+        lbOf("lb", "Load balancer", ids("app", 3)),
+        ...appsOf(loginSessions, 3, [{ to: "cache1", on: "read" }, { to: "db1", on: "write" }]),
+        cacheOf(loginSessions, "cache1", "Session cache", "dblb"),
+        lbOf("dblb", "Database balancer", ["db1", "db2"]),
+        dbOf(loginSessions, "db1", "Primary database"),
+        dbOf(loginSessions, "db2", "Read replica"),
+      ],
+      { ...appRoles("app", 3), db1: "db", db2: "db" },
+    ),
+  lesson:
+    "A cache makes the normal day cheap, but the database has to survive the day the cache is gone: every read lands on it at once, and an empty cache takes time to fill. Read replicas share that load while every write still goes to one primary.",
+  editorial: {
+    approach:
+      "The cache holds every active session, so nearly every page load is answered in about a millisecond. The hard part is the day the cache tier goes down: every page load hits the databases at once. A read replica beside the primary shares that load, while logins still write to the primary only.",
+    numbers: [
+      ["One database", "8 queries at once ÷ 8 ms each = 1,000 a second. Peak is 1,500 page loads a second, so one database can't take them all when the cache is gone."],
+      ["Primary + one replica", "Two databases answer up to 2,000 a second, so 1,500 leaves each about 75% busy."],
+      ["Without a cache", "Every page load waits for a database. In the simulator the slowest 1% took about 45 ms, past the 35 ms limit."],
+    ],
+    design: [
+      "Users → a load balancer → three app servers.",
+      "Page loads (reads) go to the session cache; on a miss it asks a database balancer over the primary and a read replica.",
+      "Logins (writes) go straight to the primary. A login makes a new session rather than changing one, so there's no old copy to clear.",
+    ],
+    scenarios: {
+      cachecrash: "Every cache is down for 10 s and comes back empty. All 1,500 page loads a second reach the databases until it refills.",
+      logins: "Logins jump to 200 a second for the whole run. It tests that the primary has room for writes as well as its share of reads.",
+    },
+    mistakes: [
+      "A cache in front of one database: fine on a normal day, but in the simulator over a third of requests failed while the cache was down.",
+      "A second cache instead of a replica: the scenario takes the whole cache tier down, as a bad deploy would, so a second cache fails with the first.",
+      "Spreading logins over both databases: writes must go to one primary.",
+    ],
+  },
+};
+
+const autocomplete: Problem = {
+  id: "search-autocomplete",
+  title: "Search autocomplete",
+  difficulty: "medium",
+  brief:
+    "As people type in a search box, the site suggests ways to finish the query. Suggestions must feel instant, so the slowest 1% has a tight limit. A few prefixes (\"how to\", \"weather\") are typed far more than the rest.",
+  facts: [
+    ["Suggestions at peak", "2,400/s"],
+    ["Slowest 1% (p99)", "under 60 ms"],
+    ["Prefixes people type", "50,000"],
+    ["Budget", "6 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real autocomplete serves far more, with the same tight limit on its slowest answers.",
+  concepts: [
+    { key: "loadBalancing", label: "Load balancing" },
+    { key: "caching", label: "Caching" },
+  ],
+  requests: [{ id: "suggest", label: "Suggestions", rps: 2400, op: "read", timeoutMs: 300, keys: { count: 50_000, skew: 1.1 }, note: "a keystroke in the search box" }],
+  machines: { appServer: { workers: 8, ms: 3 }, database: { workers: 16, ms: 8 }, cache: { capacity: 2000 } },
+  goals: { p99Ms: { suggest: 60 }, maxFailed: 0.001 },
+  budget: { machines: 6 },
+  lbDefault: "roundRobin",
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "1,200 suggestions a second.", traffic: { suggest: { rps: 1200 } } },
+    { id: "peak", name: "Evening peak", hidden: false, what: "2,400 suggestions a second." },
+    { id: "slowapp", name: "One server slows down", hidden: true, what: "One app server is 5× slower from 10 s to 20 s (a noisy neighbour on its host).", faults: [{ kind: "slow", target: "app", which: "one", atMs: 10_000, untilMs: 20_000, factor: 5 }] },
+    { id: "trend", name: "Something is trending", hidden: true, what: "Suggestions jump to 3,600 a second from 10 s to 15 s.", traffic: { suggest: { steps: [{ atMs: 10_000, rps: 3600 }, { atMs: 15_000, rps: 2400 }] } } },
+  ],
+  hints: [
+    "Run the peak and check the bottleneck. Could the search index answer every keystroke on its own?",
+    "A few prefixes are typed again and again. A cache answers those in about a millisecond.",
+    "When one server slows down, a load balancer taking turns keeps sending it the same share, and its line grows. Which policy sends work to whichever server is free?",
+  ],
+  reference: () =>
+    build([...usersOf(autocomplete, "lb"), lbOf("lb", "Load balancer", ids("app", 4), "leastOutstanding"), ...appsOf(autocomplete, 4, [{ to: "cache1" }]), cacheOf(autocomplete, "cache1", "Cache", "db1"), dbOf(autocomplete, "db1", "Search index")], { ...appRoles("app", 4), db1: "db" }),
+  lesson:
+    "When the limit is on the slowest answers, averages hide the problem. One slow server gets its full share from a load balancer that takes turns, and its queue sets your p99; sending each request to the least busy server routes around it. A cache in front keeps the common prefixes fast.",
+  editorial: {
+    approach:
+      "Answer common prefixes from a cache and the rest from the search index. Then watch the slowest answers: when one app server slows down, a load balancer taking turns keeps sending it its full share, and its waiting line sets your p99. Sending each request to the least busy server routes around it.",
+    numbers: [
+      ["The search index", "16 at once ÷ 8 ms each = 2,000 a second, below the 2,400 a second at peak."],
+      ["One app server", "Its own 3 ms plus about 2 ms at the cache: about 5 ms a suggestion, 8 ÷ 5 ms ≈ 1,600 a second. The 3,600-a-second trend needs at least three; in the simulator three still failed it and four passed."],
+      ["The slow server", "5× slower, its own work takes 15 ms, so it manages about 470 a second. Taking turns sends it a quarter of 2,400 = 600 a second: its line grows until requests time out."],
+    ],
+    design: [
+      "Users → a load balancer set to least busy → four app servers → one cache → the search index.",
+    ],
+    scenarios: {
+      slowapp: "One app server is 5× slower for 10 s. With round robin, about 11% of requests failed in the simulator; least busy sends the slow server only what it can take.",
+      trend: "Suggestions jump to 3,600 a second for 5 s. It tests app server headroom.",
+    },
+    mistakes: [
+      "Keeping round robin, the policy a new load balancer starts with here: it passes both samples, then fails the slow server.",
+      "No cache: the search index can't keep up at the peak, and nearly every request times out.",
+      "Three app servers: they pass the samples but not the trend.",
+    ],
+  },
+};
+
+const productPage: Problem = {
+  id: "product-page",
+  title: "Product page",
+  difficulty: "medium",
+  brief:
+    "A shop's product page shows details from your database plus the live price, the stock level and the reviews, each from another team's service. The page can only answer once all four are back. Price and stock change by the second; reviews hardly change.",
+  facts: [
+    ["Page views at peak", "500/s"],
+    ["Services called", "price, stock, reviews"],
+    ["Slowest 1% (p99)", "under 250 ms"],
+    ["Budget", "6 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Pages built from several services' answers are how most large shops work.",
+  concepts: [
+    { key: "caching", label: "Caching" },
+    { key: "loadBalancing", label: "Load balancing" },
+  ],
+  requests: [{ id: "views", label: "Page views", rps: 500, op: "read", timeoutMs: 1500, keys: { count: 20_000, skew: 1 }, note: "opening a product page" }],
+  outside: [
+    { id: "price", label: "Price service", workers: 32, ms: 20, note: "the pricing team's service; prices change by the second" },
+    { id: "stock", label: "Stock service", workers: 32, ms: 30, note: "the warehouse team's service; stock changes by the second" },
+    { id: "reviews", label: "Reviews service", workers: 24, ms: 60, note: "the reviews team's service; slow, and reviews hardly change" },
+  ],
+  mustReach: { views: ["price", "stock", "reviews"] },
+  freshOnly: ["price", "stock"],
+  machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 5 }, cache: { capacity: 2000 } },
+  goals: { p99Ms: { views: 250 }, maxFailed: 0.001 },
+  budget: { machines: 6 },
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "250 page views a second.", traffic: { views: { rps: 250 } } },
+    { id: "peak", name: "Evening peak", hidden: false, what: "500 page views a second." },
+    { id: "slowreviews", name: "Reviews slow down", hidden: true, what: "The reviews service is twice as slow from 10 s to 20 s.", faults: [{ kind: "slow", target: "outside", node: "reviews", which: "all", atMs: 10_000, untilMs: 20_000, factor: 2 }], goals: { p99Ms: { views: 600 } } },
+    { id: "sale", name: "A flash sale", hidden: true, what: "Page views double to 1,000 a second from 10 s to 15 s.", traffic: { views: { steps: [{ atMs: 10_000, rps: 1000 }, { atMs: 15_000, rps: 500 }] } } },
+  ],
+  hints: [
+    "Run the peak. Your server calls four places one after another: how long does a page take if you add their times up?",
+    "The four answers don't depend on each other. Select an app server and set its calls to happen all at once: the page then waits only for the slowest.",
+    "The reviews service can't keep up with every page view on its own, and reviews hardly change. A cache in front of it answers most of them.",
+  ],
+  reference: () =>
+    build(
+      [
+        ...usersOf(productPage, "lb"),
+        lbOf("lb", "Load balancer", ids("app", 4)),
+        ...appsOf(productPage, 4, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "rcache" }], { parallel: true }),
+        dbOf(productPage, "db1", "Product database"),
+        cacheOf(productPage, "rcache", "Reviews cache", "reviews"),
+        ...outsideOf(productPage),
+      ],
+      { ...appRoles("app", 4), db1: "db" },
+    ),
+  lesson:
+    "A page that waits on several services is as slow as their sum if you call them in turn, and only as slow as the slowest if you call them at once. Cache what changes slowly, like reviews, and read what changes by the second, like price and stock, fresh.",
+  editorial: {
+    approach:
+      "The four answers don't depend on each other, so the app server asks for them all at once and waits only for the slowest. Reviews hardly change and their service is slow and small, so a cache sits in front of it. Price and stock change by the second, so they're read fresh. Then size the app servers, which hold a worker until the slowest answer is back.",
+    numbers: [
+      ["One after another", "About 4 + 5 + 20 + 30 + 60 ms on average, plus the trips between them. In the simulator the slowest 1% took about 290 ms, past the 250 ms limit."],
+      ["The reviews service", "24 at once ÷ 60 ms each = 400 a second, below the 500 page views a second at peak. Without a cache it falls over."],
+      ["App servers", "Each holds a worker for its own 4 ms plus the slowest call. In the simulator two failed the reviews slowdown and the sale, three failed the sale, and four passed everything."],
+    ],
+    design: [
+      "Users → a load balancer → four app servers, each set to make its calls all at once.",
+      "Each app server calls the product database, the price service, the stock service and a reviews cache, which asks the reviews service on a miss.",
+    ],
+    scenarios: {
+      slowreviews: "Reviews are twice as slow for 10 s. Cache misses take longer, so app servers hold their workers longer: it tests their headroom.",
+      sale: "Page views double to 1,000 a second for 5 s. It tests the app servers and the stock service's room.",
+    },
+    mistakes: [
+      "Calling the services one after another: the page waits for the sum of their times.",
+      "No reviews cache: the reviews service can't keep up, and most pages time out.",
+      "Caching price or stock: shoppers would see old prices and stock. The structure check rejects it.",
+    ],
+  },
+};
+
+export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage];
 
 export const problemById = (id: string | null | undefined): Problem | undefined => PROBLEMS.find((p) => p.id === id);

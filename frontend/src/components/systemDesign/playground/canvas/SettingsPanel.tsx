@@ -26,6 +26,11 @@ const FAULT_OPTIONS: { value: "none" | BlockFault; label: string }[] = [
   { value: "crash", label: "Crashes" },
   { value: "slow", label: `${SLOW_DB_FACTOR}× slower` },
 ];
+const BUDGET_OPTIONS = [
+  { value: "none", label: "No limit" },
+  { value: "0.1", label: "10%" },
+  { value: "0.2", label: "20%" },
+];
 const ON_OPTIONS: { value: NonNullable<CallSpec["on"]>; label: string }[] = [
   { value: "all", label: "Everything" },
   { value: "read", label: "Reads" },
@@ -68,8 +73,22 @@ function CallKnobs({ id, spec, onChange, lockTimeout }: { id: string; spec: Call
         shown={String(retries)}
         value={retries}
         range={LIMITS.retries}
-        onChange={(v) => onChange({ retry: v ? { max: v, baseMs: 50, capMs: 1000, jitter: true } : undefined }, `${id}-retries`)}
+        onChange={(v) => onChange({ retry: v ? { max: v, baseMs: 50, capMs: 1000, jitter: true, ...(spec.retry?.budget ? { budget: spec.retry.budget } : {}) } : undefined }, `${id}-retries`)}
       />
+      {spec.retry && (
+        <>
+          <Segmented
+            label="Retry budget"
+            value={spec.retry.budget ? String(spec.retry.budget) : "none"}
+            options={BUDGET_OPTIONS}
+            onChange={(v) => {
+              const { budget: _old, ...rest } = spec.retry!;
+              onChange({ retry: v === "none" ? rest : { ...rest, budget: Number(v) } }, `${id}-budget`);
+            }}
+          />
+          <p className="text-xs text-muted-foreground">A budget stops retrying once retries would be more than that share of the requests, so a struggling block isn't buried under them.</p>
+        </>
+      )}
     </>
   );
 }
@@ -110,6 +129,16 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
   const fault = cd.faults[node.id] ?? "none";
   const L = CANVAS_LIMITS;
   const id = `cv-${node.id}`;
+  if (locks?.fixed?.has(node.id) && node.kind === "service")
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-semibold text-foreground">{node.label ?? node.id}</p>
+        <p className="text-sm text-muted-foreground">
+          Run by someone else: {node.workers} requests at once, {node.service.meanMs} ms each on average, about {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} a second. Your design can send requests to it, but can't change or add to it.
+        </p>
+        <LockNote by={locks.by} />
+      </div>
+    );
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
@@ -142,6 +171,32 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
           <p className="text-xs text-muted-foreground">
             On its own it handles about {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. It waits for its calls before taking the next one.
           </p>
+          {(node.calls?.length ?? 0) > 1 && (
+            <Segmented
+              label="Its calls"
+              value={node.parallel ? "parallel" : "sequence"}
+              options={[
+                { value: "sequence", label: "One after another" },
+                { value: "parallel", label: "All at once" },
+              ]}
+              onChange={(v) => set({ parallel: v === "parallel" ? true : undefined }, "parallel")}
+            />
+          )}
+          <Segmented
+            label="Waiting line"
+            value={node.queueCap === undefined ? "none" : "limit"}
+            options={[
+              { value: "none", label: "No limit" },
+              { value: "limit", label: "A limit" },
+            ]}
+            onChange={(v) => set({ queueCap: v === "none" ? undefined : 100 }, "queuecap-mode")}
+          />
+          {node.queueCap !== undefined && (
+            <>
+              <Knob id={`${id}-queuecap`} label="Turn away beyond" shown={`${node.queueCap.toLocaleString()} waiting`} value={node.queueCap} range={L.queueCap} onChange={(v) => set({ queueCap: v }, "queuecap")} />
+              <p className="text-xs text-muted-foreground">Requests that arrive when this many are already waiting are turned away at once, instead of waiting until the user gives up.</p>
+            </>
+          )}
         </>
       )}
 

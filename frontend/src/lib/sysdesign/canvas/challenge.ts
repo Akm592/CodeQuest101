@@ -56,6 +56,8 @@ export interface CanvasLocks {
   cacheSize?: number;
   /** Palette blocks that can't be added here. */
   noAdd: Set<Preset>;
+  /** Blocks run by someone else (a problem's outside services): every setting is fixed. */
+  fixed?: Set<string>;
 }
 
 export function canvasLocks(ch: Challenge): CanvasLocks {

@@ -3,18 +3,84 @@ import { describe, expect, it } from "vitest";
 import { runSimulation } from "../engine/engine";
 import type { Design, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
-import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
-import { layered, PROBLEMS, problemById } from "./problems";
+import type { CanvasDesign } from "../canvas/model";
+import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
+import { appsOf, build, cacheOf, dbOf, layered, lbOf, outsideOf, PROBLEMS, problemById, queueOf, usersOf } from "./problems";
+import type { Problem } from "./types";
 
 const run = (d: Design, s: Scenario) => Promise.resolve(runSimulation(d, s));
+
+// ---------------------------------------------------------------------------
+// Traps: designs that look reasonable but fail, each with the scenarios it
+// must fail (median of the seeds). They pin the claims the worked solutions
+// make ("three app servers fail the rush"), so a recalibration can't quietly
+// turn one of them false. The first trap of each problem fails a sample.
+
+interface Trap {
+  name: string;
+  design: (p: Problem) => CanvasDesign;
+  fails: string[];
+  structure?: string;
+}
+
+const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+const apps = (n: number, extra: Record<string, "app" | "db"> = {}) => ({ ...Object.fromEntries(ids("app", n).map((id) => [id, "app" as const])), ...extra });
+const front = (p: Problem, n: number, policy?: "roundRobin") => [...usersOf(p, "lb"), lbOf("lb", "Load balancer", ids("app", n), policy)];
+
+const TRAPS: Record<string, Trap[]> = {
+  "url-shortener": [
+    { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["peak"] },
+    { name: "no retries", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "roundRobin" }), fails: ["crash"] },
+    { name: "two app servers", design: (p) => layered(p, { apps: 2, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["spike"] },
+  ],
+  "product-catalogue": [
+    { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["sale"] },
+    { name: "three app servers", design: (p) => layered(p, { apps: 3, cache: true, dbs: 1, writesViaCache: true }), fails: ["rush"] },
+    { name: "price changes that skip the cache", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1 }), fails: [], structure: "don't pass through Cache" },
+    { name: "writes spread over two databases", design: (p) => layered(p, { apps: 4, cache: true, dbs: 2, writesViaCache: true }), fails: [], structure: "Send every write to one database" },
+  ],
+  "signup-emails": [
+    { name: "the email sent inline", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "email" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["normal", "peak"] },
+    { name: "16 consumers", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "q" }]), dbOf(p, "db1", "Database"), queueOf("q", "Email queue", "email", 16, 1000), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["peak"] },
+    { name: "32 consumers", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "q" }]), dbOf(p, "db1", "Database"), queueOf("q", "Email queue", "email", 32, 1000), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["slow", "launch"] },
+    { name: "no email at all", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: [], structure: "never reach Email provider" },
+  ],
+  "login-sessions": [
+    { name: "no cache, two databases", design: (p) => build([...front(p, 3), ...appsOf(p, 3, [{ to: "dblb", on: "read" }, { to: "db1", on: "write" }]), lbOf("dblb", "Database balancer", ["db1", "db2"]), dbOf(p, "db1", "Primary"), dbOf(p, "db2", "Replica")], apps(3, { db1: "db", db2: "db" })), fails: ["peak"] },
+    { name: "a cache and one database", design: (p) => build([...front(p, 3), ...appsOf(p, 3, [{ to: "cache1", on: "read" }, { to: "db1", on: "write" }]), cacheOf(p, "cache1", "Cache", "db1"), dbOf(p, "db1", "Database")], apps(3, { db1: "db" })), fails: ["cachecrash"] },
+    { name: "two caches", design: (p) => build([...front(p, 3), ...appsOf(p, 3, [{ to: "clb", on: "read" }, { to: "db1", on: "write" }]), lbOf("clb", "Cache balancer", ["c1", "c2"]), cacheOf(p, "c1", "Cache 1", "db1"), cacheOf(p, "c2", "Cache 2", "db1"), dbOf(p, "db1", "Database")], apps(3, { db1: "db" })), fails: ["cachecrash"] },
+  ],
+  "search-autocomplete": [
+    { name: "no cache", design: (p) => build([...front(p, 4), ...appsOf(p, 4, [{ to: "db1" }]), dbOf(p, "db1", "Search index")], apps(4, { db1: "db" })), fails: ["peak"] },
+    { name: "round robin", design: (p) => build([...front(p, 4, "roundRobin"), ...appsOf(p, 4, [{ to: "c" }]), cacheOf(p, "c", "Cache", "db1"), dbOf(p, "db1", "Search index")], apps(4, { db1: "db" })), fails: ["slowapp"] },
+    { name: "three app servers", design: (p) => build([...front(p, 3), ...appsOf(p, 3, [{ to: "c" }]), cacheOf(p, "c", "Cache", "db1"), dbOf(p, "db1", "Search index")], apps(3, { db1: "db" })), fails: ["trend"] },
+  ],
+  "product-page": [
+    { name: "calls one after another", design: (p) => build([...front(p, 4), ...appsOf(p, 4, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "rc" }]), dbOf(p, "db1", "Product database"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(4, { db1: "db" })), fails: ["normal", "peak"] },
+    { name: "no reviews cache", design: (p) => build([...front(p, 4), ...appsOf(p, 4, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "reviews" }], { parallel: true }), dbOf(p, "db1", "Product database"), ...outsideOf(p)], apps(4, { db1: "db" })), fails: ["peak"] },
+    { name: "three app servers", design: (p) => build([...front(p, 3), ...appsOf(p, 3, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "rc" }], { parallel: true }), dbOf(p, "db1", "Product database"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(3, { db1: "db" })), fails: ["sale"] },
+    { name: "two app servers", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "rc" }], { parallel: true }), dbOf(p, "db1", "Product database"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["slowreviews", "sale"] },
+    { name: "a cache in front of stock", design: (p) => build([...front(p, 4), ...appsOf(p, 4, [{ to: "db1" }, { to: "price" }, { to: "sc" }, { to: "rc" }], { parallel: true }), dbOf(p, "db1", "Product database"), cacheOf(p, "sc", "Stock cache", "stock"), cacheOf(p, "rc", "Reviews cache", "reviews"), ...outsideOf(p)], apps(4, { db1: "db" })), fails: [], structure: "sits in front of Stock service" },
+  ],
+};
 
 describe("every problem keeps its promises", () => {
   for (const p of PROBLEMS) {
     describe(p.title, () => {
-      it("starts with only its users blocks, which can't run yet", () => {
+      it("starts with only its users blocks and outside services, which can't run yet", () => {
         const start = problemStart(p);
-        expect(start.design.nodes.map((n) => n.id)).toEqual(p.requests.map((r) => r.id));
+        expect(start.design.nodes.map((n) => n.id)).toEqual([...p.requests.map((r) => r.id), ...(p.outside ?? []).map((o) => o.id)]);
         expect(validateCanvas(start).length).toBeGreaterThan(0);
+      });
+
+      it("has a complete worked solution", () => {
+        const e = p.editorial;
+        expect(e.approach.length).toBeGreaterThan(50);
+        expect(e.numbers.length).toBeGreaterThan(0);
+        expect(e.design.length).toBeGreaterThan(0);
+        expect(e.mistakes.length).toBeGreaterThan(1);
+        for (const s of p.scenarios.filter((x) => x.hidden)) expect(e.scenarios[s.id], s.id).toBeTruthy();
+        expect(Object.keys(e.scenarios).every((id) => p.scenarios.some((s) => s.id === id && s.hidden))).toBe(true);
       });
 
       it("has the reference pass every scenario on every seed, within budget", async () => {
@@ -28,12 +94,21 @@ describe("every problem keeps its promises", () => {
         }
       }, 60_000);
 
-      it("fails a visible sample without a cache, so Run samples shows the problem", async () => {
-        const naive = layered(p, { apps: 4, cache: false, dbs: 1 });
-        const r = await gradeDesign(naive, p, "samples", run);
-        expect(r.scenarios.some((s) => !s.passed)).toBe(true);
-        expect(r.accepted).toBe(false);
-      }, 30_000);
+      it("fails a visible sample with the first naive design, so Run samples shows the problem", async () => {
+        const naive = TRAPS[p.id][0];
+        expect(p.scenarios.find((s) => s.id === naive.fails[0])?.hidden, naive.name).toBe(false);
+      });
+
+      for (const t of TRAPS[p.id]) {
+        it(`fails ${t.structure ? "the structure check" : t.fails.join(" and ")} with ${t.name}`, async () => {
+          const cd = enforceProblem(t.design(p), p);
+          if (t.structure) expect(structureProblems(cd, p).join(" ")).toContain(t.structure);
+          for (const id of t.fails) {
+            const r = await runScenario(cd, p, p.scenarios.find((s) => s.id === id)!, run);
+            expect({ trap: t.name, scenario: id, passed: r.passed }).toEqual({ trap: t.name, scenario: id, passed: false });
+          }
+        }, 60_000);
+      }
 
       it("has samples and hidden scenarios, and ids that are unique", () => {
         expect(p.scenarios.some((s) => !s.hidden)).toBe(true);
@@ -123,7 +198,7 @@ describe("product catalogue: price changes clear the cache", () => {
   };
 
   it("flags price changes that skip a cache serving views", () => {
-    const bypass = layered(p, { apps: 4, cache: true, dbs: 2 });
+    const bypass = layered(p, { apps: 4, cache: true, dbs: 1 });
     expect(structureProblems(bypass, p)).toEqual(["Price changes don't pass through Cache, so it keeps serving old copies: send them through every cache that serves reads."]);
     expect(structureProblems(p.reference(), p)).toEqual([]);
   });
@@ -147,5 +222,43 @@ describe("the median of the seeds", () => {
     const r = await runScenario(enforceProblem(p.reference(), p), p, sc, () => Promise.resolve(runs[i++]));
     // Ranked slowest-first: 90 ms is the middle, not 40 ms.
     expect(r.byRequest.redirects.p99).toBe(90);
+  }, 30_000);
+});
+
+describe("outside services", () => {
+  const p = problemById("product-page")!;
+
+  it("are fixed, can't be deleted and don't count towards the budget", () => {
+    const locks = problemLocks(p);
+    expect([...locks.fixed!]).toEqual(["price", "stock", "reviews"]);
+    for (const id of ["price", "stock", "reviews"]) expect(locks.undeletable.has(id)).toBe(true);
+    const ref = p.reference();
+    expect(problemMachines(ref, p)).toBe(6);
+    const tampered = { ...ref, design: { nodes: ref.design.nodes.map((n) => (n.id === "reviews" && n.kind === "service" ? { ...n, workers: 64, service: { kind: "exp" as const, meanMs: 1 }, calls: [{ to: "db1" }] } : n)) }, roles: { ...ref.roles, reviews: "db" as const } };
+    const held = enforceProblem(tampered, p);
+    expect(held.design.nodes.find((n) => n.id === "reviews")).toEqual({ id: "reviews", label: "Reviews service", kind: "service", workers: 24, service: { kind: "exp", meanMs: 60 }, calls: [] });
+    expect(held.roles?.reviews).toBeUndefined();
+  });
+
+  it("can be slowed by a scenario by name", () => {
+    const sc = p.scenarios.find((s) => s.id === "slowreviews")!;
+    expect(scenarioFor(p.reference(), sc, 1).scenario.faults).toEqual([{ node: "reviews", kind: "slow", atMs: 10_000, untilMs: 20_000, factor: 2 }]);
+  });
+
+  it("must be reached by every request that needs them, through every load balancer target", () => {
+    const ref = p.reference();
+    // App server 1 forgets the price service: pages it serves have no price.
+    const partial = { ...ref, design: { nodes: ref.design.nodes.map((n) => (n.id === "app1" && n.kind === "service" ? { ...n, calls: (n.calls ?? []).filter((c) => c.to !== "price") } : n)) } };
+    expect(structureProblems(partial, p)).toEqual(["Some page views never reach Price service, but every one must."]);
+  });
+});
+
+describe("queue goals", () => {
+  const p = problemById("signup-emails")!;
+
+  it("count lost and still-waiting messages, and the brief's numbers hold", async () => {
+    const r = await runScenario(enforceProblem(p.reference(), p), p, p.scenarios.find((s) => s.id === "slow")!, run);
+    expect(r.checks.map((c) => c.label)).toEqual(["Sign-ups p99", "Failed requests", "Emails lost", "Emails waiting at the end"]);
+    expect(r.queue).toEqual({ lost: 0, waitingAtEnd: 0 });
   }, 30_000);
 });

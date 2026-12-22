@@ -28,11 +28,27 @@ export interface MachineSpecs {
   cache: { capacity: number };
 }
 
-/** A failure in a scenario, aimed at the learner's own blocks by role. */
+/**
+ * A service the design calls but doesn't own: an email provider, a bank, a
+ * reviews service run by another team. It is on the canvas from the start,
+ * can't be deleted or upgraded, and doesn't count towards the budget.
+ */
+export interface OutsideService {
+  id: string;
+  label: string;
+  workers: number;
+  ms: number;
+  /** One line for the brief: who runs it and why it's slow. */
+  note: string;
+}
+
+/** A failure in a scenario, aimed at the learner's own blocks by role, or at one outside service. */
 export interface ScenarioFault {
   kind: "crash" | "slow";
-  /** "app": app servers, "db": databases, "cache": caches. */
-  target: "app" | "db" | "cache";
+  /** "app": app servers, "db": databases, "cache": caches, "outside": the outside service named by `node`. */
+  target: "app" | "db" | "cache" | "outside";
+  /** For "outside": the outside service's id. */
+  node?: string;
   /** One of them (the first by name), or all of them. */
   which: "one" | "all";
   atMs: number;
@@ -46,6 +62,27 @@ export interface Goals {
   p99Ms: Record<string, number>;
   /** Share of all requests that may fail. */
   maxFailed: number;
+  /**
+   * For problems with work done later through a queue: messages given up on
+   * (after every attempt failed) may not exceed `maxLost`, and at most
+   * `maxWaitingAtEnd` may still be waiting when the run ends, so the queue
+   * really catches up rather than hiding a backlog.
+   */
+  queue?: { maxLost: number; maxWaitingAtEnd: number; what: string };
+}
+
+/** The worked solution, shown once unlocked, with the reference design to load onto the canvas. */
+export interface Editorial {
+  /** The idea in two or three sentences. */
+  approach: string;
+  /** The capacity sums behind the design, as [what, working]. */
+  numbers: [string, string][];
+  /** Why each part of the design is there. */
+  design: string[];
+  /** What each hidden scenario tests, by scenario id. */
+  scenarios: Record<string, string>;
+  /** Answers that look right but fail, and why. */
+  mistakes: string[];
 }
 
 export interface ProblemScenario {
@@ -84,6 +121,15 @@ export interface Problem {
   reference: () => CanvasDesign;
   /** The lesson, shown once accepted. */
   lesson: string;
+  editorial: Editorial;
+  /** Services on the canvas from the start that the design must use but can't change. */
+  outside?: OutsideService[];
+  /** Outside services whose answers change too fast to cache: no cache may sit in front of them. */
+  freshOnly?: string[];
+  /** Request types that must reach these outside services, by request id: sign-ups must send an email. */
+  mustReach?: Record<string, string[]>;
+  /** The policy a new load balancer starts with. Default: least busy. */
+  lbDefault?: "roundRobin" | "random" | "leastOutstanding" | "powerOfTwo";
   /**
    * Writes change data that reads may have cached (a price, not a new link),
    * so every write must pass through each cache that serves reads, which
