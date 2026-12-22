@@ -32,6 +32,9 @@ const TRAPS: Record<string, Trap[]> = {
     { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["peak"] },
     { name: "no retries", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "roundRobin" }), fails: ["crash"] },
     { name: "two app servers", design: (p) => layered(p, { apps: 2, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["spike"] },
+    { name: "three app servers", design: (p) => layered(p, { apps: 3, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["spike", "crash"] },
+    { name: "least busy, with a retry", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "leastOutstanding", retries: 1 }), fails: ["crash"] },
+    { name: "best of two, with a retry", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "powerOfTwo", retries: 1 }), fails: ["crash"] },
   ],
   "product-catalogue": [
     { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["sale"] },
@@ -79,6 +82,7 @@ describe("every problem keeps its promises", () => {
         expect(e.numbers.length).toBeGreaterThan(0);
         expect(e.design.length).toBeGreaterThan(0);
         expect(e.mistakes.length).toBeGreaterThan(1);
+        expect(e.beyond.length).toBeGreaterThan(1);
         for (const s of p.scenarios.filter((x) => x.hidden)) expect(e.scenarios[s.id], s.id).toBeTruthy();
         expect(Object.keys(e.scenarios).every((id) => p.scenarios.some((s) => s.id === id && s.hidden))).toBe(true);
       });

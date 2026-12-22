@@ -83,6 +83,8 @@ export interface Editorial {
   scenarios: Record<string, string>;
   /** Answers that look right but fail, and why. */
   mistakes: string[];
+  /** What a real system also needs that the simulator doesn't model: what an interviewer would ask next. */
+  beyond: string[];
 }
 
 export interface ProblemScenario {

@@ -325,6 +325,24 @@ describe("components", () => {
     expect(r.nodes.cache.series.misses[50]).toBeGreaterThan(window(r.nodes.cache.series.misses, 20, 40));
   });
 
+  it("a write through a cache clears the stored copy only once the write has finished", () => {
+    // Writes take 2 s at the database, all arriving between 5 s and 5.1 s.
+    // Deleting first would make reads miss from 5 s, while the write is still
+    // in progress (and cache the old value again). Deleting after, they miss from 7 s.
+    const d: Design = {
+      nodes: [
+        { id: "readers", kind: "client", rps: 200, keys: { count: 1, skew: 0 }, call: { to: "cache", timeoutMs: 10_000 } },
+        { id: "writer", kind: "client", rps: 0, steps: [{ atMs: 5000, rps: 50 }, { atMs: 5100, rps: 0 }], writeShare: 1, keys: { count: 1, skew: 0 }, call: { to: "cache", timeoutMs: 10_000 } },
+        { id: "cache", kind: "cache", capacity: 10, policy: "lru", hitMs: 1, call: { to: "db" } },
+        { id: "db", kind: "service", workers: 1000, service: { kind: "fixed", meanMs: 2000 } },
+      ],
+    };
+    const r = runSimulation(d, { durationMs: 12_000, seed: 1, warmupMs: 0 });
+    expect(r.nodes.db.totals.arrivals).toBeGreaterThan(400); // the cold start, plus the misses after the write
+    expect(window(r.nodes.cache.series.misses, 3, 7)).toBe(0);
+    expect(window(r.nodes.cache.series.misses, 7, 9)).toBeGreaterThan(100);
+  });
+
   it("writes skip the cache's stored copy and only take the calls meant for writes", () => {
     const d: Design = {
       nodes: [

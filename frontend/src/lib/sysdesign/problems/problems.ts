@@ -54,7 +54,7 @@ export function layered(p: Problem, o: { apps: number; cache: boolean; dbs: numb
   const apps = Array.from({ length: o.apps }, (_, i) => `app${i + 1}`);
   const dbs = Array.from({ length: o.dbs }, (_, i) => `db${i + 1}`);
   const dbTarget = o.dbs > 1 ? "dblb" : "db1";
-  // A cache passes writes on to the database and deletes the old copy on the way.
+  // A cache passes writes on to the database, then deletes its old copy.
   const calls: CallSpec[] = !o.cache ? [{ to: dbTarget }] : o.writesViaCache ? [{ to: "cache1" }] : [{ to: "cache1", on: "read" }, { to: dbTarget, on: "write" }];
   const nodes: DesignNode[] = [
     ...users,
@@ -113,8 +113,9 @@ const urlShortener: Problem = {
       "Redirects outnumber new links 100 to 1, and a few links get most of the visits. So redirects ask a cache first and only misses reach the database, while new links go straight to the database. Then make the design survive a crashed app server: take turns between servers and let users retry once.",
     numbers: [
       ["One database", "8 queries at once ÷ 6 ms each ≈ 1,333 a second, but peak traffic is 2,020 a second. It can't answer every redirect itself."],
-      ["One app server", "A worker is busy for its own 3 ms plus about 2 ms asking the cache, so about 5 ms a redirect: 8 ÷ 5 ms ≈ 1,600 a second. The 3,000-a-second spike needs at least two; four leave room for a crash."],
-      ["The cache", "2,000 entries hold the 2% most popular of 100,000 links. Popularity is very uneven, so that small share answers most redirects."],
+      ["The cache", "2,000 entries hold the 2% most popular of 100,000 links. Popularity is very uneven, so in the simulator that small share answered about 57% of redirects, leaving the database about 870 misses plus 20 new links a second."],
+      ["One app server", "A worker is busy for its own 3 ms, about 2 ms at the cache, and on the 43% of redirects that miss, about 7 ms more waiting for the database: about 3 + 2 + 3 = 8 ms on average. So 8 workers ÷ 8 ms ≈ 1,000 a second per server."],
+      ["How many", "The 3,000-a-second spike needs at least three on paper, but three would run flat out and their lines grow: in the simulator three failed the spike and the crash. Four pass, at about 60% busy at the spike."],
     ],
     design: [
       "Users → a load balancer → four app servers.",
@@ -123,13 +124,19 @@ const urlShortener: Problem = {
     ],
     scenarios: {
       spike: "Redirects jump to 3,000 a second for 5 s. It tests that the app servers have headroom beyond the evening peak.",
-      crash: "One app server is down for 10 s, and the load balancer needs 3 s to notice. Without a retry, every request it gets in those 3 s fails, more than the 1% allowed.",
+      crash: "One app server is down for 10 s, and the load balancer needs 3 s to notice. Without a retry, every request it gets in those 3 s fails, more than the 1% allowed. The policy matters too: a crashed server answers at once with an error, so it looks like the least busy server and a least-busy balancer sends it more than its share. Round robin sends it only its quarter, and the retry lands on a healthy server.",
       bulk: "New links jump to 100 a second. Writes skip the cache, so this tests that the database has room for them on top of the cache misses.",
     },
     mistakes: [
       "No cache: the database runs out of room at the evening peak and requests time out.",
       "No retries: the crash scenario fails, because requests sent to the dead server before the health check have nowhere else to go.",
-      "Too few app servers: the evening peak passes, but the viral spike doesn't.",
+      "Least busy (or best of two) instead of round robin: the crashed server looks idle and attracts traffic. In the simulator, even with a retry, about 6% of requests failed with least busy and about 2% with best of two, against the 1% allowed.",
+      "Too few app servers: with two or three, the evening peak passes but the viral spike doesn't.",
+    ],
+    beyond: [
+      "Users retry new links as well as redirects. A redirect is safe to repeat, but a retried \"create link\" can make two short links. Real services send an idempotency key with each create, so a repeat returns the first answer.",
+      "Short codes must be unique: generate them from a counter or a random ID and check for clashes, rather than hashing the long link and hoping.",
+      "Real shorteners also put a CDN in front, so the most popular redirects never reach your servers at all.",
     ],
   },
 };
@@ -172,19 +179,20 @@ const productCatalogue: Problem = {
   ],
   reference: () => layered(productCatalogue, { apps: 4, cache: true, dbs: 1, writesViaCache: true }),
   lesson:
-    "Cache-aside with delete-on-write keeps prices correct while the cache still takes most reads. But every write empties a cached product, so heavy writes lower the hit rate: size the database for the reads that get through, and leave headroom for the rush.",
+    "Cache-aside with delete-on-write keeps prices fresh while the cache still takes most reads: write the database first, then delete the cached copy, and let a short expiry catch anything that slips through. Every write empties a cached product, so heavy writes lower the hit rate: size the database for the reads that get through, and leave headroom for the rush.",
   writesClearCache: true,
   editorial: {
     approach:
-      "Product views are read again and again, so a cache answers most of them. Price changes pass through the cache, which deletes the old copy before the write reaches the database: shoppers never see a stale price. Then size the app servers for the rush, not the average.",
+      "Product views are read again and again, so a cache answers most of them. A price change is written to the database first, then the cache deletes its old copy, so the next view fetches the new price. Then size the app servers for the rush, not the average.",
     numbers: [
       ["One database", "12 queries at once ÷ 12 ms each = 1,000 a second, below the 1,260 a second of the sale. Without a cache it falls over."],
-      ["One app server", "A worker is busy for its own 4 ms plus about 2 ms at the cache, more on a miss: roughly 1,300 a second at best. The rush brings 2,400 views a second."],
-      ["In the simulator", "Three app servers pass both samples but fail the rush; four pass every scenario."],
+      ["The cache", "In the simulator it answered about 69% of views at the sale. When prices change everywhere, every write deletes a product, and that drops to about 56%."],
+      ["One app server", "A worker is busy for its own 4 ms, about 2 ms at the cache, and on the 31% of views that miss, about 13 ms more for the database: about 4 + 2 + 4 = 10 ms on average. So 8 workers ÷ 10 ms ≈ 800 a second per server."],
+      ["How many", "The rush brings about 2,460 requests a second, so three servers would run flat out: in the simulator they passed both samples but failed the rush. Four pass every scenario, at about 70% busy in the rush."],
     ],
     design: [
       "Users → a load balancer → four app servers → one cache → one database.",
-      "Both views and price changes go through the cache: a view is answered from it or fetched on a miss, and a price change deletes that product from it and carries on to the database.",
+      "Both views and price changes go through the cache: a view is answered from it or fetched on a miss, and a price change goes on to the database, then deletes that product from the cache.",
     ],
     scenarios: {
       rush: "Views double to 2,400 a second. It tests that the app servers, which wait on the cache and database, have room for the peak.",
@@ -195,6 +203,12 @@ const productCatalogue: Problem = {
       "Sending price changes straight to the database: the cache keeps serving the old price. The structure check rejects it.",
       "Two databases behind a load balancer: writes would land on either one, which needs sharding or replication. Send every write to one database.",
       "Sizing the app servers for the sale instead of the rush.",
+      "Deleting the cached copy before writing the database: in the gap, a view can miss, read the old price and put it back in the cache, where it stays until the next change.",
+    ],
+    beyond: [
+      "Even writing first leaves a small race: a view that read the database just before the write can store the old price just after the delete. Real caches give every entry a short expiry (say a minute), so a stale price can't outlive it.",
+      "The simulator passes writes through the cache block. In real code the app server writes the database, then tells the cache to delete the key: the same order, two calls.",
+      "For prices shown at checkout, read the database rather than the cache: the price someone pays must be the current one.",
     ],
   },
 };
@@ -259,6 +273,11 @@ const signupEmails: Problem = {
       "Calling the provider from the app server: every sign-up waits for the email.",
       "Too few consumers: with 16 the queue fills up at the evening peak, and with 32 it is still clearing the slowdown's backlog when the run ends.",
       "A queue too small for the backlog: once it is full, new emails are turned away and those sign-ups fail.",
+    ],
+    beyond: [
+      "Saving the account and queuing the email are two steps: if the server crashes between them, the account exists and the email is lost. The usual fix is a transactional outbox: write the email into an outbox table in the same database transaction as the account, and let a separate worker move it to the queue.",
+      "Queues deliver at least once, so a consumer that crashes after sending but before acknowledging will send the email again. Give each email an ID the provider (or your own records) can use to skip repeats.",
+      "A message that keeps failing, such as a bad address, shouldn't block the rest: after a few attempts it goes to a dead-letter queue for someone to look at.",
     ],
   },
 };
@@ -335,6 +354,11 @@ const loginSessions: Problem = {
       "A second cache instead of a replica: the scenario takes the whole cache tier down, as a bad deploy would, so a second cache fails with the first.",
       "Spreading logins over both databases: writes must go to one primary.",
     ],
+    beyond: [
+      "A read replica runs slightly behind the primary. Straight after logging in, a page load can miss the cache, ask the replica before the new session has reached it, and show the user as logged out. Real systems write the new session into the cache at login, or read a just-written session from the primary.",
+      "Logging out, or revoking a stolen session, must delete it from the cache too, or it keeps working until it expires there.",
+      "When the cache comes back empty, thousands of page loads miss at once. Real caches warm up gradually or let only one request per key fetch from the database while the others wait for it.",
+    ],
   },
 };
 
@@ -380,8 +404,10 @@ const autocomplete: Problem = {
       "Answer common prefixes from a cache and the rest from the search index. Then watch the slowest answers: when one app server slows down, a load balancer taking turns keeps sending it its full share, and its waiting line sets your p99. Sending each request to the least busy server routes around it.",
     numbers: [
       ["The search index", "16 at once ÷ 8 ms each = 2,000 a second, below the 2,400 a second at peak."],
-      ["One app server", "Its own 3 ms plus about 2 ms at the cache: about 5 ms a suggestion, 8 ÷ 5 ms ≈ 1,600 a second. The 3,600-a-second trend needs at least three; in the simulator three still failed it and four passed."],
-      ["The slow server", "5× slower, its own work takes 15 ms, so it manages about 470 a second. Taking turns sends it a quarter of 2,400 = 600 a second: its line grows until requests time out."],
+      ["The cache", "In the simulator it answered about 75% of suggestions, leaving the index about 600 a second at the peak."],
+      ["One app server", "Its own 3 ms, about 2 ms at the cache, and on the 25% that miss, about 9 ms more for the index: about 3 + 2 + 2 = 7 ms on average. So 8 workers ÷ 7 ms ≈ 1,100 a second per server."],
+      ["How many", "The 3,600-a-second trend needs more than three running flat out: in the simulator three failed it and four passed."],
+      ["The slow server", "5× slower, its own work takes 15 ms, about 17 ms with the cache, so it manages about 470 a second. Taking turns sends it a quarter of 2,400 = 600 a second: its line grows until requests time out."],
     ],
     design: [
       "Users → a load balancer set to least busy → four app servers → one cache → the search index.",
@@ -394,6 +420,11 @@ const autocomplete: Problem = {
       "Keeping round robin, the policy a new load balancer starts with here: it passes both samples, then fails the slow server.",
       "No cache: the search index can't keep up at the peak, and nearly every request times out.",
       "Three app servers: they pass the samples but not the trend.",
+    ],
+    beyond: [
+      "Real autocomplete precomputes the top suggestions for every prefix (often in a trie) instead of searching on each keystroke, and refreshes them in the background.",
+      "The browser waits a moment after each keystroke before asking (debouncing) and cancels requests for prefixes the user has typed past, which cuts the traffic a lot.",
+      "For tight tail limits, some systems send a second copy of a slow request to another server and take whichever answers first (hedged requests). The simulator doesn't model that.",
     ],
   },
 };
@@ -455,9 +486,10 @@ const productPage: Problem = {
     approach:
       "The four answers don't depend on each other, so the app server asks for them all at once and waits only for the slowest. Reviews hardly change and their service is slow and small, so a cache sits in front of it. Price and stock change by the second, so they're read fresh. Then size the app servers, which hold a worker until the slowest answer is back.",
     numbers: [
-      ["One after another", "About 4 + 5 + 20 + 30 + 60 ms on average, plus the trips between them. In the simulator the slowest 1% took about 290 ms, past the 250 ms limit."],
-      ["The reviews service", "24 at once ÷ 60 ms each = 400 a second, below the 500 page views a second at peak. Without a cache it falls over."],
-      ["App servers", "Each holds a worker for its own 4 ms plus the slowest call. In the simulator two failed the reviews slowdown and the sale, three failed the sale, and four passed everything."],
+      ["One after another", "About 4 + 5 + 20 + 30 ms on average, plus 60 ms for reviews on the third of views that miss the cache, plus the trips between them. In the simulator the slowest 1% took about 290 ms, past the 250 ms limit."],
+      ["The reviews service", "24 at once ÷ 60 ms each = 400 a second, below the 500 page views a second at peak. In the simulator the cache answered about two thirds of views, leaving the service about 170 a second."],
+      ["One app server", "Each holds a worker for its own 4 ms plus the slowest of the four calls: about 55 ms on average in the simulator. So 16 workers ÷ 55 ms ≈ 290 pages a second per server."],
+      ["How many", "Two cover the 500-a-second peak, but not the 1,000-a-second sale: in the simulator two failed the reviews slowdown and the sale, three failed the sale, and four passed everything."],
     ],
     design: [
       "Users → a load balancer → four app servers, each set to make its calls all at once.",
@@ -471,6 +503,11 @@ const productPage: Problem = {
       "Calling the services one after another: the page waits for the sum of their times.",
       "No reviews cache: the reviews service can't keep up, and most pages time out.",
       "Caching price or stock: shoppers would see old prices and stock. The structure check rejects it.",
+    ],
+    beyond: [
+      "In the simulator, one failed call fails the whole page. Real pages give each call its own short timeout and show the page without the part that's missing: a product page without reviews is better than no page.",
+      "Calling services at once means the page is as slow as the slowest of them, so one service's bad moment hits every page. Teams agree on time limits for each service and watch the slowest 1%, not the average.",
+      "Real shops often do cache price and stock for a second or two. Here they are read fresh so the lesson stays clear: cache what changes slowly.",
     ],
   },
 };
