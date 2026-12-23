@@ -5,6 +5,7 @@ import { validateDesign } from "../engine/types";
 import { push, redo, startHistory, undo } from "./history";
 import {
   autoLayout,
+  openSpot,
   connect,
   connectionProblem,
   disconnect,
@@ -104,6 +105,18 @@ describe("canvas model", () => {
     expect(p.appServer1.x).toBe(p.appServer2.x);
     expect(p.appServer1.y).not.toBe(p.appServer2.y);
     expect(p.appServer1.x).toBeLessThan(p.database1.x);
+  });
+
+  it("puts a new block in the nearest free place, or to the right of the block it follows", () => {
+    const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < 208 && Math.abs(a.y - b.y) < 84;
+    expect(openSpot({}, { x: 103, y: 47 })).toEqual({ x: 100, y: 40 });
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (let i = 0; i < 150; i++) {
+      const p = openSpot(positions, { x: 300, y: 200 }, i % 2 === 0);
+      for (const q of Object.values(positions)) expect(overlaps(p, q)).toBe(false);
+      if (i % 2 === 0) expect(p.x).toBeGreaterThanOrEqual(300);
+      positions[`b${i}`] = p;
+    }
   });
 
   it("starts from v1's default design, which is valid", () => {

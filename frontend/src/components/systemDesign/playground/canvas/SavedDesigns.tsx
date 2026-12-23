@@ -1,5 +1,5 @@
-// Under the canvas: save the design to the account by name, and open, rename
-// or delete saved ones. Signed out, the Save button asks for an account.
+// The panel under the canvas's Save button: save the design to the account by
+// name, and open, rename or delete saved ones. Guests are asked for an account.
 
 import { FolderOpen, Loader2, Pencil, Save, Trash2 } from "lucide-react";
 import * as React from "react";
@@ -8,7 +8,7 @@ import type { CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
 import { createDesign, deleteDesign, fetchDesign, listDesigns, MAX_DESIGNS, MAX_NAME, renameDesign, saveError, updateDesign, type CanvasDoc, type SavedDesign } from "../../../../lib/sysdesign/canvas/saved";
 import { decodeCanvas } from "../../../../lib/sysdesign/canvas/share";
 import { C } from "../../../ml/colors";
-import { GuestSave } from "../../../progress/SavePrompt";
+import { AccountLinks } from "../../../progress/SavePrompt";
 import { Input } from "../../../ui/input";
 import { Surface } from "../../../ui/surface";
 import { toolBtn } from "./editorState";
@@ -71,12 +71,11 @@ export const SavedDesigns: React.FC<Props> = ({ account, c, empty, doc, onDoc, o
 
   if (!account)
     return (
-      <GuestSave
-        label="Save design"
-        text="Create a free account or log in to save this design. You can keep up to 50 and open them on any device."
-        note="Kept in this browser only for now."
-        onLeave={onLogin}
-      />
+      <div className="space-y-3">
+        <p className="text-sm leading-relaxed">Create a free account or log in to save this design. You can keep up to 50 and open them on any device.</p>
+        <AccountLinks onLeave={onLogin} />
+        <p className="text-xs text-muted-foreground">Kept in this browser only for now.</p>
+      </div>
     );
 
   const request = async (job: () => Promise<void>) => {
