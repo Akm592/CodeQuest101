@@ -38,7 +38,7 @@ export const cacheOf = (p: Problem, id: string, label: string, to: string): Desi
 
 export const queueOf = (id: string, label: string, to: string, consumers: number, capacity: number): DesignNode => ({ id, label, kind: "queue", capacity, consumers, call: { to } });
 
-export const outsideOf = (p: Problem): DesignNode[] => (p.outside ?? []).map((o) => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: { kind: "exp", meanMs: o.ms }, calls: [] }));
+export const outsideOf = (p: Problem): DesignNode[] => (p.outside ?? []).map((o) => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: o.cv ? { kind: "lognormal", meanMs: o.ms, cv: o.cv } : { kind: "exp", meanMs: o.ms }, calls: [] }));
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 const appRoles = (prefix: string, n: number) => Object.fromEntries(ids(prefix, n).map((id) => [id, "app" as const]));
@@ -512,6 +512,301 @@ const productPage: Problem = {
   },
 };
 
-export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage];
+const flashSale: Problem = {
+  id: "flash-sale-orders",
+  title: "Flash-sale orders",
+  difficulty: "medium",
+  brief:
+    "A shop's flash sale opens at a set time. Shoppers place orders and check on orders they've placed, and both need the database. When the sale opens, orders arrive twenty times faster than usual for a few seconds, far more than the database can write. Every order must be saved, but the shopper only needs to hear \"order received\" straight away: the order can be written moments later. Checking an order must stay fast throughout.",
+  facts: [
+    ["Order checks", "600/s"],
+    ["Orders", "100/s, 2,000/s as the sale opens"],
+    ["Orders lost", "none allowed"],
+    ["Budget", "4 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real sales see far more, but a burst many times the database's speed is the usual shape.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [
+    { id: "checks", label: "Order checks", rps: 600, op: "read", timeoutMs: 1000, keys: { count: 1_000_000, skew: 0 }, note: "shoppers checking an order" },
+    { id: "orders", label: "Orders", rps: 100, op: "write", timeoutMs: 2000, keys: { count: 1_000_000, skew: 0 }, note: "placing an order" },
+  ],
+  machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { checks: 100, orders: 100 }, maxFailed: 0.001, queue: { what: "Orders", maxLost: 0, maxWaitingAtEnd: 100 } },
+  budget: { machines: 4 },
+  scenarios: [
+    { id: "before", name: "Before the sale", hidden: false, what: "300 order checks and 30 orders a second.", traffic: { checks: { rps: 300 }, orders: { rps: 30 } } },
+    { id: "sale", name: "During the sale", hidden: false, what: "600 order checks and 100 orders a second." },
+    { id: "opens", name: "The sale opens", hidden: true, what: "Orders jump to 2,000 a second from 10 s to 15 s.", traffic: { orders: { steps: [{ atMs: 10_000, rps: 2000 }, { atMs: 15_000, rps: 100 }] } } },
+    { id: "long", name: "A longer opening", hidden: true, what: "Orders run at 1,200 a second from 10 s to 25 s.", traffic: { orders: { steps: [{ atMs: 10_000, rps: 1200 }, { atMs: 25_000, rps: 100 }] } } },
+  ],
+  hints: [
+    "Add up what the database does during the sale: order checks plus orders. Now imagine orders at 2,000 a second.",
+    "The shopper doesn't need the order written before hearing \"received\". Put orders on a queue: it answers at once, and its consumers write them to the database.",
+    "Consumers decide how hard the queue hits the database. Too few and the backlog never clears; too many and order checks wait behind the writes. Give the queue room for the whole backlog too.",
+  ],
+  reference: () =>
+    build(
+      [...usersOf(flashSale, "lb"), lbOf("lb", "Load balancer", ids("app", 2)), ...appsOf(flashSale, 2, [{ to: "db1", on: "read" }, { to: "orderq", on: "write" }]), queueOf("orderq", "Order queue", "db1", 16, 10_000), dbOf(flashSale, "db1", "Database")],
+      { ...appRoles("app", 2), db1: "db" },
+    ),
+  lesson:
+    "A queue turns a burst you can't handle into a steady stream you can: it answers at once and lets the database work through the backlog at its own pace. The number of consumers is the dial: enough to clear the backlog in time, few enough to leave the database room for everything else.",
+  editorial: {
+    approach:
+      "The shopper needs to hear \"received\", not to have the order written. So app servers put orders on a queue, which answers in about a millisecond, and the queue's consumers write them to the database at a pace it can take. Order checks go straight to the database, which keeps room for them because the consumers never flood it.",
+    numbers: [
+      ["The database", "16 queries at once ÷ 10 ms each = 1,600 a second. Order checks use about 600 of that. When the sale opens, 2,000 orders a second on top is far more than it has: written directly, 29% of all requests failed in the simulator."],
+      ["Consumers", "Each consumer writes one order at a time, about 100 a second. The database has room for about 1,000 orders a second beside the checks, so around 10 to 16 consumers use that room without taking it all."],
+      ["The backlog", "When the sale opens, 10,000 orders arrive in 5 s while about 1,000 a second are written, so thousands wait in the queue. It needs room for them: the default 1,000 and even 3,000 turned orders away in the simulator; 10,000 is plenty."],
+      ["In the simulator", "With 10 consumers or fewer, orders were still waiting at the end of the longer opening; 16 to 24 passed everything; with 32 or more the writes flooded the database and order checks' slowest 1% passed 200 ms."],
+    ],
+    design: [
+      "Users → a load balancer → two app servers. One can't take the opening burst on its own.",
+      "Order checks (reads) go straight to the database. Orders (writes) go to the order queue.",
+      "The order queue has 16 consumers and room for 10,000 orders, and writes them to the database.",
+    ],
+    scenarios: {
+      opens: "Orders jump to 2,000 a second for 5 s. It tests that orders go through a queue big enough for the backlog, and that the consumers don't flood the database.",
+      long: "Orders run at 1,200 a second for 15 s. The backlog grows the whole time, so it tests that the consumers write fast enough to clear it before the run ends.",
+    },
+    mistakes: [
+      "Writing orders straight to the database: fine during the sale, but when it opens the database falls behind and requests time out.",
+      "The queue's default size of 1,000: it fills when the sale opens and turns orders away.",
+      "Too few consumers: with 10 or fewer, the longer opening's backlog is still there at the end.",
+      "Too many consumers: with 32 or more, writes fill the database and order checks slow down, holding up the app servers too.",
+      "One app server: it can't take 2,000 orders a second on top of the checks.",
+    ],
+    beyond: [
+      "A shopper who checks an order straight after placing it may not find it yet: it's still in the queue. Real shops show \"processing\" for orders they've accepted but not yet written.",
+      "A flash sale has limited stock. Taking an order must reserve an item atomically (one row update or a counter in a fast store), or two shoppers buy the last one.",
+      "Queues deliver at least once, so a consumer may write the same order twice after a crash. Give each order an ID and write it so a repeat does nothing.",
+    ],
+  },
+};
+
+const foodDelivery: Problem = {
+  id: "food-delivery",
+  title: "Food delivery orders",
+  difficulty: "medium",
+  brief:
+    "Customers browse restaurants and menus, and place orders. An order is saved, then paid through an outside payment provider, and it's confirmed only once the payment goes through, so the customer waits for that answer. The provider usually takes a fraction of a second but sometimes slows to a crawl. When it does, orders can't be paid, but browsing must keep working.",
+  facts: [
+    ["Browsing at peak", "1,200/s"],
+    ["Orders at peak", "60/s"],
+    ["Payment provider", "about 200 ms per payment"],
+    ["Budget", "4 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Apps of this kind serve far more, but one slow outside service is the usual shape.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [
+    { id: "browse", label: "Browsing", rps: 1200, op: "read", timeoutMs: 1000, keys: { count: 20_000, skew: 1 }, note: "looking at restaurants and menus" },
+    { id: "orders", label: "Orders", rps: 60, op: "write", timeoutMs: 5000, keys: { count: 1_000_000, skew: 0 }, note: "placing and paying for an order" },
+  ],
+  outside: [{ id: "pay", label: "Payment provider", workers: 64, ms: 200, note: "a payment company's service; sometimes it slows right down" }],
+  mustReach: { orders: ["pay"] },
+  waitFor: ["pay"],
+  machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 6 }, cache: { capacity: 2000 } },
+  goals: { p99Ms: { browse: 100, orders: 1500 }, maxFailed: 0.001 },
+  budget: { machines: 4 },
+  scenarios: [
+    { id: "lunch", name: "Lunchtime", hidden: false, what: "600 people browsing and 30 orders a second.", traffic: { browse: { rps: 600 }, orders: { rps: 30 } } },
+    { id: "dinner", name: "Dinner peak", hidden: false, what: "1,200 people browsing and 60 orders a second." },
+    { id: "slowpay", name: "Payments crawl", hidden: true, what: "The payment provider is 20× slower from 10 s to 20 s. Orders may fail (up to 5% of all requests), but browsing must stay fast.", faults: [{ kind: "slow", target: "outside", node: "pay", which: "all", atMs: 10_000, untilMs: 20_000, factor: 20 }], goals: { maxFailed: 0.05, p99Ms: { browse: 100, orders: 20_000 } } },
+    { id: "rush", name: "A browsing rush", hidden: true, what: "Browsing doubles to 2,400 a second from 10 s to 15 s.", traffic: { browse: { steps: [{ atMs: 10_000, rps: 2400 }, { atMs: 15_000, rps: 1200 }] } } },
+  ],
+  hints: [
+    "Run the dinner peak and compare how long an order holds an app server's worker with how long a browse does.",
+    "Now imagine each payment taking 4 seconds. Orders hold workers far longer, and browsing waits behind them in the same line.",
+    "Give orders their own app servers behind their own load balancer, so a slow payment can only use up order workers. Connect each users block to its own load balancer.",
+  ],
+  reference: () =>
+    build(
+      [
+        ...usersOf(foodDelivery, "", { route: { browse: "browselb", orders: "orderlb" } }),
+        lbOf("browselb", "Browsing load balancer", ids("app", 2)),
+        lbOf("orderlb", "Order load balancer", ["ord1"]),
+        ...appsOf(foodDelivery, 2, [{ to: "db1" }]),
+        ...appsOf(foodDelivery, 1, [{ to: "db1" }, { to: "pay" }], { prefix: "ord", label: "Order server" }),
+        dbOf(foodDelivery, "db1", "Database"),
+        ...outsideOf(foodDelivery),
+      ],
+      { ...appRoles("app", 2), ord1: "app", db1: "db" },
+    ),
+  lesson:
+    "Keep work that waits on something slow apart from work that doesn't. With separate pools of servers (bulkheads, like a ship's watertight compartments), a slow payment provider fills only the order servers, and browsing never notices.",
+  editorial: {
+    approach:
+      "An app server's workers wait for whatever they call. A browse holds one for a few milliseconds; an order holds one for the whole payment. When payments crawl, orders hold every worker in a shared pool and browsing queues behind them. So give orders their own app server and load balancer: a slow provider can then only use up order workers.",
+    numbers: [
+      ["A browse", "About 4 ms on the app server plus about 6 ms at the database: one app server's 16 workers handle well over 1,000 a second."],
+      ["An order", "Saving it, then about 200 ms for the payment. 60 orders a second keep about 12 workers busy, most of one server."],
+      ["When payments crawl", "At 20× slower, a payment takes about 4 s. 60 orders a second would need 240 workers waiting at once, more than four app servers have. In a shared pool, browsing waits behind them: in the simulator 67% of all requests failed with four shared servers."],
+      ["Time limits don't save a shared pool", "With a time limit on the payment call (500 ms with a retry, or 1 s) a shared pool still failed in the simulator: 22% to 49% of requests, and browsing's slowest 1% passed 900 ms. The workers spend the slowdown waiting out time limits."],
+    ],
+    design: [
+      "Browsing users → a browsing load balancer → two app servers → the database. Two keep browsing fast in the rush.",
+      "Order users → an order load balancer → one order server, which saves the order in the database and then calls the payment provider.",
+      "No cache is needed: the database answers browsing in a few milliseconds.",
+    ],
+    scenarios: {
+      slowpay: "The payment provider is 20× slower for 10 s. Orders time out (about 3% of all requests in the simulator) but browsing must keep its 100 ms limit. It tests that orders have their own servers.",
+      rush: "Browsing doubles to 2,400 a second for 5 s. It tests that the browsing servers have room: one alone falls behind.",
+    },
+    mistakes: [
+      "One pool of app servers for both: it passes both samples, then browsing fails with the payments.",
+      "A shorter time limit on the payment call instead of separate servers: browsing still fails, as the numbers above show.",
+      "Putting payments on a queue to answer at once: the customer would be told the order is placed before knowing it's paid. The structure check rejects it.",
+    ],
+    beyond: [
+      "Real apps also stop calling a provider that's failing (a circuit breaker) and tell the customer at once, instead of making each order wait for its time limit.",
+      "Retrying a payment can charge twice. Payment providers accept an idempotency key with each charge, so a retry returns the first result.",
+      "Many apps offer a second payment provider and switch to it when the first is slow, or let the customer pick another method.",
+    ],
+  },
+};
+
+const tatkalBooking: Problem = {
+  id: "tatkal-booking",
+  title: "Tatkal-style ticket booking",
+  difficulty: "hard",
+  brief:
+    "Tickets for tomorrow's trains go on sale at 10:00 sharp, and for those first seconds far more people try to book than the booking servers can handle. No design within the budget serves everyone. The people who get through must be booked quickly, and the rest should hear \"try again\" at once, not wait until their app gives up.",
+  facts: [
+    ["Bookings, busy morning", "1,500/s"],
+    ["At 10:00", "10,000/s for 10 s"],
+    ["One booking server", "about 800 bookings/s"],
+    ["Budget", "4 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real ticket rushes are bigger, but demand many times capacity for a few seconds is the real shape.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [{ id: "book", label: "Bookings", rps: 1500, op: "write", timeoutMs: 3000, keys: { count: 100_000, skew: 0 }, note: "trying to book a ticket" }],
+  machines: { appServer: { workers: 16, ms: 20 }, database: { workers: 32, ms: 4 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { book: 300 }, maxFailed: 0.001 },
+  budget: { machines: 4 },
+  scenarios: [
+    { id: "quiet", name: "A quiet morning", hidden: false, what: "300 bookings a second.", traffic: { book: { rps: 300 } } },
+    { id: "busy", name: "A busy morning", hidden: false, what: "1,500 bookings a second." },
+    { id: "rush", name: "The 10:00 rush", hidden: true, what: "Bookings jump to 10,000 a second from 10 s to 20 s. Up to 75% of requests may be turned away, but those served must be quick (p99 under 500 ms).", traffic: { book: { steps: [{ atMs: 10_000, rps: 10_000 }, { atMs: 20_000, rps: 1500 }] } }, goals: { maxFailed: 0.75, p99Ms: { book: 500 } } },
+    { id: "rushslow", name: "The rush, with a slow server", hidden: true, what: "The 10:00 rush, with one booking server 4× slower throughout it. The same limits apply.", traffic: { book: { steps: [{ atMs: 10_000, rps: 10_000 }, { atMs: 20_000, rps: 1500 }] } }, faults: [{ kind: "slow", target: "app", which: "one", atMs: 10_000, untilMs: 20_000, factor: 4 }], goals: { maxFailed: 0.75, p99Ms: { book: 500 } } },
+  ],
+  hints: [
+    "One booking server handles about 800 bookings a second. At 10,000 a second, where do the rest wait, and for how long?",
+    "A request that waits 3 seconds and then fails is worse than one turned away at once: the server still does its work after the user has gone. Select an app server and give its waiting line a limit.",
+    "Size the limit in time: a server that finishes about 800 a second clears 30 waiting in about 40 ms. Leave room for a server that slows down.",
+  ],
+  reference: () =>
+    build(
+      [...usersOf(tatkalBooking, "lb"), lbOf("lb", "Load balancer", ids("app", 3)), ...appsOf(tatkalBooking, 3, [{ to: "db1" }], { label: "Booking server" }).map((n) => ({ ...n, queueCap: 30 }) as DesignNode), dbOf(tatkalBooking, "db1", "Database")],
+      { ...appRoles("app", 3), db1: "db" },
+    ),
+  lesson:
+    "When demand is beyond any design, decide who gets served. A short waiting line with fast rejections keeps servers doing useful work; an endless one makes everyone wait and time out, while the servers work for people who have already gone.",
+  editorial: {
+    approach:
+      "Three booking servers handle about 2,400 bookings a second; at 10:00, 10,000 arrive. Most can't be served by any design within the budget, so the question is how they fail. Give each server's waiting line a short limit: beyond it, a request is turned away at once, and those let in are served in milliseconds.",
+    numbers: [
+      ["One booking server", "16 workers ÷ 20 ms each = 800 bookings a second. The busy morning's 1,500 a second needs at least two; two run at 94% and failed the sample in the simulator, three run at about 60%."],
+      ["The rush", "10,000 a second against about 2,400: roughly three in four must be turned away. Over the whole run that's about 64% of requests, under the 75% allowed."],
+      ["With no limit", "The line grows by over 7,000 a second. Everyone waits past 3 s and gives up, and the servers keep working on requests nobody is waiting for. In the simulator 86% failed and the slowest 1% of those served took almost 3 s."],
+      ["Sizing the limit", "A server clears its line at about 800 a second, so a limit of 30 means about 40 ms of waiting, and about 150 ms on a server 4× slower. In the simulator limits up to 50 passed both rush scenarios; 100 passed the first but not the slow server (672 ms); 300 or more failed both."],
+    ],
+    design: [
+      "Users → a load balancer → three booking servers → the database.",
+      "Each booking server turns requests away once 30 are waiting.",
+    ],
+    scenarios: {
+      rush: "Bookings jump to 10,000 a second for 10 s. It tests that the servers turn the excess away at once instead of letting everyone wait.",
+      rushslow: "The same rush with one server 4× slower. Its line drains four times more slowly, so it tests that the limit is small enough even for a slow server.",
+    },
+    mistakes: [
+      "No waiting-line limit: it passes both samples, then almost every booking in the rush times out.",
+      "A limit that's too big: 300 waiting at 800 a second is almost 400 ms of waiting, too slow even with every server healthy.",
+      "Two booking servers: they can't keep up with the busy morning.",
+    ],
+    beyond: [
+      "Real booking sites often put people in a virtual waiting room before the rush and let them in at the rate the servers can take, so being turned away doesn't send everyone straight back.",
+      "Two people mustn't get the same seat. Booking must take a seat atomically, for example by locking the row or decrementing a counter in one step, and that store becomes the real bottleneck.",
+      "People turned away try again. Clients should wait a random, growing time before each retry, and sites limit how often each account may try, which also slows down booking bots.",
+    ],
+  },
+};
+
+const BANK_RETRY = { timeoutMs: 150, retry: { max: 2, baseMs: 50, capMs: 1000, jitter: true, budget: 0.1 } } as const;
+
+const paymentSwitch: Problem = {
+  id: "payment-switch",
+  title: "UPI-style payment switch",
+  difficulty: "hard",
+  brief:
+    "A payment switch sits between payment apps and banks. Each payment asks the payer's bank to take the money out, then the payee's bank to put it in, and the switch records it. Banks usually answer in tens of milliseconds, but a few answers take far longer, and now and then a bank slows right down for a few seconds. The switch must keep payments quick without burying a struggling bank in retries.",
+  facts: [
+    ["Payments at peak", "600/s"],
+    ["Payer's bank", "room for about 1,000/s"],
+    ["Slowest 1% (p99)", "under 400 ms"],
+    ["Budget", "4 machines"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real switches handle far more, between many banks; the shape of slow tails and slow banks is the real one.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [{ id: "pay", label: "Payments", rps: 600, op: "write", timeoutMs: 2000, keys: { count: 1_000_000, skew: 0 }, note: "one person paying another" }],
+  outside: [
+    { id: "payer", label: "Payer's bank", workers: 40, ms: 40, cv: 3, note: "most answers are quick, but about 1 in 50 takes over 300 ms" },
+    { id: "payee", label: "Payee's bank", workers: 48, ms: 30, cv: 3, note: "the same uneven answer times, with more room" },
+  ],
+  mustReach: { pay: ["payer", "payee"] },
+  waitFor: ["payer", "payee"],
+  machines: { appServer: { workers: 64, ms: 2 }, database: { workers: 16, ms: 4 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { pay: 400 }, maxFailed: 0.001 },
+  budget: { machines: 4 },
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "300 payments a second.", traffic: { pay: { rps: 300 } } },
+    { id: "peak", name: "Evening peak", hidden: false, what: "600 payments a second." },
+    { id: "payerslow", name: "The payer's bank slows down", hidden: true, what: "The payer's bank is 3× slower from 10 s to 15 s. Payments it can't answer may fail (up to 35% of the run), but the switch must recover when the bank does.", faults: [{ kind: "slow", target: "outside", node: "payer", which: "all", atMs: 10_000, untilMs: 15_000, factor: 3 }], goals: { maxFailed: 0.35, p99Ms: { pay: 1500 } } },
+    { id: "payeeslow", name: "The payee's bank slows down", hidden: true, what: "The payee's bank is 4× slower from 10 s to 15 s. The same limits apply.", faults: [{ kind: "slow", target: "outside", node: "payee", which: "all", atMs: 10_000, untilMs: 15_000, factor: 4 }], goals: { maxFailed: 0.35, p99Ms: { pay: 1500 } } },
+  ],
+  hints: [
+    "Run the peak. Without a time limit, the banks' slowest answers set your slowest 1%. Select the line from an app server to a bank.",
+    "Give each bank call a short time limit and retry it: a second try is usually quick. Check how many retries it takes to stay under 0.1% failed.",
+    "When a bank slows down, every call times out and every retry adds to its load, so it may never catch up. A retry budget lets retries be only a share of the traffic.",
+  ],
+  reference: () =>
+    build(
+      [...usersOf(paymentSwitch, "lb"), lbOf("lb", "Load balancer", ids("app", 2)), ...appsOf(paymentSwitch, 2, [{ to: "payer", ...BANK_RETRY }, { to: "payee", ...BANK_RETRY }, { to: "db1" }], { label: "Switch server" }), dbOf(paymentSwitch, "db1", "Payment records"), ...outsideOf(paymentSwitch)],
+      { ...appRoles("app", 2), db1: "db" },
+    ),
+  lesson:
+    "Retries rescue the slow tail but can sink a struggling service. When everything times out, each retry is more load on the one machine already behind, and it may stay behind even after the cause has gone: a metastable failure. Time limits keep payments quick; a retry budget stops retries becoming the outage.",
+  editorial: {
+    approach:
+      "Each bank call gets a short time limit: a slow answer is abandoned and asked again, and the second try is usually quick. That keeps the slowest 1% low. But when a bank slows down, every call times out and is retried, piling more work on that bank. A retry budget lets retries be at most about a tenth of the traffic, so the bank catches up as soon as it recovers.",
+    numbers: [
+      ["The banks' slow tail", "A bank answers in about 40 ms on average, but about 1 answer in 20 takes over 150 ms and 1 in 50 over 300 ms. Waiting for every answer, the slowest 1% of payments took about 600 ms in the simulator, past the 400 ms limit."],
+      ["Time limit and retries", "At a 150 ms limit, about 5% of calls are retried. With one retry, 0.4% of payments still failed (both tries slow); with two, none did. A 100 ms limit retried too many and 0.5% failed."],
+      ["The payer's bank's room", "40 at once ÷ 40 ms = 1,000 a second, against 600 payments plus retries. At 3× slower it manages about 330 a second: every call times out."],
+      ["Without a budget", "Each payment then tries the bank three times, so the bank is asked for up to 1,800 a second. It falls far behind and stays there after it recovers: in the simulator 73% of the run's payments failed. With a 10% budget, 29% failed, roughly the slowdown alone, and the switch recovered at once."],
+    ],
+    design: [
+      "Users → a load balancer → two switch servers. One alone has too few workers when a bank slows: they all wait on it.",
+      "Each switch server calls the payer's bank, then the payee's bank, then records the payment.",
+      "Each bank call has a 150 ms time limit, two retries, and a 10% retry budget.",
+    ],
+    scenarios: {
+      payerslow: "The payer's bank is 3× slower for 5 s. It tests that retries stop growing when everything is failing, so the bank recovers when it speeds up again.",
+      payeeslow: "The payee's bank is 4× slower for 5 s. It has more room, but plain retries still overwhelm it: the slowest 1% passed 1.9 s in the simulator.",
+    },
+    mistakes: [
+      "No time limit on the bank calls: the slow tail sets the slowest 1%.",
+      "A time limit with one retry: rare double-slow answers fail 0.4% of payments, more than the 0.1% allowed.",
+      "Retries without a budget: they pass both samples, then turn a 5-second slowdown into an outage.",
+      "One switch server: when a bank slows, all its workers wait on that bank.",
+    ],
+    beyond: [
+      "Retrying a debit is only safe if the bank recognises the repeat. Real switches give every payment a unique transaction ID that each bank uses to ignore duplicates.",
+      "After a time limit the payment's real outcome is unknown: the bank may have taken the money. Real systems check the status with the bank, and reverse a debit if the credit never happens, rather than just reporting failure.",
+      "Real switches also watch each bank's success rate and stop sending to one that's failing (a circuit breaker), telling users at once that the bank is down.",
+    ],
+  },
+};
+
+export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch];
 
 export const problemById = (id: string | null | undefined): Problem | undefined => PROBLEMS.find((p) => p.id === id);

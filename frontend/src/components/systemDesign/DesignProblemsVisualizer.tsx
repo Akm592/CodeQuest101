@@ -1,4 +1,4 @@
-// Design Problems (beta): system design as practice problems. Each problem is
+// Design Problems: system design as practice problems. Each problem is
 // a brief with fixed traffic; the learner designs the system from an empty
 // canvas, and the request simulator grades it against sample and hidden
 // scenarios, a machine budget and structure checks. The list shows when no
@@ -11,7 +11,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { statusOf, type ProblemStatus } from "../../lib/sysdesign/problems/progress";
 import { PROBLEMS, problemById } from "../../lib/sysdesign/problems/problems";
 import { Surface } from "../ui/surface";
-import { BetaTag, DifficultyTag, StatusTag } from "./problems/tags";
+import type { Problem } from "../../lib/sysdesign/problems/types";
+import { cn } from "../../lib/utils";
+import { DifficultyTag, StatusTag } from "./problems/tags";
 
 const ProblemWorkspace = React.lazy(() => import("./problems/ProblemWorkspace"));
 
@@ -22,25 +24,44 @@ const ProblemList: React.FC = () => {
     setStatus(Object.fromEntries(PROBLEMS.map((p) => [p.id, statusOf(p.id)])));
   }, []);
   const solved = PROBLEMS.filter((p) => status[p.id] === "accepted").length;
+  const [level, setLevel] = React.useState<Problem["difficulty"] | "all">("all");
+  const levels = [
+    { value: "all", label: "All", count: PROBLEMS.length },
+    ...(["easy", "medium", "hard"] as const).map((d) => ({ value: d, label: d[0].toUpperCase() + d.slice(1), count: PROBLEMS.filter((p) => p.difficulty === d).length })),
+  ] as const;
+  const shown = PROBLEMS.map((p, i) => ({ p, n: i + 1 })).filter(({ p }) => level === "all" || p.difficulty === level);
   return (
     <div className="space-y-5">
       <div className="space-y-2">
-        <p className="flex items-center gap-2">
-          <BetaTag />
-          <span className="text-xs text-muted-foreground">
-            {solved} of {PROBLEMS.length} accepted
-          </span>
+        <p className="text-xs text-muted-foreground">
+          {solved} of {PROBLEMS.length} accepted
         </p>
         <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
           Each problem gives you a brief and its traffic. Design the system from an empty canvas, run the sample scenarios, then submit: hidden scenarios test it against spikes and failures. The simulator decides whether it's accepted.
         </p>
       </div>
+      <div role="group" aria-label="Show problems by difficulty" className="flex flex-wrap gap-2">
+        {levels.map((l) => (
+          <button
+            key={l.value}
+            type="button"
+            aria-pressed={level === l.value}
+            onClick={() => setLevel(l.value)}
+            className={cn(
+              "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm transition-colors",
+              level === l.value ? "border-primary bg-primary/10 font-semibold text-foreground" : "border-ink/[0.1] text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {l.label} <span className="text-xs font-normal text-muted-foreground">{l.count}</span>
+          </button>
+        ))}
+      </div>
       <ul className="grid gap-3 md:grid-cols-2">
-        {PROBLEMS.map((p, i) => (
+        {shown.map(({ p, n }) => (
           <li key={p.id}>
             <Surface variant="card" radius="2xl" className="flex h-full flex-col gap-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-muted-foreground">{i + 1}.</span>
+                <span className="font-mono text-xs text-muted-foreground">{n}.</span>
                 <h2 className="text-base font-semibold text-foreground">{p.title}</h2>
                 <DifficultyTag d={p.difficulty} />
                 <StatusTag status={status[p.id]} />

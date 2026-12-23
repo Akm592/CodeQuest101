@@ -294,7 +294,6 @@ const Lab: React.FC<{ viz: Visualization }> = ({ viz }) => (
 const PracticeCard: React.FC<{ viz: Visualization }> = ({ viz }) => (
   <div className="rounded-3xl border border-secondary-bright/50 p-5 sm:p-7">
     <div className="flex max-w-3xl flex-col gap-3.5">
-      <Chip className={cn("self-start uppercase", SD_TONE.lab.text, SD_TONE.lab.border, SD_TONE.lab.soft)}>Beta</Chip>
       <h4 className="text-xl font-bold leading-tight">{viz.title}</h4>
       <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">{viz.description}</p>
       <Link
@@ -353,7 +352,7 @@ export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }
                   <span className="flex items-center gap-2.5">
                     {g.key === "blocks" && <span className={cn("font-mono text-sm", tone.text)}>{String(i + 1).padStart(2, "0")}</span>}
                     <span className="min-w-0 flex-1 text-sm font-semibold">{viz.title}</span>
-                    {viz.key === "designProblems" ? <Chip className={cn("uppercase", tone.text, tone.border)}>Beta</Chip> : <Chip className="border-ink/[0.12] text-muted-foreground">{viz.level}</Chip>}
+                    <Chip className="border-ink/[0.12] text-muted-foreground">{viz.level}</Chip>
                   </span>
                   {PRACTICE_NOTE[viz.key] && <span className="text-xs text-muted-foreground">{PRACTICE_NOTE[viz.key]}</span>}
                 </Link>
