@@ -6,6 +6,7 @@ import {
   useNavigate
 } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
+import ProgressSync from "./components/progress/ProgressSync";
 import { warmBackend } from "./lib/api";
 import HomePage from "./components/HomePage";
 import { LoginPage } from "./components/Auth/Login";
@@ -256,6 +257,7 @@ function App() {
           <>
             <Seo />
             <ScrollToHash />
+            <ProgressSync />
             <Routes>
               {/* Public routes */}
               <Route path="/" element={<HomePage />} />

@@ -6,8 +6,11 @@
 
 import { ArrowRight } from "lucide-react";
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
+import { useAuth } from "../../contexts/AuthContext";
+import { onProgressChange, useProgressReady } from "../../lib/progress/account";
+import { loginHref } from "../../lib/returnTo";
 import { statusOf, type ProblemStatus } from "../../lib/sysdesign/problems/progress";
 import { PROBLEMS, problemById } from "../../lib/sysdesign/problems/problems";
 import { Surface } from "../ui/surface";
@@ -17,11 +20,45 @@ import { DifficultyTag, StatusTag } from "./problems/tags";
 
 const ProblemWorkspace = React.lazy(() => import("./problems/ProblemWorkspace"));
 
+const loading = (text: string) => <p className="p-8 text-center text-sm text-muted-foreground">{text}</p>;
+
+/** The workspace opens once saved progress has loaded, so it starts from the right draft. */
+const ProblemPage: React.FC<{ p: Problem }> = ({ p }) => {
+  const ready = useProgressReady();
+  if (!ready) return loading("Loading your progress…");
+  return (
+    <React.Suspense fallback={loading("Loading the problem…")}>
+      <ProblemWorkspace p={p} />
+    </React.Suspense>
+  );
+};
+
+/** Where progress is kept: shown once auth has loaded, so the prerendered page matches the first render. */
+const SavedWhere: React.FC = () => {
+  const { user, isLoading } = useAuth();
+  const { pathname, search } = useLocation();
+  if (isLoading) return null;
+  return user ? (
+    <> · Saved to your account</>
+  ) : (
+    <>
+      {" "}
+      · Saved in this browser only.{" "}
+      <Link to={loginHref(pathname + search)} className="font-medium text-primary underline-offset-2 hover:underline">
+        Log in
+      </Link>{" "}
+      to keep it on any device.
+    </>
+  );
+};
+
 const ProblemList: React.FC = () => {
-  // Progress lives in this browser: read it after the first render, so the prerendered page and the first client render match.
+  // Progress is read from this browser (the account's copy when signed in): read it after the first render, so the prerendered page and the first client render match.
   const [status, setStatus] = React.useState<Record<string, ProblemStatus | undefined>>({});
   React.useEffect(() => {
-    setStatus(Object.fromEntries(PROBLEMS.map((p) => [p.id, statusOf(p.id)])));
+    const load = () => setStatus(Object.fromEntries(PROBLEMS.map((p) => [p.id, statusOf(p.id)])));
+    load();
+    return onProgressChange(load);
   }, []);
   const solved = PROBLEMS.filter((p) => status[p.id] === "accepted").length;
   const [level, setLevel] = React.useState<Problem["difficulty"] | "all">("all");
@@ -35,6 +72,7 @@ const ProblemList: React.FC = () => {
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">
           {solved} of {PROBLEMS.length} accepted
+          <SavedWhere />
         </p>
         <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
           Each problem gives you a brief and its traffic. Design the system from an empty canvas, run the sample scenarios, then submit: hidden scenarios test it against spikes and failures. The simulator decides whether it's accepted.
@@ -93,9 +131,7 @@ const DesignProblemsVisualizer: React.FC = () => {
   }, [problem]);
   if (!problem) return <ProblemList />;
   return (
-    <React.Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading the problem…</p>}>
-      <ProblemWorkspace p={problem} />
-    </React.Suspense>
+    <ProblemPage p={problem} />
   );
 };
 

@@ -3,6 +3,7 @@ import { Navigate, Link } from "react-router-dom"; // Added Link
 import { useAuth } from "../../contexts/AuthContext"; // Adjust path if needed
 import { supabase } from "../../lib/supabaseClient"; // Adjust path if needed
 import { Loader2, AlertTriangle } from "lucide-react"; // Added Icons
+import { returnPath } from "../../lib/returnTo";
 
 export const AuthCallback = () => {
   const { user, isLoading, setIsLoading } = useAuth(); // Assuming setIsLoading is available
@@ -67,7 +68,7 @@ export const AuthCallback = () => {
 
   // User successfully authenticated and loaded
   if (user) {
-      return <Navigate to="/chat" replace />; // Navigate to the main app page
+      return <Navigate to={returnPath()} replace />;
   }
 
   // Authentication failed or no user found after processing

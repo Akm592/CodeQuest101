@@ -96,3 +96,28 @@ denied* on both tables; each user sees exactly one session and only their own
 messages; cross-user reads return `0`; cross-user inserts raise
 `new row violates row-level security policy`; and deleting a session cascades to its
 messages.
+
+## Learning progress (`0003_learning_progress.sql`)
+
+Adds three tables the browser reads and writes directly with the user's own JWT:
+`saved_designs` (named playground designs), `problem_progress` (Design Problems
+status and draft) and `study_progress` (topics marked as done). Each row belongs to
+one user; RLS lets users read and change only their own rows, and `anon` gets nothing.
+The database also caps sizes and rows per user, and keeps an accepted problem
+accepted. No backend change is needed.
+
+Apply it like the others (SQL Editor -> paste -> Run; it is safe to re-run). Until it
+is applied, signed-in users' progress simply stays in their browser and is pushed
+once the tables exist.
+
+To verify it locally, after the stub and the earlier migrations:
+
+```bash
+psql -h /tmp/cqpg -p 55432 -U codequest -d postgres -f supabase/migrations/0003_learning_progress.sql
+psql -h /tmp/cqpg -p 55432 -U codequest -d postgres -f supabase/verify_progress_rls.sql
+```
+
+Each line of `verify_progress_rls.sql`'s output says what it must show: `anon` is
+denied on all three tables, each user sees only their own rows, cross-user writes fail
+or affect 0 rows, a downgrade from accepted stays accepted, bad ids and oversized
+designs are refused, and the 51st saved design hits the row limit.
