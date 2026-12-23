@@ -12,6 +12,7 @@ import { cancelRuns } from "../../../lib/sysdesign/engine/background";
 import { bottleneckOf, diagnoseCanvas } from "../../../lib/sysdesign/canvas/challenge";
 import { validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
+import { onProgressChange } from "../../../lib/progress/account";
 import { clearDraft, loadDraft, recordSubmit, saveDraft, statusOf } from "../../../lib/sysdesign/problems/progress";
 import type { Problem } from "../../../lib/sysdesign/problems/types";
 import { ms, pct } from "../../../lib/sysdesign/playground/evaluate";
@@ -286,8 +287,15 @@ function Workspace({ p }: { p: Problem }) {
   const token = React.useRef(0);
   const clearIssues = React.useCallback(() => setIssues([]), []);
 
-  // Keep the draft in this browser, a moment after the last change.
+  // Signing in can bring an accepted status from the account.
+  React.useEffect(() => onProgressChange(() => setStatus(statusOf(p.id))), [p.id]);
+
+  // Keep the draft (in this browser, and in the account when signed in), a
+  // moment after the last change. Opening the problem is not a change: saving
+  // then would make an untouched start design look newer than the account's draft.
+  const opened = React.useRef(cd);
   React.useEffect(() => {
+    if (cd === opened.current) return;
     const t = window.setTimeout(() => saveDraft(p.id, cd), 400);
     return () => window.clearTimeout(t);
   }, [cd, p.id]);

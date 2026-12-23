@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Navigate, Link } from "react-router-dom";
+import { Navigate, Link, useSearchParams } from "react-router-dom";
+import { rememberReturn, safeReturnPath } from "../../lib/returnTo";
 import { useAuth } from "../../contexts/AuthContext"; // Adjust path if needed
 import { Button } from "../ui/button"; // Adjust path if needed
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "../ui/card"; // Adjust path if needed
@@ -24,6 +25,8 @@ export const LoginPage = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [params] = useSearchParams();
+  const next = safeReturnPath(params.get("next"));
 
   // Display a loading indicator while auth state is resolving
   if (isLoading) {
@@ -36,7 +39,7 @@ export const LoginPage = () => {
 
   // Redirect if already logged in
   if (user) {
-      return <Navigate to="/chat" replace />; // Or dashboard, etc.
+      return <Navigate to={next ?? "/chat"} replace />;
   }
 
   const handleEmailLogin = async (e: React.FormEvent) => {
@@ -57,6 +60,8 @@ export const LoginPage = () => {
     setSubmitting(true);
     setError(null);
     try {
+      // Google sends the visitor to /auth/callback, which reads this.
+      rememberReturn(next);
       await signInWithOAuth("google");
       // Navigation likely automatic
     } catch (err: any) {
