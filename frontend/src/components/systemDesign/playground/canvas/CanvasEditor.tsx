@@ -318,12 +318,13 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
 
   const dragStart = React.useRef<XY | null>(null);
   // Letting go of a connection also counts as a click on the canvas, which must not close the menu it just opened.
-  const menuAt = React.useRef(0);
+  // Ignored until the next press, however long the browser takes to send that click.
+  const ignoreClick = React.useRef(false);
 
   const openMenu = (from: string, at: XY, spot: XY) => {
     const box = pane.current?.getBoundingClientRect();
     if (!box) return;
-    menuAt.current = Date.now();
+    ignoreClick.current = true;
     onSelect(null);
     setNoticeState(null);
     setMenu({ from, spot, x: Math.max(8, Math.min(at.x - box.left, box.width - MENU_W - 8)), y: Math.max(8, Math.min(at.y - box.top, box.height - MENU_H - 8)) });
@@ -459,7 +460,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   );
 
   const canvas = (
-    <div ref={pane} className={cn("relative", full ? "min-h-0 flex-1" : "h-[420px] sm:h-[560px]")} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label="Design canvas">
+    <div ref={pane} onPointerDownCapture={() => (ignoreClick.current = false)} className={cn("relative", full ? "min-h-0 flex-1" : "h-[420px] sm:h-[560px]")} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label="Design canvas">
       <SceneContext.Provider value={scene}>
         <ReactFlow<BlockFlowNode, FlowEdgeType>
           nodes={nodes}
@@ -480,7 +481,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
           connectionRadius={1}
           connectionLineStyle={{ stroke: colors.selected, strokeWidth: 3, strokeDasharray: "7 6" }}
           onPaneClick={() => {
-            if (Date.now() - menuAt.current < 80) return;
+            if (ignoreClick.current) return;
             setMenu(null);
             onSelect(null);
           }}
