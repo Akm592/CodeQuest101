@@ -261,7 +261,8 @@ export function toScenario(cd: CanvasDesign, seed: number): Scenario {
 // ---------------------------------------------------------------------------
 // Layout: columns by how many hops a block is from the users, rows in order.
 
-export const COL_GAP = 240;
+/** Leaves room between two columns to see a line, read its label and reach its remove button. */
+export const COL_GAP = 300;
 export const ROW_GAP = 120;
 
 export function autoLayout(design: Design): Record<string, XY> {
@@ -293,11 +294,20 @@ export function autoLayout(design: Design): Record<string, XY> {
   return out;
 }
 
-/** Where to drop a new block when it's added by click rather than drag: right of everything, so it never covers another. */
-export function freeSpot(positions: Record<string, XY>): XY {
+/**
+ * The free place nearest to `near` for a new block, so it never covers another.
+ * `right` looks only at `near` and beyond, for a block that follows another.
+ */
+export function openSpot(positions: Record<string, XY>, near: XY, right = false): XY {
   const all = Object.values(positions);
-  if (!all.length) return { x: 0, y: 0 };
-  return { x: Math.max(...all.map((p) => p.x)) + COL_GAP, y: Math.min(...all.map((p) => p.y)) };
+  const free = (p: XY) => all.every((q) => Math.abs(q.x - p.x) >= COL_GAP - 40 || Math.abs(q.y - p.y) >= ROW_GAP - 20);
+  const steps: XY[] = [];
+  for (let c = right ? 0 : -4; c <= 4; c++) for (let r = -6; r <= 6; r++) steps.push({ x: c * COL_GAP, y: r * ROW_GAP });
+  steps.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || b.y - a.y);
+  const base = { x: Math.round(near.x / 20) * 20, y: Math.round(near.y / 20) * 20 };
+  const hit = steps.map((d) => ({ x: base.x + d.x, y: base.y + d.y })).find(free);
+  // More blocks than places to look: right of everything is always free.
+  return hit ?? { x: Math.max(...all.map((p) => p.x)) + COL_GAP, y: base.y };
 }
 
 /**

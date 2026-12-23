@@ -6,6 +6,7 @@
 
 import { CheckCircle2, Copy, Lightbulb, Loader2, Lock, Play, RotateCcw, XCircle } from "lucide-react";
 import * as React from "react";
+import { useNavigate } from "react-router-dom";
 
 import { POLICY_LABEL, type Policy } from "../../lib/sysdesign/cache";
 import { cancelRuns } from "../../lib/sysdesign/engine/background";
@@ -599,16 +600,17 @@ function readBuildMode(): BuildMode {
 }
 
 const PlaygroundVisualizer: React.FC = () => {
+  const navigate = useNavigate();
   const [build, setBuild] = React.useState<BuildMode>(readBuildMode);
   const [opened, setOpened] = React.useState<Record<BuildMode, boolean>>({ guided: build === "guided", canvas: build === "canvas" });
   const choose = (m: BuildMode) => {
     setBuild(m);
     setOpened((o) => ({ ...o, [m]: true }));
-    const url = new URL(window.location.href);
-    if (m === "canvas") url.searchParams.set("mode", "canvas");
-    else url.searchParams.delete("mode");
-    url.hash = "";
-    window.history.replaceState(null, "", url.toString());
+    // Through the router, so Back and the login links still know this address.
+    const params = new URLSearchParams(window.location.search);
+    if (m === "canvas") params.set("mode", "canvas");
+    else params.delete("mode");
+    navigate({ search: params.toString() }, { replace: true, state: { keepScroll: true } });
   };
   return (
     <div className="space-y-6">
@@ -619,14 +621,9 @@ const PlaygroundVisualizer: React.FC = () => {
         </div>
       )}
       {opened.canvas && (
-        <section aria-labelledby="pg-canvas-title" className="space-y-4" hidden={build !== "canvas"}>
-          <SectionTitle id="pg-canvas-title" kicker="Sandbox" title="Design on a canvas">
-            <p>Drag in blocks, connect them, set each one up, then run {RUN_MS / 1000} seconds of traffic through your design. The same simulator as the guided builder.</p>
-          </SectionTitle>
-          <React.Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading the canvas…</p>}>
-            <PlaygroundCanvas active={build === "canvas"} />
-          </React.Suspense>
-        </section>
+        <React.Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading the canvas…</p>}>
+          <PlaygroundCanvas active={build === "canvas"} onGuided={() => choose("guided")} />
+        </React.Suspense>
       )}
     </div>
   );

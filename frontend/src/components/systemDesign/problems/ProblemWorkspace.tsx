@@ -3,7 +3,7 @@
 // grades the design scenario by scenario; the result names every scenario,
 // with its numbers, the bottleneck and what happened.
 
-import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { ReactFlowProvider } from "@xyflow/react";
 import { CheckCircle2, ChevronLeft, EyeOff, Lightbulb, Loader2, Play, RotateCcw, Send, XCircle } from "lucide-react";
 import * as React from "react";
 import { Link } from "react-router-dom";
@@ -24,7 +24,7 @@ import { GuestSave, SaveCard } from "../../progress/SavePrompt";
 import { Surface } from "../../ui/surface";
 import { CanvasEditor, IssueList } from "../playground/canvas/CanvasEditor";
 import { CanvasCharts } from "../playground/canvas/CanvasResult";
-import { FIT_VIEW, toolBtn, useCanvasHistory, type Selected } from "../playground/canvas/editorState";
+import { toolBtn, useCanvasHistory, type Selected } from "../playground/canvas/editorState";
 import { Solution } from "./Solution";
 import { DifficultyTag, StatusTag } from "./tags";
 
@@ -271,7 +271,6 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
 // ---------------------------------------------------------------------------
 
 function Workspace({ p }: { p: Problem }) {
-  const flow = useReactFlow();
   const enforce = React.useCallback((cd: CanvasDesign) => enforceProblem(cd, p), [p]);
   const history = useCanvasHistory(() => enforceProblem(loadDraft(p.id) ?? problemStart(p), p), enforce);
   const cd = history.cd;
@@ -325,14 +324,12 @@ function Workspace({ p }: { p: Problem }) {
     clearDraft(p.id);
     setSelected(null);
     setIssues([]);
-    window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
   };
 
   const loadSolution = () => {
     history.reset(enforceProblem(p.reference(), p));
     setSelected(null);
     setIssues([]);
-    window.setTimeout(() => flow.fitView(FIT_VIEW), 0);
   };
 
   const go = async (kind: Submission["kind"]) => {
