@@ -18,7 +18,8 @@
 
 import { CHALLENGE_SEEDS, type Challenge } from "../playground/challenges";
 import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
-import { ms, pct, type GoalCheck } from "../playground/evaluate";
+import { designCost } from "../cost";
+import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
 import type { DesignNode } from "../engine/types";
 import { autoLayout, machineCount, makeNode, mergeReadWrite, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
@@ -133,6 +134,7 @@ export function checkCanvasGoals(s: CanvasSummary, cd: CanvasDesign, g: Challeng
     const m = machineCount(cd.design);
     checks.push({ label: "Machines", ok: m <= g.maxServers, actual: String(m), target: `at most ${g.maxServers}` });
   }
+  if (g.maxMonthly !== undefined) checks.push(costCheck(designCost(cd.design, cd.roles).fixed, g.maxMonthly));
   return { passed: checks.every((k) => k.ok), checks };
 }
 

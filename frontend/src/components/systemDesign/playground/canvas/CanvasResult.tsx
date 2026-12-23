@@ -7,6 +7,7 @@ import * as React from "react";
 
 import { checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canvas/challenge";
 import { machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
+import { designCost, usd } from "../../../../lib/sysdesign/cost";
 import type { CanvasRun } from "../../../../lib/sysdesign/canvas/run";
 import type { Challenge } from "../../../../lib/sysdesign/playground/challenges";
 import { FAULT_FROM, FAULT_UNTIL, SLOW_DB_FACTOR, WARMUP_MS } from "../../../../lib/sysdesign/playground/config";
@@ -86,6 +87,7 @@ export const CanvasResult: React.FC<{
   const s = run.summary;
   const verdict = challenge ? checkCanvasGoals(s, cd, challenge.goals) : null;
   const notes = diagnoseCanvas(cd, s);
+  const cost = designCost(cd.design, cd.roles, s.blocks);
   return (
     <div className={cn("space-y-4 transition-opacity", stale && "opacity-60")} aria-live="polite">
       {stale && <p className="text-sm font-medium text-muted-foreground">You changed the design since this run. Press Run again to test it.</p>}
@@ -101,7 +103,7 @@ export const CanvasResult: React.FC<{
               {verdict.checks.filter((k) => k.ok).length} of {verdict.checks.length} goals met
             </span>
           </p>
-          <ul className="grid gap-2 sm:grid-cols-3">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {verdict.checks.map((k) => (
               <li key={k.label} className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2 text-sm">
                 <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -116,13 +118,15 @@ export const CanvasResult: React.FC<{
         </div>
       )}
 
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Requests sent" value={s.sent.toLocaleString()} />
         <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
         <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
         <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} />
         <Stat label="Answered a second" value={Math.round(s.goodputRps).toLocaleString()} />
         <Stat label="Machines" value={machineCount(cd.design)} />
+        <Stat label="A month, with usage" value={usd(cost.total)} />
+        <Stat label="Per million requests" value={cost.perMillion === null ? "–" : usd(cost.perMillion)} />
       </dl>
 
       <div className="space-y-1.5">

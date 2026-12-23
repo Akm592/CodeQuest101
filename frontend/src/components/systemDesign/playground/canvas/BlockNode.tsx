@@ -28,6 +28,8 @@ export type BlockData = {
   idle?: boolean;
   /** After a run: the block that limited the design most. */
   bottleneck?: boolean;
+  /** What it costs a month, and whether it is the dearest block. Only where the page shows prices. */
+  cost?: { text: string; top: boolean };
   /** In a challenge: part of the problem, so it can't be changed or deleted. */
   locked?: boolean;
 };
@@ -61,7 +63,7 @@ export function blockDetail(n: DesignNode): string {
 const utilColor = (u: number) => (u >= 0.9 ? C.red : u >= 0.7 ? C.amber : C.green);
 
 export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
-  const { node, stats, fault, issue, idle, bottleneck, locked } = data;
+  const { node, stats, fault, issue, idle, bottleneck, cost, locked } = data;
   const { design, vertical, fixed } = React.useContext(SceneContext);
   const { from, over } = useConnection((c) => ({ from: c.inProgress ? c.fromNode.id : null, over: c.inProgress && c.toNode?.id === node.id }));
   const takes = from !== null && from !== node.id && !connectionProblem(design, from, node.id);
@@ -96,7 +98,7 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
         className={cn("!inset-0 !h-full !w-full !min-w-0 !transform-none !rounded-xl !border-0 !bg-transparent before:absolute before:-inset-5 before:content-['']", from !== null && from !== node.id ? "!pointer-events-auto z-10" : "!pointer-events-none")}
       />
       {bottleneck && (
-        <span className="mb-1.5 inline-block rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-background" style={{ background: C.red }}>
+        <span className="absolute -top-3 left-3 z-[1] rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-background" style={{ background: C.red }}>
           Bottleneck
         </span>
       )}
@@ -107,16 +109,22 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
         <span className="min-w-0 flex-1">
           <span className={cn("block text-[15px] font-semibold text-foreground", vertical ? "line-clamp-2 leading-tight" : "truncate")}>{node.label ?? node.id}</span>
           <span className={cn("block text-[13px] text-muted-foreground", vertical ? "leading-tight" : "truncate")}>{blockDetail(node)}</span>
+          {cost && (
+            <span className={cn("block text-[13px] font-semibold tabular-nums", vertical ? "leading-tight" : "truncate")} style={{ color: cost.top ? C.amber : undefined }}>
+              {cost.text}
+              {cost.top && <span className="font-medium"> · highest cost</span>}
+            </span>
+          )}
         </span>
         {locked && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Fixed by this challenge" />}
         {(issue || fault) && <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: issue ? C.redText : C.amber }} aria-label={issue ?? (fault === "crash" ? "crashes during the run" : "slows down during the run")} />}
       </div>
       {stats?.util != null && (
-        <div className="mt-1.5 space-y-0.5">
+        <div className="mt-1 space-y-0.5">
           <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.08]" role="meter" aria-label={`${node.label ?? node.id} busy`} aria-valuenow={Math.round(stats.util * 100)} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full" style={{ width: `${Math.min(100, stats.util * 100)}%`, background: utilColor(stats.util) }} />
           </div>
-          <p className="font-mono text-xs tabular-nums" style={{ color: utilColor(stats.util) }}>
+          <p className={cn("text-xs font-medium tabular-nums leading-tight", !vertical && "whitespace-nowrap")} style={{ color: utilColor(stats.util) }}>
             {Math.round(stats.util * 100)}% busy{stats.maxQueue >= 1 ? ` · up to ${Math.round(stats.maxQueue).toLocaleString()} waiting` : ""}
           </p>
         </div>

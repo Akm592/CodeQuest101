@@ -1,0 +1,134 @@
+// What a design costs a month, in US dollars. The one place prices live.
+//
+// Example prices, not a quote. Hourly on-demand prices from AWS's public price
+// lists (pricing.us-east-1.amazonaws.com), US East (N. Virginia), read
+// 2026-12-24:
+//
+//   app server     EC2 m7g.large / xlarge / 2xlarge, Linux
+//   database       RDS for PostgreSQL db.m7g.large / xlarge / 2xlarge, one zone
+//   cache          ElastiCache for Valkey cache.m7g.large / xlarge / 2xlarge
+//   load balancer  Application Load Balancer, plus capacity units (LCUs)
+//   queue          SQS standard, first price tier, without the free million
+//
+// Disks, backups and data transfer are left out. How many workers or keys a
+// size holds is this playground's own rule, not AWS's: each size does twice
+// the work of the one before, as its price does.
+//
+// A price comes only from settings a block already has, so old links and saved
+// designs need nothing new.
+
+import type { Design, DesignNode } from "./engine/types";
+
+export const HOURS_A_MONTH = 730;
+const SECONDS_A_MONTH = HOURS_A_MONTH * 3600;
+
+export type Sized = "app" | "db" | "cache";
+export interface Size {
+  name: "Small" | "Medium" | "Large";
+  /** Workers a server runs, or keys a cache holds. */
+  holds: number;
+  hourly: number;
+}
+
+export const SIZES: Record<Sized, Size[]> = {
+  app: [
+    { name: "Small", holds: 4, hourly: 0.0816 },
+    { name: "Medium", holds: 8, hourly: 0.1632 },
+    { name: "Large", holds: 16, hourly: 0.3264 },
+  ],
+  db: [
+    { name: "Small", holds: 16, hourly: 0.168 },
+    { name: "Medium", holds: 32, hourly: 0.337 },
+    { name: "Large", holds: 64, hourly: 0.674 },
+  ],
+  cache: [
+    { name: "Small", holds: 1000, hourly: 0.1264 },
+    { name: "Medium", holds: 2000, hourly: 0.252 },
+    { name: "Large", holds: 4000, hourly: 0.5032 },
+  ],
+};
+
+const LB_HOURLY = 0.0225;
+const LCU_HOURLY = 0.008;
+/** One LCU covers 25 new connections a second. Every request counts as a new connection, the dearest case. */
+const LCU_RPS = 25;
+export const QUEUE_PER_MILLION = 0.4;
+/** Each message is sent, received and deleted: three requests to the queue. */
+const QUEUE_CALLS = 3;
+
+type Roles = Record<string, "app" | "db"> | undefined;
+
+/** Which price list a block is on, or null for blocks without sizes. Goes by id, which a rename can't change. */
+export function sizedAs(n: DesignNode, roles?: Roles): Sized | null {
+  if (n.kind === "cache") return "cache";
+  if (n.kind !== "service") return null;
+  return roles?.[n.id] ?? (/^(database|primary|replica)/.test(n.id) ? "db" : "app");
+}
+
+const holds = (n: DesignNode) => (n.kind === "service" ? n.workers : n.kind === "cache" ? n.capacity : 0);
+
+/** The smallest size that holds this block's setting. Past Large it is priced as `count` Large ones. */
+export function sizeOf(n: DesignNode, roles?: Roles): { size: Size; count: number } | null {
+  const as = sizedAs(n, roles);
+  if (!as) return null;
+  const list = SIZES[as];
+  const large = list[list.length - 1];
+  const fits = list.find((s) => s.holds >= holds(n));
+  return fits ? { size: fits, count: 1 } : { size: large, count: Math.ceil(holds(n) / large.holds) };
+}
+
+export const monthly = (hourly: number) => hourly * HOURS_A_MONTH;
+
+/** What the block costs a month however little it is used. */
+export function fixedCost(n: DesignNode, roles?: Roles): number {
+  if (n.kind === "loadBalancer") return monthly(LB_HOURLY);
+  const s = sizeOf(n, roles);
+  return s ? monthly(s.size.hourly) * s.count : 0;
+}
+
+/** What `rps` requests a second, all month, add to the block's price. */
+export function usageCost(n: DesignNode, rps: number): number {
+  if (n.kind === "loadBalancer") return monthly((rps / LCU_RPS) * LCU_HOURLY);
+  if (n.kind === "queue") return ((rps * SECONDS_A_MONTH) / 1e6) * QUEUE_CALLS * QUEUE_PER_MILLION;
+  return 0;
+}
+
+export interface CostItem {
+  id: string;
+  label: string;
+  /** Null for a block that only costs something once it is used, before a run. */
+  monthly: number | null;
+}
+
+export interface DesignCost {
+  /** Before usage. Challenge budgets go by this, so it can be known before a run. */
+  fixed: number;
+  /** With usage, when there is a run to measure it. */
+  total: number;
+  measured: boolean;
+  /** Every block that costs something, dearest first. */
+  items: CostItem[];
+  /** The one block that costs the most, if a single block does. */
+  top: string | null;
+  /** Dollars for a million of the users' requests, after a run. */
+  perMillion: number | null;
+}
+
+/** `blocks`: requests a second that reached each block in a run. Without it, only fixed prices count. */
+export function designCost(design: Design, roles?: Roles, blocks?: Record<string, { rps: number }>): DesignCost {
+  const paid = design.nodes.filter((n) => n.kind !== "client");
+  const fixed = paid.reduce((a, n) => a + fixedCost(n, roles), 0);
+  const items = paid
+    .map((n): CostItem => ({ id: n.id, label: n.label || n.id, monthly: n.kind === "queue" && !blocks ? null : fixedCost(n, roles) + usageCost(n, blocks?.[n.id]?.rps ?? 0) }))
+    .sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0));
+  const total = items.reduce((a, i) => a + (i.monthly ?? 0), 0);
+  const [first, second] = items;
+  const top = second && (first.monthly ?? 0) > (second.monthly ?? 0) ? first.id : null;
+  const rps = blocks ? design.nodes.filter((n) => n.kind === "client").reduce((a, n) => a + (blocks[n.id]?.rps ?? 0), 0) : 0;
+  return { fixed, total, measured: !!blocks, items, top, perMillion: rps > 0 ? total / ((rps * SECONDS_A_MONTH) / 1e6) : null };
+}
+
+/** Whole dollars, except under $10, where cents matter. */
+export const usd = (v: number) => "$" + (v > 0 && v < 9.995 ? v.toFixed(2) : Math.round(v).toLocaleString("en-US"));
+
+export const PRICE_NOTE = "Example prices based on AWS US East, December 2026. Not a quote.";

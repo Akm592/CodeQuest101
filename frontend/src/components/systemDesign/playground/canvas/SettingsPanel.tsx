@@ -12,6 +12,7 @@ import { FAULT_FROM, FAULT_UNTIL, LIMITS, SLOW_DB_FACTOR } from "../../../../lib
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
 import { connect, connectionProblem, linksOf, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
 import { CANVAS_LIMITS } from "../../../../lib/sysdesign/canvas/share";
+import { fixedCost, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd } from "../../../../lib/sysdesign/cost";
 import { Slider } from "../../../ui/slider";
 import { cn } from "../../../../lib/utils";
 import { Segmented } from "../../../ml/shared";
@@ -99,6 +100,41 @@ const LockNote: React.FC<{ by: CanvasLocks["by"] }> = ({ by }) => (
   </p>
 );
 
+/** Small, Medium or Large, with prices: a shortcut for the slider under it. In between, the block is priced as the next size up. */
+function SizePicker({ cd, node, onPick, disabled }: { cd: CanvasDesign; node: DesignNode; onPick: (holds: number) => void; disabled?: boolean }) {
+  const as = sizedAs(node, cd.roles);
+  const now = sizeOf(node, cd.roles);
+  if (!as || !now) return null;
+  return (
+    <div role="group" aria-label="Size" className="space-y-1.5">
+      <p className="text-sm font-medium text-muted-foreground">Size and price a month</p>
+      {SIZES[as].map((s) => {
+        const on = now.count === 1 && now.size === s;
+        return (
+          <button
+            key={s.name}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onPick(s.holds)}
+            className={cn("flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-sm text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60", on ? "border-primary bg-primary/[0.08]" : "border-ink/[0.12] hover:bg-ink/[0.04]")}
+          >
+            <span>
+              <span className="font-semibold">{s.name}</span> <span className="text-muted-foreground">up to {s.holds.toLocaleString()} {as === "cache" ? "keys" : "at once"}</span>
+            </span>
+            <span className="font-semibold tabular-nums">{usd(monthly(s.hourly))}</span>
+          </button>
+        );
+      })}
+      {now.count > 1 && (
+        <p className="text-xs text-muted-foreground">
+          Bigger than Large, so it is priced as {now.count} Large ones: {usd(fixedCost(node, cd.roles))} a month.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Connect by tapping: every block this one can send to, as a button. The same rules as dragging a connection. */
 function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; apply: Apply }) {
   const linked = new Set(linksOf(cd.design).filter((l) => l.source === node.id).map((l) => l.target));
@@ -120,7 +156,7 @@ function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; ap
   );
 }
 
-function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: DesignNode; apply: Apply; locks: CanvasLocks | null }) {
+function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; node: DesignNode; apply: Apply; locks: CanvasLocks | null; priced?: boolean }) {
   const set = (patch: Partial<DesignNode>, key: string) => apply({ ...cd, design: updateNode(cd.design, node.id, patch) }, `${node.id}-${key}`);
   const isUsers = !!locks && locks.users.has(node.id);
   const role = cd.roles?.[node.id] ?? "app";
@@ -163,9 +199,11 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
       )}
 
       {node.kind === "loadBalancer" && <Segmented label="Policy" value={node.policy} options={LB_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />}
+      {priced && node.kind === "loadBalancer" && <p className="text-xs text-muted-foreground">It costs about {usd(fixedCost(node))} a month, plus usage: more requests cost more. Every request is counted as a new connection.</p>}
 
       {node.kind === "service" && (
         <>
+          {priced && <SizePicker cd={cd} node={node} onPick={(v) => set({ workers: v }, "size-pick")} disabled={lockWorkers} />}
           <Knob id={`${id}-workers`} label="Requests it works on at once" shown={String(node.workers)} value={node.workers} range={L.workers} onChange={(v) => set({ workers: v }, "workers")} disabled={lockWorkers} />
           <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} disabled={!!locks} />
           <p className="text-xs text-muted-foreground">
@@ -202,6 +240,7 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
 
       {node.kind === "cache" && (
         <>
+          {priced && <SizePicker cd={cd} node={node} onPick={(v) => set({ capacity: v }, "size-pick")} disabled={locks?.cacheSize !== undefined} />}
           <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} disabled={locks?.cacheSize !== undefined} />
           <Segmented label="Evicts" value={node.policy} options={CACHE_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />
           <p className="text-xs text-muted-foreground">Hits answer at once. A miss asks the block it's connected to, then keeps the answer. A write is passed on, then clears the key.</p>
@@ -213,6 +252,7 @@ function BlockSettings({ cd, node, apply, locks }: { cd: CanvasDesign; node: Des
           <Knob id={`${id}-consumers`} label="Consumers" shown={String(node.consumers)} value={node.consumers} range={L.consumers} onChange={(v) => set({ consumers: v }, "consumers")} />
           <Knob id={`${id}-capacity`} label="Messages it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.queueCapacity} onChange={(v) => set({ capacity: v }, "capacity")} />
           <p className="text-xs text-muted-foreground">Accepts work at once and answers straight away. Consumers pass each message on to the block it's connected to.</p>
+          {priced && <p className="text-xs text-muted-foreground">No monthly price: you pay {usd(QUEUE_PER_MILLION)} for every million requests to it. Each message takes three: send, receive and delete.</p>}
         </>
       )}
 
@@ -269,10 +309,10 @@ function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link
   );
 }
 
-export function SettingsPanel({ cd, selected, links, apply, locks }: { cd: CanvasDesign; selected: { type: "node" | "link"; id: string } | null; links: Link[]; apply: Apply; locks: CanvasLocks | null }) {
+export function SettingsPanel({ cd, selected, links, apply, locks, priced }: { cd: CanvasDesign; selected: { type: "node" | "link"; id: string } | null; links: Link[]; apply: Apply; locks: CanvasLocks | null; /** Show sizes and prices. */ priced?: boolean }) {
   const node = selected?.type === "node" ? cd.design.nodes.find((n) => n.id === selected.id) : undefined;
   const link = selected?.type === "link" ? links.find((l) => l.id === selected.id) : undefined;
-  if (node) return <BlockSettings key={node.id} cd={cd} node={node} apply={apply} locks={locks} />;
+  if (node) return <BlockSettings key={node.id} cd={cd} node={node} apply={apply} locks={locks} priced={priced} />;
   if (link) return <LinkSettings key={link.id} cd={cd} link={link} apply={apply} locks={locks} />;
   return null;
 }

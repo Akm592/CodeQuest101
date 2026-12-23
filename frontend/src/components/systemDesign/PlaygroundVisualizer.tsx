@@ -24,7 +24,8 @@ import {
   WARMUP_MS,
   type PlaygroundConfig,
 } from "../../lib/sysdesign/playground/config";
-import { checkGoals, diagnose, type RunSummary } from "../../lib/sysdesign/playground/evaluate";
+import { PRICE_NOTE, usd } from "../../lib/sysdesign/cost";
+import { checkGoals, configCost, diagnose, type RunSummary } from "../../lib/sysdesign/playground/evaluate";
 import { decodeConfig, encodeConfig, runPlayground, type PlaygroundRun } from "../../lib/sysdesign/playground/run";
 import { cn } from "../../lib/utils";
 import { Slider } from "../ui/slider";
@@ -236,7 +237,7 @@ const Results: React.FC<{ run: PlaygroundRun; c: PlaygroundConfig; challenge?: C
             {verdict.passed ? <CheckCircle2 className="h-5 w-5" style={{ color: C.green }} /> : <XCircle className="h-5 w-5" style={{ color: C.red }} />}
             {verdict.passed ? "Challenge passed" : "Not yet"}
           </p>
-          <ul className="grid gap-2 sm:grid-cols-3">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {verdict.checks.map((k) => (
               <li key={k.label} className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2 text-sm">
                 <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -251,12 +252,13 @@ const Results: React.FC<{ run: PlaygroundRun; c: PlaygroundConfig; challenge?: C
         </div>
       )}
 
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         <Stat label="Median (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
         <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} tone={s.p99 > 0 && s.p99 < 200 ? undefined : C.redText} />
         <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
         <Stat label="Served a second" value={Math.round(s.goodputRps).toLocaleString()} />
         <Stat label="Machines" value={serverCount(c)} />
+        <Stat label="A month, before usage" value={usd(configCost(c))} />
         <Stat label="Cache hits" value={s.hitRate == null ? "no cache" : pct(s.hitRate, 0)} />
       </dl>
 
@@ -374,6 +376,8 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
   const shown = result && result.mode === mode ? result : null;
   const stale = !!shown && JSON.stringify(shown.config) !== JSON.stringify(config);
   const machines = serverCount(config);
+  const cost = configCost(config);
+  const overCost = challenge?.goals.maxMonthly !== undefined && cost > challenge.goals.maxMonthly;
   const overBudget = challenge?.goals.maxServers !== undefined && machines > challenge.goals.maxServers;
 
   return (
@@ -382,7 +386,7 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
       <section aria-labelledby="pg-pick-title" className="space-y-4">
         <SectionTitle id="pg-pick-title" kicker="Pick a problem" title="Challenges">
           <p>
-            Each challenge starts with a design that fails. Change the design, press Run, and the simulator sends {RUN_MS / 1000} seconds of traffic through it. Pass all the goals without going over the machine limit.
+            Each challenge starts with a design that fails. Change the design, press Run, and the simulator sends {RUN_MS / 1000} seconds of traffic through it. Pass all the goals without going over the machine and cost limits.
           </p>
         </SectionTitle>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -423,13 +427,18 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
                 at most {challenge.goals.maxServers} machines (now {machines})
               </span>
             )}
+            {challenge.goals.maxMonthly !== undefined && (
+              <span className="glass-pill px-3 py-1" style={overCost ? { color: C.redText } : undefined}>
+                at most {usd(challenge.goals.maxMonthly)} a month before usage (now {usd(cost)})
+              </span>
+            )}
           </div>
         )}
 
         <Surface variant="card" radius="2xl" className="space-y-4 p-4 sm:p-5">
           <Pipeline c={config} s={shown && !stale ? shown.run.summary : null} />
           <p className="text-xs text-muted-foreground">
-            Machines count app servers, the cache, the database and each replica. The load balancer is free here. {shown && !stale ? "Colours show how busy each tier was in the last run." : ""}
+            Machines count app servers, the cache, the database and each replica. The load balancer isn't counted. The whole design costs about {usd(cost)} a month before usage. {PRICE_NOTE} {shown && !stale ? "Colours show how busy each tier was in the last run." : ""}
           </p>
         </Surface>
 
