@@ -20,6 +20,7 @@ import { RUN_MS } from "../../../lib/sysdesign/playground/config";
 import { cn } from "../../../lib/utils";
 import { C } from "../../ml/colors";
 import { Stat } from "../../ml/shared";
+import { GuestSave, SaveCard } from "../../progress/SavePrompt";
 import { Surface } from "../../ui/surface";
 import { CanvasEditor, IssueList } from "../playground/canvas/CanvasEditor";
 import { CanvasCharts } from "../playground/canvas/CanvasResult";
@@ -300,6 +301,11 @@ function Workspace({ p }: { p: Problem }) {
     return () => window.clearTimeout(t);
   }, [cd, p.id]);
 
+  /** Before leaving for the login or sign-up page: don't lose a change from the last moment. */
+  const keepNow = () => {
+    if (cd !== opened.current) saveDraft(p.id, cd);
+  };
+
   // Stop a run on leaving the page.
   React.useEffect(
     () => () => {
@@ -408,11 +414,25 @@ function Workspace({ p }: { p: Problem }) {
           {running ? `Running scenario ${Math.min(running.done + 1, running.of)} of ${running.of}…` : `Each scenario is ${RUN_MS / 1000} s of traffic, run ${PROBLEM_SEEDS.length} times.`}
         </span>
       </div>
+      <GuestSave
+        label="Save progress"
+        text="Create a free account or log in to save your progress and drafts. They'll be there on any device you use."
+        note="Kept in this browser only for now."
+        onLeave={keepNow}
+      />
       <IssueList issues={issues} onSelect={setSelected} />
       {error && (
         <p role="alert" className="text-sm" style={{ color: C.redText }}>
           {error}
         </p>
+      )}
+      {result?.sub.kind === "submit" && (
+        <SaveCard
+          key={String(result.sub.accepted)}
+          title={result.sub.accepted ? "Accepted! Keep it in your account" : "Don't lose your draft"}
+          text={`Your ${result.sub.accepted ? "result and design are" : "draft is"} only in this browser right now. Create a free account to keep your progress on any device.`}
+          onLeave={keepNow}
+        />
       )}
       {result && <Result p={p} sub={result.sub} cd={result.cd} stale={stale} open={open} onOpen={setOpen} />}
     </div>

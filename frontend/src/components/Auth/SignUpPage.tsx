@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Navigate, Link } from "react-router-dom";
+import { Navigate, Link, useSearchParams } from "react-router-dom";
+import { loginHref, rememberReturn, safeReturnPath } from "../../lib/returnTo";
 import { useAuth } from "../../contexts/AuthContext"; // Adjust path if needed
 import { Button } from "../ui/button"; // Adjust path if needed
 import {
@@ -36,14 +37,19 @@ export const SignUpPage = () => {
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState(""); // Store email for success message
 
+  const [params] = useSearchParams();
+  const next = safeReturnPath(params.get("next"));
+
   if (user && !isLoading) {
-    return <Navigate to="/chat" replace />; // Redirect to chat or desired page
+    return <Navigate to={next ?? "/chat"} replace />;
   }
 
   const handleOAuthLogin = async (provider: "google") => {
     try {
       setIsSubmitting(true);
       setAuthError(null);
+      // Google, and the link in the confirmation email, lead to /auth/callback, which reads this.
+      rememberReturn(next);
       await signInWithOAuth(provider);
       // Navigation likely happens automatically after OAuth success
     } catch (error) {
@@ -79,6 +85,7 @@ export const SignUpPage = () => {
       setAuthError(null);
       // Include name in signup if your backend/auth provider supports it
       // Example: await signUpWithEmail(email, password, { name });
+      rememberReturn(next);
       await signUpWithEmail(email, password); // Assuming basic email/password signup for now
       setSubmittedEmail(email); // Store the email for the success message
       setSignupSuccess(true);
@@ -128,7 +135,7 @@ export const SignUpPage = () => {
             </p>
           </CardContent>
            <CardFooter className="flex justify-center pt-4">
-                <Link to="/login" className="text-sm text-primary hover:text-primary transition-colors">
+                <Link to={loginHref(next)} className="text-sm text-primary hover:text-primary transition-colors">
                     Back to Sign In
                 </Link>
            </CardFooter>
@@ -274,7 +281,7 @@ export const SignUpPage = () => {
           <div className="text-sm text-center text-muted-foreground">
             Already have an account?{" "}
             <Link
-              to="/login"
+              to={loginHref(next)}
               className="text-primary hover:text-primary font-medium transition-colors duration-200 underline"
             >
               Sign in

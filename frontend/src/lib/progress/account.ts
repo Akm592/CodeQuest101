@@ -16,6 +16,8 @@ let uid: string | null = null;
 // opens, like a problem's draft, waits for it: before then it would read the
 // wrong copy, and its write would look newer than the account's.
 let ready = false;
+// False until auth has loaded: before that, nobody knows whose progress to show.
+let known = false;
 const listeners = new Set<() => void>();
 
 export const accountId = () => uid;
@@ -24,6 +26,7 @@ export const accountId = () => uid;
 export function setAccountId(id: string | null) {
   if (id === uid && ready) return;
   uid = id;
+  known = true;
   ready = !id;
   emitProgress();
 }
@@ -34,6 +37,9 @@ export function markReady(id: string) {
   ready = true;
   emitProgress();
 }
+
+/** Whose progress to show: an account id, null for a guest, or undefined until auth has loaded. */
+export const useAccountId = () => useSyncExternalStore(onProgressChange, () => (known ? uid : undefined), () => undefined);
 
 export const useProgressReady = () => useSyncExternalStore(onProgressChange, () => ready, () => false);
 
@@ -81,22 +87,28 @@ export function removeKey(key: string) {
 
 const REMOTE_TIMEOUT_MS = 8000;
 
-/**
- * Runs one Supabase query with a time limit. Resolves to the rows, or null when
- * it failed or took too long: callers keep their local copy and try again later.
- */
-export async function remote<T>(query: (db: typeof supabase) => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+export type RemoteResult<T> = { ok: true; data: T } | { ok: false; message: string };
+
+/** Runs one Supabase query with a time limit, and says why it failed. */
+export async function remoteResult<T>(query: (db: typeof supabase) => PromiseLike<{ data: T | null; error: unknown }>): Promise<RemoteResult<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), REMOTE_TIMEOUT_MS);
     });
     const res = await Promise.race([Promise.resolve(query(supabase)), timeout]);
-    if (!res || res.error) return null;
-    return (res.data ?? ([] as unknown)) as T;
-  } catch {
-    return null;
+    if (!res) return { ok: false, message: "timeout" };
+    if (res.error) return { ok: false, message: String((res.error as { message?: unknown }).message ?? res.error) };
+    return { ok: true, data: (res.data ?? ([] as unknown)) as T };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The rows, or null when the query failed or took too long: callers keep their local copy and try again later. */
+export async function remote<T>(query: (db: typeof supabase) => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+  const res = await remoteResult(query);
+  return res.ok ? res.data : null;
 }

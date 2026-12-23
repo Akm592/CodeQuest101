@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Link } from "react-router-dom"; // Added Link
 import { useAuth } from "../../contexts/AuthContext"; // Adjust path if needed
 import { supabase } from "../../lib/supabaseClient"; // Adjust path if needed
 import { Loader2, AlertTriangle } from "lucide-react"; // Added Icons
-import { returnPath } from "../../lib/returnTo";
+import { rememberReturn, returnPath } from "../../lib/returnTo";
 
 export const AuthCallback = () => {
   const { user, isLoading, setIsLoading } = useAuth(); // Assuming setIsLoading is available
@@ -54,6 +54,12 @@ export const AuthCallback = () => {
    
   }, [setIsLoading]); // Add setIsLoading dependency if used
 
+  // Used once: a later sign-in from elsewhere must not come back here.
+  const [returnTo] = useState(returnPath);
+  useEffect(() => {
+    if (user) rememberReturn(null);
+  }, [user]);
+
   // --- Render Logic ---
 
   // Still loading auth state (handled by AuthContext ideally)
@@ -68,7 +74,7 @@ export const AuthCallback = () => {
 
   // User successfully authenticated and loaded
   if (user) {
-      return <Navigate to={returnPath()} replace />;
+      return <Navigate to={returnTo} replace />;
   }
 
   // Authentication failed or no user found after processing
