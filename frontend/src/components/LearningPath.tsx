@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { PATH_STAGES } from "../lib/learningPath";
 import { cn } from "../lib/utils";
+import { DoneTick } from "./progress/DoneTick";
 import Footer from "./Footer";
 import Header from "./Header";
 import { allVisualizations, type Visualization, visualizations } from "./homepage/catalog";
@@ -108,6 +109,7 @@ export default function LearningPath() {
                           <h3 className="text-lg font-semibold text-foreground">{viz.title}</h3>
                           <span className="line-clamp-2 text-sm text-muted-foreground">{viz.description}</span>
                         </span>
+                        <DoneTick topicKey={viz.key} />
                         <span
                           className={cn(
                             "hidden shrink-0 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider sm:block",

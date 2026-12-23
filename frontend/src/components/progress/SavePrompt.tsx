@@ -14,7 +14,7 @@ import { Surface } from "../ui/surface";
 const pill = "inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium";
 
 /** Create a free account, or log in. Both come back to this page. */
-const AccountLinks: React.FC<{ onLeave?: () => void }> = ({ onLeave }) => {
+export const AccountLinks: React.FC<{ onLeave?: () => void }> = ({ onLeave }) => {
   const { pathname, search } = useLocation();
   return (
     <div className="flex flex-wrap gap-2">
