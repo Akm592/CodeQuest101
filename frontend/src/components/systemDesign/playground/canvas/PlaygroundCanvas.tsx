@@ -16,8 +16,10 @@ import { useNavigate } from "react-router-dom";
 
 import { canGoBack, directoryFor } from "../../../../lib/navigation";
 import { useAccountId } from "../../../../lib/progress/account";
+import { designCost, usd } from "../../../../lib/sysdesign/cost";
 import { cancelRuns } from "../../../../lib/sysdesign/engine/background";
 import { autoLayout, emptyCanvas, machineCount, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
+import { useBudget } from "../../../../lib/sysdesign/canvas/budget";
 import { bottleneckOf, canvasLocks, challengeCanvas, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge } from "../../../../lib/sysdesign/canvas/challenge";
 import { canvasReviewPayload } from "../../../../lib/sysdesign/canvas/review";
 import { runCanvas, type CanvasRun } from "../../../../lib/sysdesign/canvas/run";
@@ -34,6 +36,7 @@ import { TutorReview } from "../TutorReview";
 import { CanvasEditor, IssueList } from "./CanvasEditor";
 import { toolBtn, useCanvasHistory, type Selected } from "./editorState";
 import { CanvasResult } from "./CanvasResult";
+import { CostPanel } from "./CostPanel";
 import { msLabel, pct } from "./labels";
 import { Popover } from "./Popover";
 import { SavedDesigns } from "./SavedDesigns";
@@ -89,7 +92,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const token = React.useRef(0);
-  const [panel, setPanel] = React.useState<"challenge" | "save" | null>(null);
+  const [panel, setPanel] = React.useState<"challenge" | "save" | "cost" | null>(null);
   const [brief, setBrief] = React.useState(true);
   const [showResult, setShowResult] = React.useState(true);
   const clearIssues = React.useCallback(() => setIssues([]), []);
@@ -239,6 +242,13 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
   };
 
   const machines = machineCount(cd.design);
+  const cost = React.useMemo(() => designCost(cd.design, cd.roles, stats), [cd.design, cd.roles, stats]);
+  const costs = React.useMemo(() => Object.fromEntries(cost.items.map((i) => [i.id, { text: i.monthly === null ? "Pay per message" : cost.top === i.id ? usd(i.monthly) : `${usd(i.monthly)} a month`, top: cost.top === i.id }])), [cost]);
+  const [ownBudget, setOwnBudget] = useBudget(account);
+  // A challenge's budget is for the price before usage, which is known before a run; the learner's own is for everything shown.
+  const budget = challenge ? (challenge.goals.maxMonthly ?? null) : ownBudget;
+  const spent = challenge ? cost.fixed : cost.total;
+  const over = budget !== null && spent > budget;
   const number = challenge ? CHALLENGES.findIndex((c) => c.id === challenge.id) + 1 : 0;
   const unsaved = encoded !== doc.base && !!cd.design.nodes.length;
   const summary = result?.run.summary;
@@ -271,6 +281,22 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
         <span className="ml-auto whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground max-md:sr-only">
           {machines} {machines === 1 ? "machine" : "machines"}
         </span>
+        <Popover
+          title="Monthly cost"
+          align="right"
+          open={panel === "cost"}
+          onOpen={(o) => setPanel(o ? "cost" : null)}
+          label={
+            <span className="whitespace-nowrap" style={over ? { color: C.redText } : undefined}>
+              <span className="font-semibold tabular-nums">{usd(cost.total)}</span>
+              <span className="max-sm:sr-only"> a month</span>
+              <span aria-hidden="true" className="sm:hidden">/mo</span>
+              {over && <span className="font-semibold"> · over budget</span>}
+            </span>
+          }
+        >
+          <CostPanel cost={cost} budget={budget} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
+        </Popover>
         {!challenge && (
           <Popover
             title="Save, and your designs"
@@ -287,19 +313,19 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
           </Popover>
         )}
         <button type="button" onClick={share} className={cn(toolBtn, "min-h-10")}>
-          <Copy className="h-4 w-4" aria-hidden="true" /> {copied ? "Link copied" : "Copy link"}
+          <Copy className="h-4 w-4" aria-hidden="true" /> <span className={copied ? undefined : "max-sm:sr-only"}>{copied ? "Link copied" : "Copy link"}</span>
         </button>
         <ThemeToggle className="max-sm:hidden" />
         <button type="button" onClick={run} disabled={running} title={`Send ${RUN_MS / 1000} seconds of traffic through the design`} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity disabled:opacity-60">
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-          {running ? "Running…" : "Run traffic"}
+          {running ? "Running…" : <span>Run<span className="max-sm:sr-only"> traffic</span></span>}
         </button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {challenge && brief && (
           <aside aria-label="Challenge" className="max-h-[35%] shrink-0 overflow-y-auto border-b border-border p-3 lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r">
-            <ChallengeCard challenge={challenge} machines={machines} hints={hints} onHint={() => setHints((h) => h + 1)} onLoadSolution={() => reset(challengeCanvas(challenge.solution))} />
+            <ChallengeCard challenge={challenge} machines={machines} cost={cost.fixed} hints={hints} onHint={() => setHints((h) => h + 1)} onLoadSolution={() => reset(challengeCanvas(challenge.solution))} />
           </aside>
         )}
 
@@ -314,6 +340,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
               onSelect={setSelected}
               stats={stats}
               bottleneck={bottleneck}
+              costs={costs}
               issues={issues}
               onEdited={clearIssues}
               running={running}

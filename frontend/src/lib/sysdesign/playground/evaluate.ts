@@ -5,7 +5,8 @@
 // it comes, explains these facts rather than deciding them.
 
 import type { SimResult } from "../engine/engine";
-import { HEALTH_CHECK_MS, serverCount, tierNodes, TIER_LABEL, type PlaygroundConfig, type Tier } from "./config";
+import { designCost, usd } from "../cost";
+import { HEALTH_CHECK_MS, serverCount, tierNodes, TIER_LABEL, toDesign, type PlaygroundConfig, type Tier } from "./config";
 
 export interface TierSummary {
   /** Average share of worker time busy (0..1); null for tiers without workers. */
@@ -141,6 +142,8 @@ export interface Goals {
   maxErrorRate?: number;
   /** At most this many machines in total. */
   maxServers?: number;
+  /** At most this many dollars a month, before usage. */
+  maxMonthly?: number;
 }
 
 export interface GoalCheck {
@@ -151,6 +154,12 @@ export interface GoalCheck {
 }
 
 export const ms = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${Math.round(x)} ms`);
+/** A challenge's budget, checked the same way in both builders. */
+export const costCheck = (fixed: number, max: number): GoalCheck => ({ label: "Monthly cost", ok: fixed <= max, actual: usd(fixed), target: `at most ${usd(max)} before usage` });
+
+/** What a guided design costs a month before usage. */
+export const configCost = (c: PlaygroundConfig): number => designCost(toDesign(c)).fixed;
+
 export const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 
 export function checkGoals(s: RunSummary, c: PlaygroundConfig, g: Goals): { passed: boolean; checks: GoalCheck[] } {
@@ -158,6 +167,7 @@ export function checkGoals(s: RunSummary, c: PlaygroundConfig, g: Goals): { pass
   if (g.p99Ms !== undefined) checks.push({ label: "p99 latency", ok: s.p99 > 0 && s.p99 < g.p99Ms, actual: s.p99 > 0 ? ms(s.p99) : "nothing succeeded", target: `under ${ms(g.p99Ms)}` });
   if (g.maxErrorRate !== undefined) checks.push({ label: "Failed requests", ok: s.errorRate <= g.maxErrorRate, actual: pct(s.errorRate), target: `at most ${pct(g.maxErrorRate, g.maxErrorRate < 0.01 ? 1 : 0)}` });
   if (g.maxServers !== undefined) checks.push({ label: "Machines", ok: serverCount(c) <= g.maxServers, actual: String(serverCount(c)), target: `at most ${g.maxServers}` });
+  if (g.maxMonthly !== undefined) checks.push(costCheck(configCost(c), g.maxMonthly));
   return { passed: checks.every((k) => k.ok), checks };
 }
 

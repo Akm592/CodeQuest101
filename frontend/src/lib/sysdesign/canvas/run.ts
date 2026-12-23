@@ -11,6 +11,8 @@ export interface BlockStats {
   /** Share of worker time busy (0..1). Only services have workers, so null for other blocks. */
   util: number | null;
   maxQueue: number;
+  /** Requests a second that arrived here, over the whole run. */
+  rps: number;
   /** Caches: share of lookups that hit. */
   hitRate: number | null;
   /** Requests that passed through here and failed, here or in a block further on, or were turned away here. */
@@ -52,6 +54,7 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
     blocks[n.id] = {
       util: n.kind === "service" ? n.utilisation : null,
       maxQueue: n.maxQueue,
+      rps: n.totals.arrivals / (r.durationMs / 1000),
       hitRate: n.kind === "cache" && lookups ? n.totals.hits / lookups : null,
       failed: n.totals.rejected + n.totals.failed,
     };

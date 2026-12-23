@@ -112,6 +112,8 @@ export interface CanvasEditorProps {
   /** Measured per block in the last run, if it still matches the design. */
   stats?: Record<string, BlockStats>;
   bottleneck?: string | null;
+  /** What each block costs a month. Without it, the editor says nothing about prices or sizes. */
+  costs?: Record<string, { text: string; top: boolean }>;
   issues: Issue[];
   /** Clears the issue list after an edit. */
   onEdited: () => void;
@@ -127,7 +129,7 @@ export interface CanvasEditorProps {
   layout?: "page" | "full";
 }
 
-export function CanvasEditor({ history, locks, make, selected, onSelect, stats, bottleneck, issues, onEdited, running, active, toolbar, status, emptyText, layout = "page" }: CanvasEditorProps) {
+export function CanvasEditor({ history, locks, make, selected, onSelect, stats, bottleneck, costs, issues, onEdited, running, active, toolbar, status, emptyText, layout = "page" }: CanvasEditorProps) {
   const theme = useTheme();
   const flow = useReactFlow();
   const { cd } = history;
@@ -178,7 +180,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
       const x0 = Math.min(...all.map((p) => p.x));
       const y0 = Math.min(...all.map((p) => p.y));
       const w = Math.max(...all.map((p) => p.x)) + blockW - x0;
-      const h = Math.max(...all.map((p) => p.y)) + BLOCK_H + (vertical ? 56 : 24) - y0; // a block grows a little after a run
+      const h = Math.max(...all.map((p) => p.y)) + BLOCK_H + (vertical ? 56 : 32) - y0; // a block grows a little after a run
       const roomX = el.clientWidth - inset.left - inset.right;
       const roomY = el.clientHeight - inset.top - inset.bottom;
       const zoom = Math.max(0.25, Math.min(full ? 1.25 : 1, roomX / w, roomY / h));
@@ -235,7 +237,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
     height: BLOCK_H,
     selected: selected?.type === "node" && selected.id === n.id,
     deletable: !locks?.undeletable.has(n.id),
-    data: { node: n, stats: stats?.[n.id], fault: cd.faults[n.id], issue: issueByNode.get(n.id), idle: idle.has(n.id), bottleneck: bottleneck === n.id, locked: !!locks?.undeletable.has(n.id) },
+    data: { node: n, stats: stats?.[n.id], fault: cd.faults[n.id], issue: issueByNode.get(n.id), idle: idle.has(n.id), bottleneck: bottleneck === n.id, cost: costs?.[n.id], locked: !!locks?.undeletable.has(n.id) },
   }));
 
   const colors = EDGE[theme];
@@ -564,7 +566,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
           <X className="h-4 w-4" />
         </button>
       </div>
-      <SettingsPanel cd={cd} selected={selected} links={links} apply={apply} locks={locks} />
+      <SettingsPanel cd={cd} selected={selected} links={links} apply={apply} locks={locks} priced={!!costs} />
     </div>
   );
 

@@ -94,7 +94,7 @@ describe("challenges on the canvas", () => {
     const why = diagnoseCanvas(cd, run.summary);
     expect(why[0]).toMatch(/^\d+\.\d% of requests failed: [\d,]+ timed out \(users gave up after 2\.0 s\)\.$/);
     expect(why[1]).toMatch(/^App server 1 is the bottleneck: 100% busy, with up to [\d,]+ requests waiting\.$/);
-    expect(verdict.checks.map((c) => c.ok)).toEqual([false, false, true]);
+    expect(verdict.checks.map((c) => c.ok)).toEqual([false, false, true, true]);
     expect(run.summary.series.failed.length).toBe(30);
   }, 30_000);
 
