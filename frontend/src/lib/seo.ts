@@ -75,6 +75,7 @@ export const publicPages: SeoPage[] = [
 
 export const utilityPages: SeoPage[] = [
   { path: "/chat", title: "AI Coding Tutor", description: "Ask the CodeQuest101 AI tutor about algorithms, data structures and your code." },
+  { path: "/progress", title: "My Progress", description: "See which CodeQuest101 topics and design problems you have finished, and what is left." },
   { path: "/login", title: "Log In", description: "Log in to your CodeQuest101 account." },
   { path: "/signup", title: "Create an Account", description: "Create your CodeQuest101 account." },
   { path: "/forgot-password", title: "Reset Password", description: "Reset your CodeQuest101 account password." },

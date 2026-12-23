@@ -25,6 +25,7 @@ import VisualizerPage from "./components/Visualizer/VisualizerPage";
 import { systemDesignChrome } from "./components/systemDesign/section";
 import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
 import { canGoBack, directoryFor } from "./lib/navigation";
+import TopicEnd from "./components/progress/TopicEnd";
 
 // Visualizers, lazily loaded.
 //
@@ -32,6 +33,7 @@ import { canGoBack, directoryFor } from "./lib/navigation";
 // paint, while the app previously shipped as a single 3.1 MB chunk that Vite
 // warned about on every build. Splitting them here is what keeps adding
 // visualizers from making the landing page slower.
+const MyProgress = lazy(() => import("./components/progress/MyProgress"));
 const ChatInterface = lazy(() => import("./components/chatbot/chatBot"));
 const BinarySearchVisualizer = lazy(() => import("./components/BinarySearchVisualizer"));
 const ArraysHashingPage = lazy(() => import("./components/patterns/ArraysHashingPage"));
@@ -222,6 +224,9 @@ const VisualizeWrapper = () => {
               spec.kind === "own" ? (
                 <Suspense fallback={<ChunkFallback />}>
                   <spec.Component onBack={backFor(key)} />
+                  <div className="mx-auto w-full max-w-7xl px-3 pb-8 sm:px-6">
+                    <TopicEnd topicKey={key} />
+                  </div>
                 </Suspense>
               ) : (
                 // Suspense sits inside the page, not around it, so the header
@@ -229,6 +234,7 @@ const VisualizeWrapper = () => {
                 <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={backFor(key)} {...systemDesignChrome(key)}>
                   <Suspense fallback={<ChunkFallback />}>
                     <spec.Component />
+                    <TopicEnd topicKey={key} />
                   </Suspense>
                 </VisualizerPage>
               )
@@ -268,6 +274,7 @@ function App() {
               <Route path="/about" element={<About />} />
               <Route path="/visualizations" element={<VisualizationDirectory />} />
               <Route path={NEETCODE_PATH} element={<LearningPath />} />
+              <Route path="/progress" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading your progress…</p>}><MyProgress /></Suspense>} />
               <Route path={OLD_NEETCODE_PATH} element={<Navigate to={NEETCODE_PATH} replace />} />
               <Route path="/articles" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading articles…</p>}><ArticlesIndex /></Suspense>} />
               <Route path="/articles/:slug" element={<Suspense fallback={<p className="p-8 text-center text-sm text-muted-foreground">Loading article…</p>}><ArticlePage /></Suspense>} />

@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { markReady, setAccountId } from "../../lib/progress/account";
+import { forgetStudyCopy, syncStudy } from "../../lib/progress/study";
 import { forgetLastCanvas } from "../../lib/sysdesign/canvas/saved";
 import { forgetAccountCopy, syncProblems } from "../../lib/sysdesign/problems/progress";
 
@@ -22,13 +23,17 @@ export default function ProgressSync() {
     if (before && before !== id) {
       forgetAccountCopy(before);
       forgetLastCanvas(before);
+      forgetStudyCopy(before);
     }
-    if (id) void syncProblems().finally(() => markReady(id));
+    if (id) void Promise.allSettled([syncProblems(), syncStudy()]).then(() => markReady(id));
   }, [id, isLoading]);
 
   useEffect(() => {
     // A full sync, not just a push: it also brings in guest progress a sign-in could not merge while offline.
-    const online = () => void syncProblems();
+    const online = () => {
+      void syncProblems();
+      void syncStudy();
+    };
     window.addEventListener("online", online);
     return () => window.removeEventListener("online", online);
   }, []);

@@ -14,6 +14,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 
 import { cn } from "../../lib/utils";
+import { DoneTick } from "../progress/DoneTick";
 import { CHALLENGES } from "../../lib/sysdesign/playground/challenges";
 import { SD_CAP_ALL, SD_CAP_FULL, themesOf } from "../directory/directoryModel";
 import { SD_GROUPS, type SdGroupKey, type Visualization, visualizations } from "../homepage/catalog";
@@ -214,7 +215,10 @@ const Blocks: React.FC<{ items: Visualization[]; numberOf: (v: Visualization) =>
         <Link to={`/visualize/${viz.key}`} className="glass glass-hover flex h-full flex-col gap-3 rounded-2xl p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           <span className="flex items-center justify-between">
             <span className="font-mono text-2xl text-primary">{String(numberOf(viz)).padStart(2, "0")}</span>
-            <Chip className="border-primary/40 text-primary">{viz.level}</Chip>
+            <span className="flex items-center gap-2">
+              <DoneTick topicKey={viz.key} />
+              <Chip className="border-primary/40 text-primary">{viz.level}</Chip>
+            </span>
           </span>
           <h4 className="text-lg font-semibold">{viz.seoTitle ?? viz.title}</h4>
           <p className="text-sm leading-relaxed text-muted-foreground">{viz.description}</p>
@@ -238,6 +242,7 @@ const Cases: React.FC<{ items: Visualization[] }> = ({ items }) => (
               <span className="flex flex-wrap gap-2">
                 <Chip className="border-viz-compare/45 uppercase text-viz-compare">Case study</Chip>
                 <Chip className="border-ink/[0.12] text-muted-foreground">{viz.level}</Chip>
+                <DoneTick topicKey={viz.key} />
               </span>
               <h4 className="text-xl font-bold leading-snug">{viz.seoTitle ?? viz.title}</h4>
               <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">{viz.description}</p>
@@ -352,6 +357,7 @@ export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }
                   <span className="flex items-center gap-2.5">
                     {g.key === "blocks" && <span className={cn("font-mono text-sm", tone.text)}>{String(i + 1).padStart(2, "0")}</span>}
                     <span className="min-w-0 flex-1 text-sm font-semibold">{viz.title}</span>
+                    <DoneTick topicKey={viz.key} short />
                     <Chip className="border-ink/[0.12] text-muted-foreground">{viz.level}</Chip>
                   </span>
                   {PRACTICE_NOTE[viz.key] && <span className="text-xs text-muted-foreground">{PRACTICE_NOTE[viz.key]}</span>}

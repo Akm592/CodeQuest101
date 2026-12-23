@@ -17,6 +17,7 @@ const Header = () => {
     { name: "Learning paths", to: NEETCODE_PATH, match: "/learn" },
     { name: "AI Chatbot", to: "/chat", match: "/chat" },
     { name: "Articles", to: "/articles", match: "/articles" },
+    { name: "My progress", to: "/progress", match: "/progress" },
     { name: "About", to: "/about", match: "/about" },
   ];
 
@@ -61,7 +62,7 @@ const Header = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1">
             <div className="glass-pill mr-4 flex items-center p-1">
               {navLinks.map((link) => (
                 <Link
@@ -124,7 +125,7 @@ const Header = () => {
           </nav>
 
           {/* Mobile menu button */}
-          <div className="flex items-center md:hidden">
+          <div className="flex items-center xl:hidden">
             <ThemeToggle />
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -140,7 +141,7 @@ const Header = () => {
 
       {/* Mobile menu */}
       <div
-        className={`md:hidden absolute w-full glass-strong !rounded-none !border-x-0 !border-t-0 transition-all duration-300 ease-in-out overflow-hidden ${isMenuOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
+        className={`xl:hidden absolute w-full glass-strong !rounded-none !border-x-0 !border-t-0 transition-all duration-300 ease-in-out ${isMenuOpen ? 'max-h-[calc(100dvh-4rem)] overflow-y-auto opacity-100' : 'invisible max-h-0 overflow-hidden opacity-0'
           }`}
       >
         <div className="px-4 pt-4 pb-6 space-y-2">

@@ -16,6 +16,7 @@ import Footer from "./Footer";
 import Header from "./Header";
 import { ALL_CAP, matches, parseDirectoryHash, type Level, type TopicChoice } from "./directory/directoryModel";
 import { categories, ML_GROUPS, type CategoryKey, type Visualization, visualizations } from "./homepage/catalog";
+import { DoneCount, DoneTick } from "./progress/DoneTick";
 import { SystemDesignFull, SystemDesignSummary } from "./systemDesign/section";
 
 const ALL_PAGES = categories.flatMap((c) => visualizations[c.key]);
@@ -68,6 +69,7 @@ function Card({ viz, topic, Title, hidden, phoneHidden }: { viz: Visualization; 
         <span className="hidden text-sm leading-relaxed text-muted-foreground sm:line-clamp-2">{viz.description}</span>
         <span className="flex sm:mt-auto">
           <LevelTag level={viz.level} />
+          <DoneTick topicKey={viz.key} className="ml-2" />
         </span>
       </Link>
     </li>
@@ -87,6 +89,7 @@ function Topic({ cat, items, mode, onOpen }: { cat: (typeof categories)[number];
           <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-[3px]", TONE[cat.key].mark)} />
           {cat.title}
           <span className="font-mono text-sm font-normal text-muted-foreground">{items.length}</span>
+          <DoneCount section={cat.key} />
         </h2>
         {mode === "summary" && (capped || items.length > ALL_CAP / 2) && (
           // Phones show 4 cards, so a topic with 5 to 8 still needs the link there.
@@ -260,6 +263,7 @@ export default function VisualizationDirectory() {
                     <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-[3px]", TONE.systemDesign.mark)} />
                     {cat.title}
                     <span className="font-mono text-sm font-normal text-muted-foreground">{items.length}</span>
+                    <DoneCount section={cat.key} />
                   </h2>
                   {topic === "all" && (
                     <button type="button" onClick={() => choose("systemDesign")} className="min-h-10 text-sm font-medium text-primary hover:underline">
