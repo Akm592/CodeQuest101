@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { markReady, setAccountId } from "../../lib/progress/account";
+import { forgetLastCanvas } from "../../lib/sysdesign/canvas/saved";
 import { forgetAccountCopy, syncProblems } from "../../lib/sysdesign/problems/progress";
 
 export default function ProgressSync() {
@@ -18,7 +19,10 @@ export default function ProgressSync() {
     const before = last.current;
     last.current = id;
     setAccountId(id);
-    if (before && before !== id) forgetAccountCopy(before);
+    if (before && before !== id) {
+      forgetAccountCopy(before);
+      forgetLastCanvas(before);
+    }
     if (id) void syncProblems().finally(() => markReady(id));
   }, [id, isLoading]);
 

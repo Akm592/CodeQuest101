@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate, Link, useSearchParams } from "react-router-dom";
-import { rememberReturn, safeReturnPath } from "../../lib/returnTo";
+import { rememberReturn, safeReturnPath, signupHref } from "../../lib/returnTo";
 import { useAuth } from "../../contexts/AuthContext"; // Adjust path if needed
 import { Button } from "../ui/button"; // Adjust path if needed
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "../ui/card"; // Adjust path if needed
@@ -181,7 +181,7 @@ export const LoginPage = () => {
           <p className="text-sm text-muted-foreground">
             Don't have an account?{" "}
             <Link
-              to="/signup"
+              to={signupHref(next)}
               className="font-medium text-primary hover:text-primary transition-colors duration-200 underline"
             >
               Sign up

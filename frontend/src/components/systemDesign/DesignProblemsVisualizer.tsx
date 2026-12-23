@@ -10,7 +10,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { onProgressChange, useProgressReady } from "../../lib/progress/account";
-import { loginHref } from "../../lib/returnTo";
+import { loginHref, signupHref } from "../../lib/returnTo";
 import { statusOf, type ProblemStatus } from "../../lib/sysdesign/problems/progress";
 import { PROBLEMS, problemById } from "../../lib/sysdesign/problems/problems";
 import { Surface } from "../ui/surface";
@@ -44,8 +44,12 @@ const SavedWhere: React.FC = () => {
     <>
       {" "}
       · Saved in this browser only.{" "}
+      <Link to={signupHref(pathname + search)} className="font-medium text-primary underline-offset-2 hover:underline">
+        Create a free account
+      </Link>{" "}
+      or{" "}
       <Link to={loginHref(pathname + search)} className="font-medium text-primary underline-offset-2 hover:underline">
-        Log in
+        log in
       </Link>{" "}
       to keep it on any device.
     </>
