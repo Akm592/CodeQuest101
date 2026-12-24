@@ -27,6 +27,7 @@ import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
 import type { DecodeStep } from "../ml/decoding";
+import type { RouteStep } from "../ml/moe";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
 import clusteringPy from "./python/clustering.py?raw";
@@ -47,6 +48,7 @@ import vectorSearchPy from "./python/vector_search.py?raw";
 import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
+import mixtureOfExpertsPy from "./python/mixture_of_experts.py?raw";
 import decodingPy from "./python/decoding.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
 import tinyMlpPy from "./python/tiny_mlp.py?raw";
@@ -726,6 +728,51 @@ export const transformerGuide: AlgorithmGuide = {
 };
 
 export const transformerGuideStepFor = (s: LayerStep) => s.phase;
+
+export const mixtureOfExpertsGuide: AlgorithmGuide = {
+  title: "Mixture of Experts",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A bigger model usually answers better, but it also costs more work for every word. A mixture of experts breaks that link: the model holds many small networks, called experts, and uses only a few of them for each word.",
+    "A small layer called the router decides. It scores every expert for the word, keeps the best few, and mixes their answers. The router and the experts are trained together, so nobody chooses what each expert is for.",
+    "Left alone, the router soon has favourites: an expert that is picked more learns more, and is then picked even more. So training adds a small penalty for uneven work, or uses another way to push the router to share.",
+  ],
+  whenToUse: [
+    "Large language models that must be big and still answer quickly, such as Mixtral 8x7B and DeepSeek-V3.",
+    "When you have plenty of memory, but want less work for each word.",
+    "Interview questions: “total or active parameters?”, “why do experts collapse?”, “what is a capacity factor?”, “does a mixture of experts save memory?”.",
+  ],
+  stages: [
+    { id: "score", title: "Score the experts", detail: "The router multiplies the word's vector by one row of weights for each expert, which gives one score each.", pseudo: "scores = router @ x" },
+    { id: "keep", title: "Keep the best k", detail: "Only the k highest-scoring experts will run. Mixtral uses 2, Switch Transformer uses 1.", pseudo: "best = top_k(scores, k)" },
+    { id: "share", title: "Turn their scores into shares", detail: "Softmax over the chosen scores only, so the shares add up to 1.", pseudo: "share = softmax(scores[best])" },
+    { id: "mix", title: "Run them and mix", detail: "Each chosen expert is an ordinary feed-forward network. The result is their answers, each times its share, added together.", pseudo: "out = sum(share[e] * expert[e](x) for e in best)" },
+  ],
+  legend: [
+    { tone: "current", label: "Chosen expert" },
+    { tone: "idle", label: "Does no work for this word" },
+  ],
+  complexity: {
+    time: "O(N·d + k·d·h) for each word",
+    space: "O(N·d·h)",
+    why: "N is the number of experts, k how many are used, d the size of a word's vector and h the width inside an expert. Work grows with k, but memory grows with N, because every expert has to be loaded.",
+  },
+  pitfalls: [
+    "It saves work, not memory. Mixtral uses about 13 billion numbers for each word, but all 47 billion must be loaded.",
+    "Without a push to share the work, a few experts get almost everything and the rest are wasted. Too strong a push sends words to the wrong expert.",
+    "When an expert is full, extra words can skip the experts in that layer. More room means fewer skipped words but more wasted work.",
+    "“Expert” doesn't mean a subject. Studies found patterns closer to grammar than to topics such as biology or philosophy.",
+    "Compare models by the numbers used for each word as well as the total. The total alone makes them look more expensive to run than they are.",
+  ],
+  tryThis: [
+    "Train the tiny model, then press “New random start” and train again. See how often an expert is left with almost no work when there is no push.",
+    "Spread the words very unevenly and raise the extra room to 2×. One word still goes around, and 17 places stay empty.",
+    "Move the experts from 8 to 16. The model almost doubles, and the work for each word doesn't change.",
+  ],
+  python: mixtureOfExpertsPy,
+};
+
+export const mixtureOfExpertsGuideStepFor = (s: RouteStep) => s.phase;
 
 export const embeddingsGuide: AlgorithmGuide = {
   title: "Embeddings",

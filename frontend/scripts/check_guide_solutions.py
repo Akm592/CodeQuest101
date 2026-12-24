@@ -864,6 +864,19 @@ check("encoding a training word replays its training merges exactly (60 random c
 check("tokens always join back into the original word, seen or unseen", ok_join)
 check("every merge makes the training text strictly shorter", ok_short)
 
+print("\nmixture of experts")
+moe = load("mixture_of_experts")
+picked = moe.route(moe.bank)
+check("the page's word goes to experts 4 and 1, 69% and 31%", [(e + 1, round(s * 100)) for e, s in picked] == [(4, 69), (1, 31)])
+calls = []
+spies = [lambda x, i=i: calls.append(i) or list(x) for i in range(4)]
+mixed = moe.moe_layer([2.0, 1.0], moe.router, spies)
+check("only the 2 chosen experts are ever called", sorted(calls) == [0, 1])
+check("shares sum to 1, so experts that copy their input return it", all(abs(a - b) < 1e-12 for a, b in zip(mixed, [2.0, 1.0])))
+check("balance loss: 1 when even, near the number of experts when one gets it all", abs(moe.balance_loss([[9, 0, 0], [0, 9, 0], [0, 0, 9]]) - 1) < 1e-12 and moe.balance_loss([[9, 0, 0]] * 3) > 2.9)
+places, skipped = moe.send_to_experts([0] * 9 + [1] * 4 + [2] * 2 + [3], 4, factor=2)
+check("9 words for 8 places: 1 skips", [len(p) for p in places] == [8, 4, 2, 1] and skipped == [8])
+
 print("\ntransformer layer")
 tfm = load("transformer_layer")
 d, nh, dff = 8, 2, 16
