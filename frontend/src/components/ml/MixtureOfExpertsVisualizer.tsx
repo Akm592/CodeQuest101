@@ -34,10 +34,16 @@ import VisualizerControls from "../Visualizer/VisualizerControls";
 import { C } from "./colors";
 import { moeFigures } from "./figures/moeFigures";
 import { SectionTitle } from "./mathBlocks";
+import { CapacityScene } from "./moe/CapacityScene";
+import { LayerSwap } from "./moe/LayerSwap";
+import { RouteScene } from "./moe/RouteScene";
+import { SentenceScene } from "./moe/SentenceScene";
+import { SizeScene } from "./moe/SizeScene";
 import { type Resource, Resources } from "./Resources";
 import { ConceptFigures, Segmented, Stat } from "./shared";
 
 const JUMPS: [string, string][] = [
+  ["#moe-where-title", "Where it sits"],
   ["#moe-one-title", "Follow one word"],
   ["#moe-train-title", "Train it yourself"],
   ["#moe-full-title", "A full expert"],
@@ -266,6 +272,9 @@ const MixtureOfExpertsVisualizer: React.FC = () => {
   const [factor, setFactor] = React.useState(1);
   const { load } = SPREADS[spread];
   const filled = fillExperts(load, factor);
+  // Goes up each time the words are sent, so the drawing plays again.
+  const [run, setRun] = React.useState(0);
+  const send = () => setRun((r) => r + 1);
 
   const [experts, setExperts] = React.useState(8);
   const [wanted, setWanted] = React.useState(2);
@@ -287,43 +296,38 @@ const MixtureOfExpertsVisualizer: React.FC = () => {
       </div>
 
       {/* ------------------------------------------------------------------ */}
+      <section aria-labelledby="moe-where-title" className="space-y-4">
+        <SectionTitle id="moe-where-title" kicker="Where it sits" title="One block of the Transformer comes apart">
+          <p>
+            A language model is a tall stack of{" "}
+            <a href="/visualize/transformer" className="text-primary underline-offset-2 hover:underline">
+              Transformer layers
+            </a>
+            . A mixture of experts changes just one block in a layer. The word enters at the bottom and leaves at the top.
+          </p>
+        </SectionTitle>
+        <Surface variant="card" radius="2xl" className="p-4 sm:p-5">
+          <LayerSwap />
+        </Surface>
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
       <section aria-labelledby="moe-one-title" className="space-y-4">
         <SectionTitle id="moe-one-title" kicker="Step by step" title="Follow one word through the layer">
           <p>
-            In{" "}
-            <a href="/visualize/transformer" className="text-primary underline-offset-2 hover:underline">
-              a Transformer
-            </a>
-            , every layer ends with a feed-forward network. Here that one network is replaced by 8 smaller ones, the experts, and a router that picks 2
-            of them for each word.
+            Now look inside that block. Watch one word go to the router, on to its two experts, and back together. Thicker lines carry a bigger share
+            of the answer.
           </p>
         </SectionTitle>
         <Surface variant="card" radius="2xl" className="space-y-4 p-4 sm:p-5">
           <Segmented label="Pick a word" value={word} onChange={setWord} disabled={player.status === "running"} options={WORDS.map((w, i) => ({ value: i, label: w.word }))} />
-          <div className="min-h-[5.5rem] space-y-1" aria-live="polite">
-            <h3 className="font-semibold text-foreground">{step ? step.title : `The word “${WORDS[word].word}” arrives`}</h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">{step ? step.explanation : "Press Step to send it into the layer, one stage at a time."}</p>
+          <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <RouteScene word={WORDS[word].word} scores={WORDS[word].scores} final={steps[steps.length - 1]} phase={step?.phase ?? null} />
+            <div className="min-h-[8.5rem] space-y-1" aria-live="polite">
+              <h3 className="font-semibold text-foreground">{step ? step.title : `The word “${WORDS[word].word}” arrives`}</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">{step ? step.explanation : "Press Start to watch it travel, or Step to go one stage at a time."}</p>
+            </div>
           </div>
-          <ol className="grid grid-cols-4 gap-2 lg:grid-cols-8">
-            {WORDS[word].scores.map((score, i) => {
-              const place = step ? step.chosen.indexOf(i) : -1;
-              const decided = !!step && step.chosen.length > 0;
-              return (
-                <li
-                  key={i}
-                  className={cn(
-                    "min-w-0 rounded-xl border-2 px-1 py-2.5 text-center transition-opacity",
-                    place >= 0 ? "border-viz-current bg-viz-current/10" : "border-ink/[0.08]",
-                    decided && place < 0 && "opacity-50",
-                  )}
-                >
-                  <span className="block text-xs text-muted-foreground">Expert {i + 1}</span>
-                  <span className="block font-mono text-lg font-semibold tabular-nums text-foreground">{step ? score.toFixed(1).replace("-", "−") : "·"}</span>
-                  <span className="block min-h-5 text-sm font-semibold text-viz-current">{step && place >= 0 && step.shares.length > 0 ? pct(step.shares[place]) : ""}</span>
-                </li>
-              );
-            })}
-          </ol>
           <p className="rounded-xl border border-ink/[0.06] bg-well/25 px-4 py-3 text-sm font-medium text-foreground">
             {step?.phase === "mix"
               ? `Result = ${step.shares[0].toFixed(2)} × expert ${step.chosen[0] + 1}'s answer + ${step.shares[1].toFixed(2)} × expert ${step.chosen[1] + 1}'s answer`
@@ -345,6 +349,10 @@ const MixtureOfExpertsVisualizer: React.FC = () => {
             stepCount={player.stepCount}
           />
           <p className="text-xs text-muted-foreground">The scores are made-up examples. The sums on them are real.</p>
+        </Surface>
+        <Surface variant="card" radius="2xl" className="space-y-4 p-4 sm:p-5">
+          <h3 className="font-semibold text-foreground">Now the whole sentence</h3>
+          <SentenceScene />
         </Surface>
       </section>
 
@@ -370,32 +378,15 @@ const MixtureOfExpertsVisualizer: React.FC = () => {
         </SectionTitle>
         <Surface variant="card" radius="2xl" className="space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap gap-x-8 gap-y-4">
-            <Segmented label={`How the ${BATCH_WORDS} words are spread`} value={spread} onChange={setSpread} options={SPREADS.map((s, i) => ({ value: i, label: s.label }))} />
-            <Segmented label="Extra room (capacity factor)" value={factor} onChange={setFactor} options={FACTORS.map((f) => ({ value: f, label: `${f}×` }))} />
+            <Segmented label={`How the ${BATCH_WORDS} words are spread`} value={spread} onChange={(v) => { setSpread(v); send(); }} options={SPREADS.map((s, i) => ({ value: i, label: s.label }))} />
+            <Segmented label="Extra room (capacity factor)" value={factor} onChange={(v) => { setFactor(v); send(); }} options={FACTORS.map((f) => ({ value: f, label: `${f}×` }))} />
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {load.map((n, i) => {
-              const over = n - filled.capacity;
-              return (
-                <div key={i} className="min-w-0 space-y-2 rounded-xl border border-ink/[0.06] bg-well/20 p-3">
-                  <h3 className="text-sm font-semibold text-foreground">Expert {i + 1}</h3>
-                  <div className="flex flex-wrap gap-1.5" aria-hidden>
-                    {Array.from({ length: Math.max(n, filled.capacity) }, (_, j) => (
-                      <span
-                        key={j}
-                        className={cn(
-                          "grid h-6 w-6 place-items-center rounded-md border-2 text-xs font-bold",
-                          j >= filled.capacity ? "border-dashed border-destructive-bright text-destructive-bright" : j < n ? "border-viz-current bg-viz-current" : "border-dashed border-ink/25",
-                        )}
-                      >
-                        {j >= filled.capacity ? "×" : ""}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground">{over > 0 ? `${over} ${over === 1 ? "word skips" : "words skip"}` : over === 0 ? "Exactly full" : `${-over} empty`}</p>
-                </div>
-              );
-            })}
+          <CapacityScene load={load} factor={factor} run={run} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button className="min-h-11 rounded-full px-5" onClick={send}>
+              {run ? "Send them again" : "Send the words"}
+            </Button>
+            <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">The number on each word is the expert it wants. Red words found it full.</p>
           </div>
           <dl className="grid gap-2 sm:grid-cols-3" aria-live="polite">
             <Stat label="Places for each expert" value={filled.capacity} />
@@ -429,14 +420,12 @@ const MixtureOfExpertsVisualizer: React.FC = () => {
               </div>
             ))}
           </div>
+          <SizeScene experts={experts} used={used} />
           <dl className="grid gap-2 sm:grid-cols-3">
             <Stat label="Whole model" value={billions(size.total)} />
             <Stat label="Used for each word" value={billions(size.active)} tone={C.teal} />
             <Stat label="Memory to hold it" value={`${Math.round(size.memoryGB)} GB`} />
           </dl>
-          <div className="h-4 overflow-hidden rounded-full bg-ink/[0.08]" aria-hidden>
-            <div className="h-full rounded-full bg-viz-current" style={{ width: `${(size.active / size.total) * 100}%` }} />
-          </div>
           <p className="text-sm text-foreground" aria-live="polite">
             {used === experts
               ? "Every expert is used for every word, so nothing is saved. This is just a normal model with more parts."

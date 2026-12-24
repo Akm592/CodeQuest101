@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BATCH_WORDS, evaluate, fillExperts, IDLE_SHARE, makeModel, modelSize, PUSHES, routeSteps, SPREADS, STARTS, TOTAL_STEPS, train, WORDS } from "./moe";
+import { BATCH_WORDS, evaluate, FACTORS, fillExperts, IDLE_SHARE, makeModel, modelSize, placeWords, PUSHES, routeSentence, routeSteps, SPREADS, STARTS, TOTAL_STEPS, train, WORDS } from "./moe";
 
 describe("one word through the layer", () => {
   it("keeps the two best experts and shares that add up to 1", () => {
@@ -17,6 +17,14 @@ describe("one word through the layer", () => {
     const last = routeSteps(WORDS[1]).at(-1)!;
     expect(last.chosen).toEqual([3, 0]);
     expect(last.shares.map((s) => Math.round(s * 100))).toEqual([69, 31]);
+  });
+});
+
+describe("the whole sentence", () => {
+  it("gives every word 2 experts and leaves experts 7 and 8 with none, as the page says", () => {
+    const { picks, load } = routeSentence();
+    expect(picks.every((p) => p.length === 2)).toBe(true);
+    expect(load).toEqual([2, 2, 1, 2, 2, 1, 0, 0]);
   });
 });
 
@@ -48,6 +56,23 @@ describe("expert capacity", () => {
     expect(fillExperts([4, 4, 4, 4], 1)).toEqual({ capacity: 4, skipped: 0, empty: 0 });
     expect(fillExperts([6, 4, 4, 2], 1)).toEqual({ capacity: 4, skipped: 2, empty: 2 });
     expect(fillExperts([9, 4, 2, 1], 2)).toEqual({ capacity: 8, skipped: 1, empty: 17 });
+  });
+});
+
+describe("the falling words", () => {
+  it("draws exactly the words, places and skips that are counted", () => {
+    for (const { load } of SPREADS) {
+      for (const factor of FACTORS) {
+        const words = placeWords(load, factor);
+        const { capacity, skipped } = fillExperts(load, factor);
+        expect(words).toHaveLength(BATCH_WORDS);
+        expect(words.filter((w) => w.skip !== null).map((w) => w.skip)).toEqual(Array.from({ length: skipped }, (_, i) => i));
+        load.forEach((n, e) => {
+          const places = words.filter((w) => w.expert === e && w.place !== null).map((w) => w.place);
+          expect(places).toEqual(Array.from({ length: Math.min(n, capacity) }, (_, i) => i));
+        });
+      }
+    }
   });
 });
 

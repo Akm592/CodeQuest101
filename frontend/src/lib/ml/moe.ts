@@ -91,6 +91,12 @@ export function routeSteps({ word, scores }: { word: string; scores: number[] })
   ];
 }
 
+/** The whole sentence at once: each word's two experts, and how many words each expert gets. */
+export function routeSentence(): { picks: number[][]; load: number[] } {
+  const picks = WORDS.map((w) => topK(w.scores, 2));
+  return { picks, load: WORDS[0].scores.map((_, e) => picks.filter((p) => p.includes(e)).length) };
+}
+
 // ---------------------------------------------------------------------------
 // A tiny model that really trains
 
@@ -233,6 +239,28 @@ export function fillExperts(load: number[], factor: number): { capacity: number;
     skipped: load.reduce((sum, n) => sum + Math.max(0, n - capacity), 0),
     empty: load.reduce((sum, n) => sum + Math.max(0, capacity - n), 0),
   };
+}
+
+export interface PlacedWord {
+  expert: number;
+  /** Its place inside the expert, or null when the expert is full. */
+  place: number | null;
+  /** Its place in the line of skipped words, or null when it got in. */
+  skip: number | null;
+}
+
+/** The words in the order they arrive, taking turns between experts, and where each ends up. */
+export function placeWords(load: number[], factor: number): PlacedWord[] {
+  const { capacity } = fillExperts(load, factor);
+  const words: PlacedWord[] = [];
+  let skipped = 0;
+  for (let n = 0; n < Math.max(...load); n++) {
+    load.forEach((count, expert) => {
+      if (n >= count) return;
+      words.push(n < capacity ? { expert, place: n, skip: null } : { expert, place: null, skip: skipped++ });
+    });
+  }
+  return words;
 }
 
 // ---------------------------------------------------------------------------

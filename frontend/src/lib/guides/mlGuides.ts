@@ -766,7 +766,7 @@ export const mixtureOfExpertsGuide: AlgorithmGuide = {
   ],
   tryThis: [
     "Train the tiny model, then press “New random start” and train again. See how often an expert is left with almost no work when there is no push.",
-    "Spread the words very unevenly and raise the extra room to 2×. One word still skips, and 17 places are empty.",
+    "Spread the words very unevenly and raise the extra room to 2×. One word still goes around, and 17 places stay empty.",
     "Move the experts from 8 to 16. The model almost doubles, and the work for each word doesn't change.",
   ],
   python: mixtureOfExpertsPy,
