@@ -42,7 +42,7 @@ const TRAPS: Record<string, Trap[]> = {
   "url-shortener": [
     { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["peak"] },
     { name: "no retries", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "roundRobin" }), fails: ["crash"] },
-    { name: "two app servers", design: (p) => layered(p, { apps: 2, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["spike"] },
+    { name: "two app servers", design: (p) => layered(p, { apps: 2, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["peak", "spike"] },
     { name: "three app servers", design: (p) => layered(p, { apps: 3, cache: true, dbs: 1, policy: "roundRobin", retries: 1 }), fails: ["spike", "crash"] },
     { name: "least busy, with a retry", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "leastOutstanding", retries: 1 }), fails: ["crash"] },
     { name: "best of two, with a retry", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "powerOfTwo", retries: 1 }), fails: ["crash"] },
@@ -264,6 +264,48 @@ describe("product catalogue: price changes clear the cache", () => {
   it("lowers the hit rate when prices change everywhere, as the lesson says", () => {
     expect(hitRate("reprice")).toBeLessThan(hitRate("sale") - 0.02);
   }, 30_000);
+});
+
+// Designs that once passed every scenario by dodging the problem: a queue that
+// says "done" before the work is, a cache that hides stale prices, or a path
+// that skips the database.
+describe("designs that dodge the problem are refused", () => {
+  const db = { db1: "db" as const };
+  const check = (id: string, design: (p: Problem) => CanvasDesign, says: string) =>
+    it(`${id}: ${says}`, () => {
+      const p = problemById(id)!;
+      expect(structureProblems(enforceProblem(design(p), p), p).join(" ")).toContain(says);
+    });
+  const plain = (p: Problem, n: number, calls: CallSpec[], extra: DesignNode[] = []) => build([...front(p, n), ...appsOf(p, n, calls), dbOf(p, "db1", "Database"), ...extra, ...outsideOf(p)], apps(n, db));
+
+  for (const id of ["url-shortener", "login-sessions", "search-autocomplete", "flash-sale-orders"])
+    check(id, (p) => plain(p, 2, [{ to: "q" }], [queueOf("q", "Queue", "db1", 16, 10_000)]), "wait in Queue. A queue answers before the work is done");
+  check("tatkal-booking", (p) => build([...usersOf(p, "q"), queueOf("q", "Queue", "lb", 40, 10_000), lbOf("lb", "Load balancer", ids("app", 2)), ...appsOf(p, 2, [{ to: "db1" }]), dbOf(p, "db1", "Database")], apps(2, db)), "Some bookings wait in Queue");
+  check("signup-emails", (p) => build([...usersOf(p, "q"), queueOf("q", "Queue", "app1", 48, 3000), ...appsOf(p, 1, [{ to: "db1" }, { to: "email" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(1, db)), "Some sign-ups wait in Queue");
+  check("signup-emails", (p) => plain(p, 2, [{ to: "q" }], [queueOf("q", "Queue", "email", 48, 3000)]), "Some sign-ups never reach a database");
+  check("payment-switch", (p) => plain(p, 2, [{ to: "payer" }, { to: "payee" }]), "Some payments never reach a database");
+  check("payment-switch", (p) => build([...usersOf(p, "q"), queueOf("q", "Queue", "lb", 60, 10_000), lbOf("lb", "Load balancer", ids("app", 2)), ...appsOf(p, 2, [{ to: "payer" }, { to: "payee" }, { to: "db1" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, db)), "Queue sits in front of Payer's bank");
+  check("product-page", (p) => plain(p, 4, [{ to: "price" }, { to: "stock" }, { to: "reviews" }]), "Some page views never reach a database");
+  check("product-page", (p) => build([...usersOf(p, "pc"), cacheOf(p, "pc", "Page cache", "lb"), ...front(p, 2).slice(1), ...appsOf(p, 2, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "reviews" }], { parallel: true }), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, db)), "Page cache sits in front of Price service");
+  check("product-page", (p) => plain(p, 4, [{ to: "db1" }, { to: "price" }, { to: "stock" }, { to: "q" }], [queueOf("q", "Queue", "reviews", 8, 1000)]), "Some page views wait in Queue");
+  check("product-catalogue", (p) => plain(p, 4, [{ to: "clb" }], [lbOf("clb", "Cache balancer", ["c1", "c2"]), cacheOf(p, "c1", "Cache 1", "db1"), cacheOf(p, "c2", "Cache 2", "db1")]), "Only some price changes pass through Cache 1 and Cache 2");
+
+  it("lets a queue save new links, as long as it empties", async () => {
+    const p = problemById("url-shortener")!;
+    const viaQueue = (consumers: number) => enforceProblem(build([...front(p, 4, "roundRobin"), ...appsOf(p, 4, [{ to: "c", on: "read" }, { to: "q", on: "write" }]), cacheOf(p, "c", "Cache", "db1"), queueOf("q", "Link queue", "db1", consumers, 10_000), dbOf(p, "db1", "Database")], apps(4, db)), p);
+    expect(structureProblems(viaQueue(4), p)).toEqual([]);
+    const bulk = p.scenarios.find((s) => s.id === "bulk")!;
+    const [ok, stuck] = await Promise.all([runScenario(viaQueue(4), p, bulk, run), runScenario(viaQueue(1), p, { ...bulk, traffic: { newLinks: { rps: 400 } } }, run)]);
+    expect(ok.passed).toBe(true);
+    expect(stuck.checks.filter((c) => !c.ok).map((c) => c.label)).toContain("Queued requests waiting at the end");
+  }, 30_000);
+
+  it("aims a failure at a server in use, not at a spare one", () => {
+    const p = problemById("tatkal-booking")!;
+    const ref = p.reference();
+    const spare = { ...ref, design: { nodes: [...ref.design.nodes, { ...appsOf(p, 1, [])[0], id: "spare", label: "A spare" }] }, roles: { ...ref.roles, spare: "app" as const } };
+    expect(scenarioFor(spare, p.scenarios.find((s) => s.id === "rushslow")!, 1).scenario.faults?.map((f) => f.node)).toEqual(["app1"]);
+  });
 });
 
 describe("the median of the seeds", () => {

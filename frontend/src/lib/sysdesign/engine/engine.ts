@@ -491,6 +491,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     }
 
     crash() {
+      this.measure();
       this.crashed = true;
       this.epoch++;
       const lost = this.queue.slice(this.head);
@@ -913,7 +914,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       label: n.label ?? n.id,
       series: { arrivals: [...st.series.arrivals], completed: [...st.series.completed], rejected: [...st.series.rejected], failed: [...st.series.failed], hits: [...st.series.hits], misses: [...st.series.misses], queue: st.queue.averages(), busy },
       totals: { ...st.totals },
-      utilisation: workers ? sum(busy) / ((servers ? sum(servers) : busy.length) * workers) : 0,
+      // A group that lets a server go may still be finishing its work: never show more than all busy.
+      utilisation: workers ? (servers ? Math.min(1, sum(busy) / (sum(servers) * workers)) : sum(busy) / (busy.length * workers)) : 0,
       maxQueue: st.maxQueue,
       ...(st.throttled ? { throttled: st.throttled } : {}),
       ...(servers ? { servers: { series: servers, max: st.maxServers, paid: sum(st.paid.averages()) / nb } } : {}),

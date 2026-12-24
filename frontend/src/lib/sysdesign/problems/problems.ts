@@ -115,7 +115,7 @@ const urlShortener: Problem = {
       ["One database", "8 queries at once ÷ 6 ms each ≈ 1,333 a second, but peak traffic is 2,020 a second. It can't answer every redirect itself."],
       ["The cache", "2,000 entries hold the 2% most popular of 100,000 links. Popularity is very uneven, so in the simulator that small share answered about 57% of redirects, leaving the database about 870 misses plus 20 new links a second."],
       ["One app server", "A worker is busy for its own 3 ms, about 2 ms at the cache, and on the 43% of redirects that miss, about 7 ms more waiting for the database: about 3 + 2 + 3 = 8 ms on average. So 8 workers ÷ 8 ms ≈ 1,000 a second per server."],
-      ["How many", "The 3,000-a-second spike needs at least three on paper, but three would run flat out and their lines grow: in the simulator three failed the spike and the crash. Four pass, at about 60% busy at the spike."],
+      ["How many", "The 3,000-a-second spike needs at least three on paper, but three would run flat out and their lines grow: in the simulator three failed the spike and the crash. Four pass: about half busy at the evening peak, and about 90% busy during the spike."],
     ],
     design: [
       "Users → a load balancer → four app servers.",
@@ -131,7 +131,7 @@ const urlShortener: Problem = {
       "No cache: the database runs out of room at the evening peak and requests time out.",
       "No retries: the crash scenario fails, because requests sent to the dead server before the health check have nowhere else to go.",
       "Least busy (or best of two) instead of round robin: the crashed server looks idle and attracts traffic. In the simulator, even with a retry, about 6% of requests failed with least busy and about 2% with best of two, against the 1% allowed.",
-      "Too few app servers: with two or three, the evening peak passes but the viral spike doesn't.",
+      "Too few app servers: three pass the evening peak but fail the viral spike, and two can't even keep up with the evening peak.",
     ],
     beyond: [
       "Users retry new links as well as redirects. A redirect is safe to repeat, but a retried \"create link\" can make two short links. Real services send an idempotency key with each create, so a repeat returns the first answer.",
@@ -188,7 +188,7 @@ const productCatalogue: Problem = {
       ["One database", "12 queries at once ÷ 12 ms each = 1,000 a second, below the 1,260 a second of the sale. Without a cache it falls over."],
       ["The cache", "In the simulator it answered about 69% of views at the sale. When prices change everywhere, every write deletes a product, and that drops to about 56%."],
       ["One app server", "A worker is busy for its own 4 ms, about 2 ms at the cache, and on the 31% of views that miss, about 13 ms more for the database: about 4 + 2 + 4 = 10 ms on average. So 8 workers ÷ 10 ms ≈ 800 a second per server."],
-      ["How many", "The rush brings about 2,460 requests a second, so three servers would run flat out: in the simulator they passed both samples but failed the rush. Four pass every scenario, at about 70% busy in the rush."],
+      ["How many", "The rush brings about 2,460 requests a second, so three servers would run flat out: in the simulator they passed both samples but failed the rush. Four pass every scenario, at about 80% busy in the rush."],
     ],
     design: [
       "Users → a load balancer → four app servers → one cache → one database.",
@@ -230,6 +230,7 @@ const signupEmails: Problem = {
   requests: [{ id: "signups", label: "Sign-ups", rps: 150, op: "write", timeoutMs: 2000, keys: { count: 100_000, skew: 0 }, note: "creating accounts" }],
   outside: [{ id: "email", label: "Email provider", workers: 50, ms: 150, note: "a company you pay to send your email" }],
   mustReach: { signups: ["email"] },
+  waitForSave: ["signups"],
   machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 8, ms: 10 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { signups: 200 }, maxFailed: 0.001, queue: { what: "Emails", maxLost: 0, maxWaitingAtEnd: 50 } },
   budget: { machines: 5 },
@@ -407,7 +408,7 @@ const autocomplete: Problem = {
       ["The cache", "In the simulator it answered about 75% of suggestions, leaving the index about 600 a second at the peak."],
       ["One app server", "Its own 3 ms, about 2 ms at the cache, and on the 25% that miss, about 9 ms more for the index: about 3 + 2 + 2 = 7 ms on average. So 8 workers ÷ 7 ms ≈ 1,100 a second per server."],
       ["How many", "The 3,600-a-second trend needs more than three running flat out: in the simulator three failed it and four passed."],
-      ["The slow server", "5× slower, its own work takes 15 ms, about 17 ms with the cache, so it manages about 470 a second. Taking turns sends it a quarter of 2,400 = 600 a second: its line grows until requests time out."],
+      ["The slow server", "5× slower, its own work takes 15 ms, about 19 ms with the cache and the misses, so it manages about 420 a second. Taking turns sends it a quarter of 2,400 = 600 a second: its line grows until requests time out."],
     ],
     design: [
       "Users → a load balancer set to least busy → four app servers → one cache → the search index.",
@@ -556,7 +557,7 @@ const flashSale: Problem = {
       "The shopper needs to hear \"received\", not to have the order written. So app servers put orders on a queue, which answers in about a millisecond, and the queue's consumers write them to the database at a pace it can take. Order checks go straight to the database, which keeps room for them because the consumers never flood it.",
     numbers: [
       ["The database", "16 queries at once ÷ 10 ms each = 1,600 a second. Order checks use about 600 of that. When the sale opens, 2,000 orders a second on top is far more than it has: written directly, 29% of all requests failed in the simulator."],
-      ["Consumers", "Each consumer writes one order at a time, about 100 a second. The database has room for about 1,000 orders a second beside the checks, so around 10 to 16 consumers use that room without taking it all."],
+      ["Consumers", "Each consumer writes one order at a time, about 100 a second. The database has room for about 1,000 orders a second beside the checks, so around 12 to 16 consumers use that room without taking it all."],
       ["The backlog", "When the sale opens, 10,000 orders arrive in 5 s while about 1,000 a second are written, so thousands wait in the queue. It needs room for them: the default 1,000 and even 3,000 turned orders away in the simulator; 10,000 is plenty."],
       ["In the simulator", "With 10 consumers or fewer, orders were still waiting at the end of the longer opening; 16 to 24 passed everything; with 32 or more the writes flooded the database and order checks' slowest 1% passed 200 ms."],
     ],
@@ -674,12 +675,13 @@ const tatkalBooking: Problem = {
   facts: [
     ["Bookings, busy morning", "1,500/s"],
     ["At 10:00", "10,000/s for 10 s"],
-    ["One booking server", "about 800 bookings/s"],
+    ["One booking server", "about 640 bookings/s"],
     ["Budget", "4 machines"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real ticket rushes are bigger, but demand many times capacity for a few seconds is the real shape.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
   requests: [{ id: "book", label: "Bookings", rps: 1500, op: "write", timeoutMs: 3000, keys: { count: 100_000, skew: 0 }, note: "trying to book a ticket" }],
+  waitForSave: ["book"],
   machines: { appServer: { workers: 16, ms: 20 }, database: { workers: 32, ms: 4 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { book: 300 }, maxFailed: 0.001 },
   budget: { machines: 4 },
@@ -690,9 +692,9 @@ const tatkalBooking: Problem = {
     { id: "rushslow", name: "The rush, with a slow server", hidden: true, what: "The 10:00 rush, with one booking server 4× slower throughout it. The same limits apply.", traffic: { book: { steps: [{ atMs: 10_000, rps: 10_000 }, { atMs: 20_000, rps: 1500 }] } }, faults: [{ kind: "slow", target: "app", which: "one", atMs: 10_000, untilMs: 20_000, factor: 4 }], goals: { maxFailed: 0.75, p99Ms: { book: 500 } } },
   ],
   hints: [
-    "One booking server handles about 800 bookings a second. At 10,000 a second, where do the rest wait, and for how long?",
+    "One booking server handles about 640 bookings a second. At 10,000 a second, where do the rest wait, and for how long?",
     "A request that waits 3 seconds and then fails is worse than one turned away at once: the server still does its work after the user has gone. Select an app server and give its waiting line a limit.",
-    "Size the limit in time: a server that finishes about 800 a second clears 30 waiting in about 40 ms. Leave room for a server that slows down.",
+    "Size the limit in time: a server that finishes about 640 a second clears 30 waiting in about 50 ms. Leave room for a server that slows down.",
   ],
   reference: () =>
     build(
@@ -703,12 +705,12 @@ const tatkalBooking: Problem = {
     "When demand is beyond any design, decide who gets served. A short waiting line with fast rejections keeps servers doing useful work; an endless one makes everyone wait and time out, while the servers work for people who have already gone.",
   editorial: {
     approach:
-      "Three booking servers handle about 2,400 bookings a second; at 10:00, 10,000 arrive. Most can't be served by any design within the budget, so the question is how they fail. Give each server's waiting line a short limit: beyond it, a request is turned away at once, and those let in are served in milliseconds.",
+      "Three booking servers handle about 1,900 bookings a second; at 10:00, 10,000 arrive. Most can't be served by any design within the budget, so the question is how they fail. Give each server's waiting line a short limit: beyond it, a request is turned away at once, and those let in are served in milliseconds.",
     numbers: [
-      ["One booking server", "16 workers ÷ 20 ms each = 800 bookings a second. The busy morning's 1,500 a second needs at least two; two run at 94% and failed the sample in the simulator, three run at about 60%."],
-      ["The rush", "10,000 a second against about 2,400: roughly three in four must be turned away. Over the whole run that's about 64% of requests, under the 75% allowed."],
-      ["With no limit", "The line grows by over 7,000 a second. Everyone waits past 3 s and gives up, and the servers keep working on requests nobody is waiting for. In the simulator 86% failed and the slowest 1% of those served took almost 3 s."],
-      ["Sizing the limit", "A server clears its line at about 800 a second, so a limit of 30 means about 40 ms of waiting, and about 150 ms on a server 4× slower. In the simulator limits up to 50 passed both rush scenarios; 100 passed the first but not the slow server (672 ms); 300 or more failed both."],
+      ["One booking server", "A worker is busy for its own 20 ms plus about 5 ms waiting for the database, so 16 workers ÷ 25 ms = 640 bookings a second. Two servers manage about 1,280, short of the busy morning's 1,500, and failed the sample in the simulator; three run at about 80%."],
+      ["The rush", "10,000 a second against about 1,900: roughly four in five must be turned away while it lasts. Over the whole run that's about 64% of requests, under the 75% allowed."],
+      ["With no limit", "The line grows by about 8,000 a second. Everyone waits past 3 s and gives up, and the servers keep working on requests nobody is waiting for. In the simulator 86% failed and the slowest 1% of those served took almost 3 s."],
+      ["Sizing the limit", "A server clears its line at about 640 a second, so a limit of 30 means about 50 ms of waiting, and about 160 ms on a server 4× slower. In the simulator limits up to 50 passed both rush scenarios; 100 passed the first but not the slow server (672 ms); 300 or more failed both."],
     ],
     design: [
       "Users → a load balancer → three booking servers → the database.",
@@ -720,7 +722,7 @@ const tatkalBooking: Problem = {
     },
     mistakes: [
       "No waiting-line limit: it passes both samples, then almost every booking in the rush times out.",
-      "A limit that's too big: 300 waiting at 800 a second is almost 400 ms of waiting, too slow even with every server healthy.",
+      "A limit that's too big: 300 waiting at 640 a second is almost half a second of waiting, too slow even with every server healthy.",
       "Two booking servers: they can't keep up with the busy morning.",
     ],
     beyond: [
@@ -780,7 +782,7 @@ const paymentSwitch: Problem = {
       "Each bank call gets a short time limit: a slow answer is abandoned and asked again, and the second try is usually quick. That keeps the slowest 1% low. But when a bank slows down, every call times out and is retried, piling more work on that bank. A retry budget lets retries be at most about a tenth of the traffic, so the bank catches up as soon as it recovers.",
     numbers: [
       ["The banks' slow tail", "A bank answers in about 40 ms on average, but about 1 answer in 20 takes over 150 ms and 1 in 50 over 300 ms. Waiting for every answer, the slowest 1% of payments took about 600 ms in the simulator, past the 400 ms limit."],
-      ["Time limit and retries", "At a 150 ms limit, about 5% of calls are retried. With one retry, 0.4% of payments still failed (both tries slow); with two, none did. A 100 ms limit retried too many and 0.5% failed."],
+      ["Time limit and retries", "At a 150 ms limit, about 5% of calls are retried. With one retry, 0.4% of payments still failed (both tries slow); with two, almost none did (0.02%). A 100 ms limit retried too many and 0.5% failed."],
       ["The payer's bank's room", "40 at once ÷ 40 ms = 1,000 a second, against 600 payments plus retries. At 3× slower it manages about 330 a second: every call times out."],
       ["Without a budget", "Each payment then tries the bank three times, so the bank is asked for up to 1,800 a second. It falls far behind and stays there after it recovers: in the simulator 73% of the run's payments failed. With a 10% budget, 29% failed, roughly the slowdown alone, and the switch recovered at once."],
     ],

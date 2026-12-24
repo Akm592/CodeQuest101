@@ -136,6 +136,8 @@ export interface Problem {
   freshOnly?: string[];
   /** Outside services whose answer the user waits for (a payment): no queue may sit in front of them. */
   waitFor?: string[];
+  /** Writes the user must hear are saved, by request id: no queue may answer for the database. */
+  waitForSave?: string[];
   /** Request types that must reach these outside services, by request id: sign-ups must send an email. */
   mustReach?: Record<string, string[]>;
   /** The policy a new load balancer starts with. Default: least busy. */
