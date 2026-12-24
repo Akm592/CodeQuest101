@@ -12,6 +12,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { onProgressChange, useProgressReady } from "../../lib/progress/account";
 import { loginHref, signupHref } from "../../lib/returnTo";
 import { statusOf, type ProblemStatus } from "../../lib/sysdesign/problems/progress";
+import { usd } from "../../lib/sysdesign/cost";
 import { PROBLEMS, problemById } from "../../lib/sysdesign/problems/problems";
 import { Surface } from "../ui/surface";
 import type { Problem } from "../../lib/sysdesign/problems/types";
@@ -114,7 +115,7 @@ const ProblemList: React.FC = () => {
                   .slice(0, 2)
                   .map(([k, v]) => `${k}: ${v}`)
                   .join(" · ")}{" "}
-                · Budget {p.budget.machines} machines
+                · Budget {p.goals.maxRunCost !== undefined ? `${usd(p.goals.maxRunCost)} a month` : `${p.budget.machines} machines`}
               </p>
               <Link to={`?p=${p.id}`} className="mt-auto inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">
                 {status[p.id] ? "Open" : "Start"} <ArrowRight className="h-4 w-4" />

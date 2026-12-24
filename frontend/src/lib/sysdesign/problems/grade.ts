@@ -9,9 +9,10 @@ import type { SimResult } from "../engine/engine";
 import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { alwaysReaches, COL_GAP, machineCount, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
+import { AI_PRESETS, alwaysReaches, COL_GAP, machineCount, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
+import { designCost, usd, type DesignCost, type Usage } from "../cost";
 import { ms, pct, type GoalCheck } from "../playground/evaluate";
 import type { Goals, OutsideService, Problem, ProblemScenario, RequestType, ScenarioFault } from "./types";
 
@@ -42,7 +43,7 @@ export function problemStart(p: Problem): CanvasDesign {
 
 export function problemLocks(p: Problem): CanvasLocks {
   const users = new Set(p.requests.map((r) => r.id));
-  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS]) };
+  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS, ...(p.ai ? [] : AI_PRESETS)]), ...(p.ai ? { ai: true as const } : {}) };
 }
 
 /** Machines the learner pays for: outside services are someone else's. */
@@ -51,20 +52,28 @@ export const problemMachines = (cd: CanvasDesign, p: Problem): number => {
   return machineCount({ nodes: cd.design.nodes.filter((n) => !outside.has(n.id)) });
 };
 
+/** Holds an AI block, or an app server's calls to one, to the problem's plan. */
+function heldAi(n: DesignNode, ai: Problem["ai"]): DesignNode {
+  if (!ai) return n;
+  if (n.kind === "llm") return { ...n, requestsPerMin: ai.requestsPerMin, outputPerMin: ai.outputPerMin, promptTokens: ai.promptTokens, answerTokens: ai.answerTokens };
+  if (n.kind === "vectorDb") return { ...n, gb: ai.gb, passages: ai.passages };
+  return n.kind === "service" ? { ...n, llmCalls: ai.llmCalls } : n;
+}
+
 /** A new block with this problem's machine specs; servers get a role from their preset. */
 export function makeProblemNode(preset: Preset, cd: CanvasDesign, p: Problem): { node: DesignNode; role?: Role } {
   const node = makeNode(preset, cd.design);
   if (node.kind === "loadBalancer" && p.lbDefault) return { node: { ...node, policy: p.lbDefault } };
   if (node.kind === "cache") return { node: { ...node, capacity: p.machines.cache.capacity } };
-  if (node.kind !== "service") return { node };
+  if (node.kind !== "service") return { node: heldAi(node, p.ai) };
   const role: Role = preset === "database" ? "db" : "app";
   const spec = role === "db" ? p.machines.database : p.machines.appServer;
-  return { node: { ...node, workers: spec.workers, service: { ...node.service, meanMs: spec.ms } }, role };
+  return { node: heldAi({ ...node, workers: spec.workers, service: { ...node.service, meanMs: spec.ms } }, p.ai), role };
 }
 
 /** Hold what the problem fixes (traffic, patience, machine specs, outside services), whatever the canvas or a share link says. */
 export function enforceProblem(design: CanvasDesign, p: Problem): CanvasDesign {
-  const cd = withoutScaling(design);
+  const cd = p.ai ? withoutScaling(design) : withoutAi(withoutScaling(design));
   const roles = { ...(cd.roles ?? {}) };
   const outside = new Map((p.outside ?? []).map((o) => [o.id, o]));
   for (const id of outside.keys()) delete roles[id];
@@ -78,10 +87,10 @@ export function enforceProblem(design: CanvasDesign, p: Problem): CanvasDesign {
     }
     if (n.kind === "service") {
       const spec = roles[n.id] === "db" ? p.machines.database : p.machines.appServer;
-      return { ...n, workers: spec.workers, service: { ...n.service, meanMs: spec.ms } };
+      return heldAi({ ...n, workers: spec.workers, service: { ...n.service, meanMs: spec.ms } }, p.ai);
     }
     if (n.kind === "cache") return { ...n, capacity: p.machines.cache.capacity };
-    return n;
+    return heldAi(n, p.ai);
   });
   return { ...cd, design: { nodes }, faults: {}, roles };
 }
@@ -118,6 +127,18 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   const queuesOn = (r: RequestType) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "queue");
   const noAnswer = (r: RequestType) =>
     `Some ${r.label.toLowerCase()} wait in ${names(queuesOn(r))}. A queue answers before the work is done, so ${r.op === "read" ? "users would get no data back" : "users would hear “done” too early"}. Send them straight on.`;
+  if (p.ai) {
+    // An answer needs both the shop's documents and an LLM, and the user is waiting for it.
+    for (const r of p.requests) {
+      const what = r.label.toLowerCase();
+      for (const [kind, need] of [["vectorDb", "search the documents: connect the app server to a Vector database"], ["llm", "reach an LLM API, so nothing writes their answer"]] as const) {
+        const is = (id: string) => byId.get(id)?.kind === kind;
+        if (!alwaysReaches(design, r.id, r.op, is)) out.push(`Some ${what} never ${need}.`);
+        else if (!alwaysReaches(design, r.id, r.op, is, true) && !out.includes(noAnswer(r))) out.push(noAnswer(r));
+      }
+    }
+    return out;
+  }
   const writeDbs = new Set<string>();
   for (const r of p.requests) {
     const ends = [...passed.get(r.id)!].filter((id) => !nextFor(byId.get(id)!, r.op).some((t) => byId.has(t)));
@@ -174,7 +195,7 @@ function targets(cd: CanvasDesign, f: ScenarioFault): string[] {
   const roles = cd.roles ?? {};
   const idle = new Set(unreachable(cd.design));
   const ids = cd.design.nodes
-    .filter((n) => !idle.has(n.id) && (f.target === "cache" ? n.kind === "cache" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
+    .filter((n) => !idle.has(n.id) && (f.target === "cache" ? n.kind === "cache" : f.target === "largeModel" ? n.kind === "llm" && n.model === "large" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
     .sort((a, b) => (a.label ?? a.id).localeCompare(b.label ?? b.id, undefined, { numeric: true }))
     .map((n) => n.id);
   return f.which === "one" ? ids.slice(0, 1) : ids;
@@ -194,9 +215,13 @@ export interface RequestStats {
   /** Share that failed. */
   failed: number;
   p99: number;
+  /** Average time of the ones that succeeded. */
+  mean: number;
 }
 
 export interface ScenarioResult {
+  /** AI problems: the month's bill that was checked. */
+  cost?: DesignCost;
   scenario: ProblemScenario;
   passed: boolean;
   checks: GoalCheck[];
@@ -216,15 +241,15 @@ const median = (xs: number[]) => {
 
 function requestStats(r: SimResult, id: string): RequestStats {
   const c = r.clients[id];
-  if (!c) return { sent: 0, failed: 0, p99: 0 };
+  if (!c) return { sent: 0, failed: 0, p99: 0, mean: 0 };
   const failed = c.failed.timeout + c.failed.error + c.failed.rejected;
-  return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0 };
+  return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0, mean: c.ok ? c.latency.mean : 0 };
 }
 
 /** For a problem that doesn't ask for a queue, when the design has one: what goes in must still get done. */
 const ANY_QUEUE: NonNullable<Goals["queue"]> = { what: "Queued requests", maxLost: 0, maxWaitingAtEnd: 50 };
 
-export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }, hasQueue = false): GoalCheck[] {
+export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }, hasQueue = false, ai?: { largeShare: number; cost: DesignCost }): GoalCheck[] {
   const g: Goals = { ...p.goals, ...sc.goals, p99Ms: { ...p.goals.p99Ms, ...sc.goals?.p99Ms }, ...(p.goals.queue ? { queue: { ...p.goals.queue, ...sc.goals?.queue } } : {}) };
   const checks: GoalCheck[] = p.requests
     .filter((r) => g.p99Ms[r.id] !== undefined)
@@ -233,13 +258,53 @@ export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, b
       const limit = g.p99Ms[r.id];
       return { label: `${r.label} p99`, ok: s.p99 > 0 && s.p99 < limit, actual: s.p99 > 0 ? ms(s.p99) : "nothing succeeded", target: `under ${ms(limit)}` };
     });
-  checks.push({ label: "Failed requests", ok: failed <= g.maxFailed, actual: pct(failed), target: `at most ${pct(g.maxFailed, g.maxFailed < 0.01 ? 1 : 0)}` });
+  for (const r of p.requests) {
+    const limit = g.meanMs?.[r.id];
+    const mean = byRequest[r.id]?.mean ?? 0;
+    if (limit !== undefined) checks.push({ label: "Average full answer", ok: mean > 0 && mean < limit, actual: mean > 0 ? ms(mean) : "nothing succeeded", target: `under ${ms(limit)}` });
+  }
+  if (g.minLargeShare !== undefined && ai) checks.push({ label: "LLM calls on the large model", ok: ai.largeShare >= g.minLargeShare, actual: pct(ai.largeShare, 0), target: `at least ${pct(g.minLargeShare, 0)}` });
+  if (g.maxRunCost !== undefined && ai) checks.push({ label: "Monthly cost, with usage", ok: ai.cost.total <= g.maxRunCost, actual: usd(ai.cost.total), target: `at most ${usd(g.maxRunCost)}` });
+  if (p.ai) checks.unshift({ label: `${p.requests[0].label} answered`, ok: failed <= g.maxFailed, actual: pct(1 - failed), target: `at least ${pct(1 - g.maxFailed, 0)}` });
+  else checks.push({ label: "Failed requests", ok: failed <= g.maxFailed, actual: pct(failed), target: `at most ${pct(g.maxFailed, g.maxFailed < 0.01 ? 1 : 0)}` });
   const q = g.queue ?? (hasQueue ? ANY_QUEUE : undefined);
   if (q) {
     checks.push({ label: `${q.what} lost`, ok: queue.lost <= q.maxLost, actual: Math.round(queue.lost).toLocaleString(), target: q.maxLost ? `at most ${q.maxLost.toLocaleString()}` : "none" });
     checks.push({ label: `${q.what} waiting at the end`, ok: queue.waitingAtEnd <= q.maxWaitingAtEnd, actual: Math.round(queue.waitingAtEnd).toLocaleString(), target: `at most ${q.maxWaitingAtEnd.toLocaleString()}` });
   }
   return checks;
+}
+
+/** Requests a second this scenario plans for on average, steps included. */
+function plannedRps(nodes: DesignNode[]): number {
+  let area = 0;
+  for (const n of nodes) {
+    if (n.kind !== "client") continue;
+    let rate = n.rps;
+    let from = 0;
+    for (const s of [...(n.steps ?? []), { atMs: RUN_MS, rps: 0 }]) {
+      area += rate * (s.atMs - from);
+      from = s.atMs;
+      rate = s.rps;
+    }
+  }
+  return area / RUN_MS;
+}
+
+/**
+ * How the LLM calls split between the models, and what a month costs: over all
+ * the seeds together, at the planned traffic, so that a bill doesn't swing with
+ * how many people happened to arrive in one short run.
+ */
+function aiStats(cd: CanvasDesign, planned: number, runs: CanvasSummary[]): { largeShare: number; cost: DesignCost } {
+  const clients = cd.design.nodes.filter((n) => n.kind === "client");
+  const total = (f: (s: CanvasSummary) => number) => runs.reduce((a, s) => a + f(s), 0);
+  const scale = planned / Math.max(1e-9, total((s) => clients.reduce((a, c) => a + (s.blocks[c.id]?.rps ?? 0), 0)));
+  const usage: Record<string, Usage> = Object.fromEntries(
+    cd.design.nodes.map((n) => [n.id, { rps: total((s) => s.blocks[n.id]?.rps ?? 0) * scale, llm: { callsPerSec: total((s) => s.blocks[n.id]?.llm?.callsPerSec ?? 0) * scale, inputPerSec: total((s) => s.blocks[n.id]?.llm?.inputPerSec ?? 0) * scale } }]),
+  );
+  const calls = (large: boolean) => cd.design.nodes.reduce((a, n) => a + (n.kind === "llm" && (!large || n.model === "large") ? usage[n.id].llm!.callsPerSec : 0), 0);
+  return { largeShare: calls(false) ? calls(true) / calls(false) : 0, cost: designCost(cd.design, cd.roles, usage) };
 }
 
 export async function runScenario(
@@ -265,16 +330,17 @@ export async function runScenario(
     const per = results.map((x) => requestStats(x, r.id));
     // A seed where nothing succeeded has no p99: rank it as the slowest, not the fastest.
     const p99 = median(per.map((x) => (x.p99 > 0 ? x.p99 : Infinity)));
-    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), p99: Number.isFinite(p99) ? p99 : 0 };
+    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), mean: median(per.map((x) => x.mean)), p99: Number.isFinite(p99) ? p99 : 0 };
   }
   const queues = (r: SimResult) => Object.values(r.nodes).filter((n) => n.kind === "queue");
   const queue = {
     lost: median(results.map((r) => queues(r).reduce((a, n) => a + n.totals.deadLettered, 0))),
     waitingAtEnd: median(results.map((r) => queues(r).reduce((a, n) => a + (n.series.queue[n.series.queue.length - 1] ?? 0), 0))),
   };
-  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"));
+  const ai = p.ai && aiStats(cd, plannedRps(scenarioFor(cd, sc, 1).design.nodes), results.map(summariseCanvas));
+  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai);
   const summary = summariseCanvas(results[0]);
-  return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, summary: { ...summary, errorRate: failed } };
+  return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, summary: { ...summary, errorRate: failed }, ...(ai ? { cost: ai.cost } : {}) };
 }
 
 export interface Submission {
@@ -305,7 +371,7 @@ export async function gradeDesign(
   onProgress?.(chosen.length, chosen.length);
   const structure = structureProblems(fixed, p);
   const machines = problemMachines(fixed, p);
-  const withinBudget = machines <= p.budget.machines;
+  const withinBudget = p.budget.machines === undefined || machines <= p.budget.machines;
   const accepted = kind === "submit" && !structure.length && withinBudget && scenarios.every((s) => s.passed);
   return { kind, scenarios, structure, machines, withinBudget, accepted };
 }

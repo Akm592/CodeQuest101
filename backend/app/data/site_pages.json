@@ -487,7 +487,7 @@
   "title": "Design Problems",
   "seoTitle": "System Design Practice Problems: Design It, Then Load-Test It",
   "path": "/visualize/designProblems",
-  "description": "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a machine budget."
+  "description": "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a budget."
  },
  {
   "key": "article:is-rsa-built-on-an-np-hard-problem",

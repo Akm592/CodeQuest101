@@ -6,7 +6,7 @@
 // problems.test.ts holds every problem to its promises: an empty or naive
 // design fails, and the reference passes every scenario on every seed.
 
-import type { CallSpec, DesignNode, LbPolicy } from "../engine/types";
+import type { CallSpec, DesignNode, LbPolicy, LlmModel } from "../engine/types";
 import { autoLayout, type CanvasDesign } from "../canvas/model";
 import type { Problem } from "./types";
 
@@ -39,6 +39,10 @@ export const cacheOf = (p: Problem, id: string, label: string, to: string): Desi
 export const queueOf = (id: string, label: string, to: string, consumers: number, capacity: number): DesignNode => ({ id, label, kind: "queue", capacity, consumers, call: { to } });
 
 export const outsideOf = (p: Problem): DesignNode[] => (p.outside ?? []).map((o) => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: o.cv ? { kind: "lognormal", meanMs: o.ms, cv: o.cv } : { kind: "exp", meanMs: o.ms }, calls: [] }));
+
+export const llmOf = (p: Problem, id: string, label: string, model: LlmModel, backup = ""): DesignNode => ({ id, label, kind: "llm", model, requestsPerMin: p.ai!.requestsPerMin, outputPerMin: p.ai!.outputPerMin, promptTokens: p.ai!.promptTokens, answerTokens: p.ai!.answerTokens, call: { to: backup } });
+
+export const vectorOf = (p: Problem, id: string, label: string): DesignNode => ({ id, label, kind: "vectorDb", gb: p.ai!.gb, passages: p.ai!.passages });
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 const appRoles = (prefix: string, n: number) => Object.fromEntries(ids(prefix, n).map((id) => [id, "app" as const]));
@@ -809,6 +813,86 @@ const paymentSwitch: Problem = {
   },
 };
 
-export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch];
+const supportChatbot: Problem = {
+  id: "support-chatbot",
+  title: "Support chatbot",
+  difficulty: "hard",
+  brief:
+    "A shop answers customer questions with an AI agent. For each chat, an app server searches the shop's documents, then asks an LLM three times: to plan, to write and to check the answer. During a sale, four times as many people ask at once. The LLM is run by someone else, who limits how much you can use it each minute and charges for every token.",
+  facts: [
+    ["Chats in a sale", "8/s"],
+    ["LLM calls for each chat", "3"],
+    ["LLM plan, for each model", "200,000 output tokens a minute"],
+    ["Budget", "$140,000 a month"],
+  ],
+  scaleNote: "Prices are example list prices. Model speeds, and 3 in 10 questions being repeats, are example numbers too. The limit is held second by second, as LLM providers may do.",
+  concepts: [
+    { key: "caching", label: "Caching" },
+    { key: "aiAgents", label: "AI agents" },
+  ],
+  requests: [{ id: "chats", label: "Chats", rps: 2, op: "read", timeoutMs: 60_000, keys: { count: 10_000, skew: 1 }, note: "customers asking a question" }],
+  machines: { appServer: { workers: 4, ms: 20 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
+  ai: { llmCalls: 3, requestsPerMin: 1000, outputPerMin: 200_000, promptTokens: 600, answerTokens: 300, gb: 2, passages: 3 },
+  goals: { p99Ms: {}, meanMs: { chats: 14_000 }, maxFailed: 0.01, minLargeShare: 0.5, maxRunCost: 140_000 },
+  budget: {},
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "2 chats a second." },
+    { id: "sale", name: "The sale", hidden: false, what: "2 chats a second, jumping to 8 from 10 s to 20 s.", traffic: { chats: { steps: [{ atMs: 10_000, rps: 8 }, { atMs: 20_000, rps: 2 }] } } },
+    { id: "outage", name: "The large model is down", hidden: true, what: "2 chats a second. Every LLM API using the large model takes no new calls from 10 s to 20 s. The share on the large model isn't checked here.", faults: [{ kind: "crash", target: "largeModel", which: "all", atMs: 10_000, untilMs: 20_000 }], goals: { minLargeShare: undefined } },
+  ],
+  hints: [
+    "Run the sale and look for the block marked Bottleneck. How many calls a second do 200,000 output tokens a minute allow, at 300 tokens an answer?",
+    "3 in 10 questions have been asked before. A cache between the app server and the LLM API answers those without using the limit, or any money.",
+    "Connect the LLM API to a second one. It then takes the calls the first refuses. Which model should it be, if the large one can go down?",
+  ],
+  reference: () =>
+    build(
+      [
+        ...usersOf(supportChatbot, "app1"),
+        ...appsOf(supportChatbot, 1, [{ to: "docs" }, { to: "cache1" }], { label: "Chat app" }).map((n) => ({ ...n, llmCalls: 3 }) as DesignNode),
+        vectorOf(supportChatbot, "docs", "Document search"),
+        cacheOf(supportChatbot, "cache1", "Answer cache", "llm1"),
+        llmOf(supportChatbot, "llm1", "LLM API", "large", "llm2"),
+        llmOf(supportChatbot, "llm2", "Backup LLM", "small"),
+      ],
+      appRoles("app", 1),
+    ),
+  lesson:
+    "With an LLM in the path, your servers are rarely the bottleneck: the provider's limit is, and tokens are most of the bill. Ask it less, by caching repeat answers, and give it a backup on a different model, so a busy minute or an outage means a simpler answer instead of none.",
+  editorial: {
+    approach:
+      "The LLM's limit decides how many chats get an answer, so more servers don't help. A cache in front of it answers repeat questions, which cuts both the calls and the bill. A backup on the small model then takes the calls the large one refuses in the sale, or can't take when it is down.",
+    numbers: [
+      ["What the limit allows", "200,000 output tokens a minute ÷ 300 tokens an answer ÷ 60 ≈ 11 calls a second. At 3 calls each, that's under 4 chats a second."],
+      ["What the sale needs", "8 chats × 3 calls = 24 calls a second, more than twice the limit. With 3 in 10 answered by the cache, about 17 are left: still too many for one model, but within the 22 that two allow."],
+      ["What one call costs", "The prompt is 600 tokens plus 3 passages of about 300, so 1,500 in. On the large model that's 1,500 × $2 + 300 × $10, for a million of each = $0.006. On the small one it's $0.0003."],
+      ["The monthly bill", "About 4 chats a second on average is 10.5 million a month, or 31.5 million LLM calls. With a backup but no cache, the simulator put that at about $147,000. Answering repeats from the cache brings it to about $131,000."],
+    ],
+    design: [
+      "Customers → a chat app on one small app server. It is free to work on other chats while it waits for the LLM, so one is enough.",
+      "The chat app searches the documents, then sends its LLM calls through the cache to the large model.",
+      "The large model's one line goes to a second LLM API on the small model: its backup.",
+      "Another answer that passes: a round-robin load balancer that splits the calls evenly between the two models, with three retries. It costs about $73,000, but the small model then writes half of everything, even on a quiet day.",
+    ],
+    scenarios: {
+      outage: "The large model takes no new calls for 10 s. It tests that the backup is a different model: a second large one goes down with the first.",
+    },
+    mistakes: [
+      "One LLM API on its own: in the sale it refuses calls, and only about 72% of chats got an answer in the simulator. Four app servers did no better.",
+      "A backup but no cache: nearly every chat is answered, but slowly (17 s on average in a normal hour) and for about $147,000.",
+      "A cache but no backup: some runs of the sale lose a few chats, and only about 55% were answered when the large model went down.",
+      "A second large model as the backup: it passes both samples, then goes down with the first.",
+      "The small model first: quick and cheap, but in the sale only about 1 call in 10 reached the large model.",
+    ],
+    beyond: [
+      "Only cache answers that are the same for everyone. \"Where is my order?\" must never be answered from someone else's chat.",
+      "Real chat apps show words as they are written, so people start reading after a second or two instead of waiting for the full answer.",
+      "Test the small model on real questions before relying on it as a backup, and send it only the kinds it answers well.",
+      "An agent can keep calling the LLM in a loop. Real systems cap the steps and the tokens one chat may use.",
+    ],
+  },
+};
+
+export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch, supportChatbot];
 
 export const problemById = (id: string | null | undefined): Problem | undefined => PROBLEMS.find((p) => p.id === id);

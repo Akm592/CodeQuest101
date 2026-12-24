@@ -80,7 +80,7 @@ class CanvasBlock(BaseModel):
     label: str = Field(max_length=60)
     kind: BlockKind
     # Newer blocks arrive as the closest older kind, with this saying what they really are.
-    variant: Optional[Literal["autoScaling", "serverless", "rateLimiter"]] = None
+    variant: Optional[Literal["autoScaling", "serverless", "rateLimiter", "llm", "vectorDb"]] = None
     min_servers: Optional[int] = Field(default=None, ge=1, le=100)
     max_servers: Optional[int] = Field(default=None, ge=1, le=100)
     target_util: Optional[float] = Field(default=None, ge=0, le=1)
@@ -88,6 +88,15 @@ class CanvasBlock(BaseModel):
     cold_ms: Optional[int] = Field(default=None, ge=0, le=60_000)
     limit_rps: Optional[int] = Field(default=None, ge=1, le=100_000)
     burst: Optional[int] = Field(default=None, ge=0, le=100_000)
+    # LLM APIs, vector databases, and servers that ask an LLM.
+    model: Optional[Literal["large", "small"]] = None
+    requests_per_min: Optional[int] = Field(default=None, ge=1, le=1_000_000)
+    output_per_min: Optional[int] = Field(default=None, ge=1, le=100_000_000)
+    prompt_tokens: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    answer_tokens: Optional[int] = Field(default=None, ge=1, le=100_000)
+    llm_calls: Optional[int] = Field(default=None, ge=1, le=100)
+    gb: Optional[int] = Field(default=None, ge=0, le=100_000)
+    passages: Optional[int] = Field(default=None, ge=0, le=100)
     # Challenges say which services play the app servers and which the database.
     role: Optional[Literal["app", "db"]] = None
     sends_to: List[str] = Field(default_factory=list, max_length=40)
@@ -116,6 +125,8 @@ class CanvasBlock(BaseModel):
     throttled: Optional[int] = Field(default=None, ge=0, le=10**9)
     avg_servers: Optional[float] = Field(default=None, ge=0, le=100)
     cold_starts: Optional[int] = Field(default=None, ge=0, le=10**9)
+    llm_served: Optional[int] = Field(default=None, ge=0, le=10**9)
+    llm_refused: Optional[int] = Field(default=None, ge=0, le=10**9)
 
     @field_validator("sends_to")
     @classmethod

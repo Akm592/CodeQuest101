@@ -27,6 +27,16 @@ export const CANVAS_LIMITS = {
   coldMs: [100, 2000, 100],
   limitRps: [10, 5000, 10],
   burst: [0, 1000, 10],
+  llmCalls: [1, 10, 1],
+  requestsPerMin: [100, 4000, 100],
+  outputPerMin: [50_000, 2_000_000, 50_000],
+  promptTokens: [100, 4000, 100],
+  answerTokens: [50, 1000, 50],
+  vectorGb: [1, 50, 1],
+  passages: [1, 10, 1],
+  /** Beside an LLM: chats are few, and each takes many seconds. */
+  chatRps: [1, 500, 1],
+  chatTimeoutMs: [1000, 60_000, 1000],
 } as const;
 
 const toB64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -49,7 +59,7 @@ function call(v: unknown): CallSpec {
   const c = isObj(v) ? v : {};
   const to = typeof c.to === "string" && (c.to === "" || ID.test(c.to)) ? c.to : "";
   const out: CallSpec = { to };
-  if (c.timeoutMs !== undefined) out.timeoutMs = num(c.timeoutMs, LIMITS.timeoutMs, 2000);
+  if (c.timeoutMs !== undefined) out.timeoutMs = num(c.timeoutMs, [LIMITS.timeoutMs[0], CANVAS_LIMITS.chatTimeoutMs[1], 0], 2000);
   if (isObj(c.retry)) {
     out.retry = { max: Math.round(num(c.retry.max, LIMITS.retries, 0)), baseMs: 50, capMs: 1000, jitter: true };
     if (c.retry.budget !== undefined) out.retry.budget = num(c.retry.budget, CANVAS_LIMITS.retryBudget, 0.1);
@@ -64,7 +74,7 @@ function block(v: unknown): DesignNode | null {
   const L = CANVAS_LIMITS;
   switch (v.kind) {
     case "client": {
-      const rps = num(v.rps, L.rps, 200);
+      const rps = num(v.rps, [L.chatRps[0], L.rps[1], 0], 200);
       // Only the traffic jump the settings offer; any other change over time is a challenge's own.
       const steps = Array.isArray(v.steps) && v.steps.every((s) => isObj(s) && Number.isFinite(s.atMs) && Number.isFinite(s.rps)) ? (v.steps as { atMs: number; rps: number }[]) : undefined;
       const jump = jumpPeak(steps) === null ? undefined : jumpSteps(rps, jumpTimes(rps, steps));
@@ -87,6 +97,7 @@ function block(v: unknown): DesignNode | null {
         ...(v.parallel === true ? { parallel: true } : {}),
         ...(v.queueCap !== undefined ? { queueCap: Math.round(num(v.queueCap, L.queueCap, 100)) } : {}),
         ...(fn ?? group ?? {}),
+        ...(v.llmCalls !== undefined ? { llmCalls: Math.round(num(v.llmCalls, L.llmCalls, 1)) } : {}),
       };
     }
     case "cache":
@@ -95,6 +106,19 @@ function block(v: unknown): DesignNode | null {
       return { ...base, kind: "queue", capacity: Math.round(num(v.capacity, L.queueCapacity, 1000)), consumers: Math.round(num(v.consumers, L.consumers, 4)), call: call(v.call) };
     case "rateLimiter":
       return { ...base, kind: "rateLimiter", rps: Math.round(num(v.rps, L.limitRps, 500)), burst: Math.round(num(v.burst, L.burst, 200)), call: call(v.call) };
+    case "llm":
+      return {
+        ...base,
+        kind: "llm",
+        model: v.model === "small" ? "small" : "large",
+        requestsPerMin: Math.round(num(v.requestsPerMin, L.requestsPerMin, 1000)),
+        outputPerMin: Math.round(num(v.outputPerMin, L.outputPerMin, 200_000)),
+        promptTokens: Math.round(num(v.promptTokens, L.promptTokens, 600)),
+        answerTokens: Math.round(num(v.answerTokens, L.answerTokens, 300)),
+        call: call(v.call),
+      };
+    case "vectorDb":
+      return { ...base, kind: "vectorDb", gb: Math.round(num(v.gb, L.vectorGb, 2)), passages: Math.round(num(v.passages, L.passages, 3)) };
     default:
       return null;
   }

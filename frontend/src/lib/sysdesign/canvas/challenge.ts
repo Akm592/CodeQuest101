@@ -24,9 +24,9 @@ import { CHALLENGE_SEEDS } from "../playground/challenges";
 import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, RUN_MS, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
 import { designCost, sizedAs, usd } from "../cost";
 import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
-import { targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
+import { leadsTo, llmRate, targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
 import type { AnyChallenge, CanvasGoals } from "./canvasChallenges";
-import { alwaysReaches, autoLayout, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
+import { AI_PRESETS, alwaysReaches, autoLayout, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutAi, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
 
 export { CHALLENGE_SEEDS };
@@ -67,6 +67,8 @@ export interface CanvasLocks {
   startMs?: boolean;
   /** Problems fix what one cache machine holds, as they fix a server's speed. */
   cacheSize?: number;
+  /** The LLM plan's limits, prompt sizes, calls for each request and the documents are part of the problem. The model is not. */
+  ai?: true;
   /** Palette blocks that can't be added here. */
   noAdd: Set<Preset>;
   /** Blocks run by someone else (a problem's outside services): every setting is fixed. */
@@ -77,7 +79,7 @@ export function canvasLocks(ch: AnyChallenge): CanvasLocks {
   const start = startOf(ch);
   const users = start.design.nodes.filter((n) => n.kind === "client").map((n) => n.id);
   const l = new Set(ch.locked);
-  const noAdd = new Set<Preset>(["users", ...("design" in ch ? ch.noAdd : SCALING_PRESETS)]);
+  const noAdd = new Set<Preset>(["users", ...AI_PRESETS, ...("design" in ch ? ch.noAdd : SCALING_PRESETS)]);
   if (l.has("servers")) noAdd.add("appServer");
   return {
     by: "challenge",
@@ -111,7 +113,7 @@ export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: AnyChall
  * challenge's problem.
  */
 export function enforceCanvasLocks(design: CanvasDesign, ch: AnyChallenge): CanvasDesign {
-  const cd = "design" in ch ? design : withoutScaling(design);
+  const cd = withoutAi("design" in ch ? design : withoutScaling(design));
   const start = startOf(ch);
   const locks = canvasLocks(ch);
   const roles = cd.roles ?? {};
@@ -203,6 +205,10 @@ export function checkCanvasGoals(s: CanvasSummary, cd: CanvasDesign, g: CanvasGo
 
 /** The block that limited the design most: the busiest server, if it was near its limit. */
 export function bottleneckOf(cd: CanvasDesign, s: CanvasSummary): string | null {
+  // Refusing calls with nowhere else to send them stops a design however idle its servers are.
+  const overLimit = (id: string) => (s.blocks[id]?.llm?.refused ?? 0) - (s.blocks[id]?.llm?.whileDown ?? 0);
+  const full = s.errorRate > 0.005 && cd.design.nodes.find((n) => n.kind === "llm" && !n.call.to && overLimit(n.id) > 0);
+  if (full) return full.id;
   const busy = cd.design.nodes
     .filter((n) => n.kind === "service" || n.kind === "queue")
     .map((n) => ({ id: n.id, util: s.blocks[n.id]?.util ?? 0, queue: s.blocks[n.id]?.maxQueue ?? 0 }))
@@ -234,6 +240,16 @@ export function diagnoseCanvas(cd: CanvasDesign, s: CanvasSummary): string[] {
   for (const n of cd.design.nodes) {
     const st = s.blocks[n.id];
     if (n.kind === "rateLimiter" && st?.throttled) out.push(`${name(n.id)} turned away ${pct(st.throttled / Math.max(1, st.rps * (RUN_MS / 1000)), 0)} of what reached it, quickly and on purpose, to stay at ${n.rps.toLocaleString()} requests a second.`);
+    if (n.kind === "llm" && st?.llm?.refused) {
+      const rate = llmRate(n);
+      const byTokens = n.outputPerMin / n.answerTokens <= n.requestsPerMin;
+      const limit = byTokens ? `${n.outputPerMin.toLocaleString()} output tokens a minute is only about ${rate.toFixed(1)} calls a second, at ${n.answerTokens.toLocaleString()} tokens an answer` : `${n.requestsPerMin.toLocaleString()} requests a minute is only about ${rate.toFixed(1)} calls a second`;
+      const { refused, whileDown, served } = st.llm;
+      const over = refused - whileDown;
+      const share = (k: number) => pct(k / Math.max(1, refused + served));
+      const why = [over && `${share(over)} because it was at its limit`, whileDown && `${share(whileDown)} because it was down`].filter(Boolean).join(" and ");
+      out.push(`${name(n.id)} ${n.call.to ? `passed calls on to its backup, ${name(n.call.to)}` : "refused calls"}: ${why}.${over ? ` ${limit}.` : ""}${n.call.to ? "" : over ? " More app servers won't help: try a cache for repeat questions, or connect a second LLM API as its backup." : " Connect a second LLM API, on a different model, as its backup."}`);
+    }
     if (n.kind === "service" && n.scale && st?.servers) {
       const { max, series } = st.servers;
       const mean = series.reduce((a, b) => a + b, 0) / series.length;
@@ -266,13 +282,14 @@ export function diagnoseCanvas(cd: CanvasDesign, s: CanvasSummary): string[] {
   if (busy.length > 3) out.push(`${busy.length - 3} more ${busy.length - 3 === 1 ? "server is" : "servers are"} near the limit too.`);
 
   for (const [id, f] of Object.entries(cd.faults)) {
-    if (f === "crash" && (s.blocks[id]?.failed ?? 0) > 0) out.push(`${name(id)} crashed at ${FAULT_FROM / 1000} s. Requests sent to it failed until a load balancer's health check noticed (${HEALTH_CHECK_MS / 1000} s), unless they were retried on another server.`);
+    if (f === "crash" && (s.blocks[id]?.failed ?? 0) > 0) out.push(`${name(id)} ${cd.design.nodes.some((n) => n.id === id && (n.kind === "llm" || n.kind === "vectorDb")) ? `was down from ${FAULT_FROM / 1000} s to ${FAULT_UNTIL / 1000} s and took no new calls.` : `crashed at ${FAULT_FROM / 1000} s. Requests sent to it failed until a load balancer's health check noticed (${HEALTH_CHECK_MS / 1000} s), unless they were retried on another server.`}`);
     if (f === "slow") out.push(`${name(id)} ran ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} s to ${FAULT_UNTIL / 1000} s.`);
   }
   if (s.retryShare > 0.1) out.push(`Retries added ${Math.round(s.retryShare * 100)}% extra requests on top of the users' own, at the moment the system was already struggling.`);
   for (const n of cd.design.nodes) {
     const hit = s.blocks[n.id]?.hitRate;
-    if (n.kind === "cache" && hit != null && hit < 0.5) out.push(`${name(n.id)} answers only ${Math.round(hit * 100)}% of reads; a bigger cache keeps more of the popular keys.`);
+    if (n.kind === "cache" && hit != null && leadsTo(cd.design, n.call.to, "llm")) out.push(`${name(n.id)} answered ${Math.round(hit * 100)}% of lookups itself: repeat questions, which here are about 3 in 10, an example number. Those cost no tokens.`);
+    else if (n.kind === "cache" && hit != null && hit < 0.5) out.push(`${name(n.id)} answers only ${Math.round(hit * 100)}% of reads; a bigger cache keeps more of the popular keys.`);
   }
   if (!out.length) {
     const top = services.map((n) => ({ n, util: s.blocks[n.id]?.util ?? 0 })).sort((a, b) => b.util - a.util)[0];

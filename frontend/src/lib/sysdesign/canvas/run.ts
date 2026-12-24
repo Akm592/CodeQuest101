@@ -25,6 +25,8 @@ export interface BlockStats {
   servers?: { series: number[]; max: number; paid: number };
   /** Serverless functions: calls that waited for a new copy to start. */
   coldStarts?: number;
+  /** LLM APIs: calls it answered, prompt tokens, and calls over its limit or while it was down. */
+  llm?: { callsPerSec: number; inputPerSec: number; served: number; refused: number; whileDown: number; series: { served: number[]; refused: number[] } };
   /** Refused here because the block was full. */
   turnedAway: number;
 }
@@ -44,6 +46,8 @@ export interface CanvasSummary {
   clients: Record<string, ClientSummary>;
   /** Share of requests that failed (timed out, turned away or errored). Requests still in flight when the run ends are not failures. */
   errorRate: number;
+  /** Average time of the requests that succeeded. */
+  mean: number;
   p50: number;
   p99: number;
   goodputRps: number;
@@ -82,6 +86,7 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
       busy: n.series.busy.reduce((a, b) => a + b, 0) / Math.max(1, n.series.busy.length),
       ...(n.servers ? { servers: n.servers } : {}),
       ...(n.coldStarts !== undefined ? { coldStarts: n.coldStarts } : {}),
+      ...(n.llm ? { llm: { callsPerSec: n.llm.served / (r.durationMs / 1000), inputPerSec: n.llm.inputTokens / (r.durationMs / 1000), served: n.llm.served, refused: n.llm.refused, whileDown: n.llm.whileDown, series: n.llm.series } } : {}),
     };
   }
   return {
@@ -90,6 +95,7 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
     throttledRate: sent ? sum((c) => c.throttled ?? 0) / sent : 0,
     clients: Object.fromEntries(clients.map((c) => [c.id, { sent: c.sent, ok: c.ok, throttled: c.throttled ?? 0 }])),
     errorRate: sent ? sum((c) => c.failed.timeout + c.failed.error + c.failed.rejected) / sent : 0,
+    mean: ok ? sum((c) => c.latency.mean * c.latency.count) / ok : 0,
     p50,
     p99,
     goodputRps: clients.reduce((a, c) => a + c.goodputRps, 0),
@@ -137,6 +143,7 @@ export async function runCanvas(
       clients: Object.fromEntries(Object.keys(first.clients).map((id) => [id, { sent: median(runs.map((r) => r.clients[id].sent)), ok: median(runs.map((r) => r.clients[id].ok)), throttled: median(runs.map((r) => r.clients[id].throttled)) }])),
       errorRate: median(runs.map((r) => r.errorRate)),
       throttledRate: median(runs.map((r) => r.throttledRate)),
+      mean: median(runs.map((r) => r.mean)),
       p50: median(runs.map((r) => r.p50)),
       p99: median(runs.map((r) => r.p99)),
       goodputRps: median(runs.map((r) => r.goodputRps)),

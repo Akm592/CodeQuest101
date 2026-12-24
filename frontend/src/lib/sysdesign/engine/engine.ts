@@ -12,6 +12,9 @@
 // - Retries wait with exponential backoff, optionally with jitter and a budget.
 // - A request turned away by a rate limiter is "throttled": refused on purpose,
 //   so it is counted apart from failures, all the way back to the user.
+// - A server that asks an LLM is free to do other work while it waits: the
+//   answer takes seconds, and real chat servers wait without holding a worker.
+//   A serverless function does hold its copy, and pays for it.
 // - "Goodput" counts only requests that succeeded in time; throughput counts
 //   everything a component finished, useful or not.
 // - Each source of randomness has its own seeded stream, so changing one part
@@ -23,12 +26,19 @@ import { Sim, Zipf, exponential, seededRng, type Rng } from "../sim";
 import { LogHistogram } from "./histogram";
 import {
   ENGINE_VERSION,
+  leadsTo,
+  LLM_MODELS,
+  llmRate,
+  PASSAGE_TOKENS,
+  REPEAT_SHARE,
+  SEARCH_MS,
   validateDesign,
   type CacheNode,
   type CallSpec,
   type ClientNode,
   type Design,
   type Dist,
+  type LlmNode,
   type LoadBalancerNode,
   type NodeKind,
   type QueueNode,
@@ -36,6 +46,7 @@ import {
   type Scaling,
   type Scenario,
   type ServiceNode,
+  type VectorDbNode,
 } from "./types";
 
 export type Outcome = "ok" | "rejected" | "error" | "throttled";
@@ -96,8 +107,20 @@ export interface NodeResult {
   servers?: { series: number[]; max: number; paid: number };
   /** Serverless functions: calls that had to wait for a new copy to start. */
   coldStarts?: number;
+  /** LLM APIs: calls it answered itself and calls over its limit (or while it was down), over the whole run and per time bucket. */
+  llm?: LlmResult;
   /** Time from arriving here to answering, for requests after the warm-up. Queues: time a message waited to be handled. */
   latency: LatencySummary;
+}
+
+export interface LlmResult {
+  served: number;
+  refused: number;
+  /** How many of the refused came while it was down. */
+  whileDown: number;
+  /** Tokens in all the prompts it answered. */
+  inputTokens: number;
+  series: { served: number[]; refused: number[] };
 }
 
 export interface ClientResult {
@@ -136,6 +159,10 @@ interface Req {
   startedAt: number;
   /** Started after the warm-up, so it counts in the summaries. */
   counted: boolean;
+  /** A question asked before: a cache in front of an LLM has its answer. */
+  repeat: boolean;
+  /** Tokens a search has added to this request's prompts. */
+  found?: number;
 }
 
 /** Shared between a caller and the callee: set when the caller stops waiting. */
@@ -252,6 +279,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     servers = new TimeAverage(nb, B);
     paid = new TimeAverage(nb, B);
     maxServers = 0;
+    llm = { served: 0, refused: 0, whileDown: 0, inputTokens: 0, series: { served: zeros(), refused: zeros() } };
     latency = new LogHistogram();
 
     /** Count an arrival and return a reply that counts how it ended. */
@@ -330,6 +358,32 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     };
   }
 
+  type Send = ReturnType<typeof caller>;
+  /** What a service does for one request: `first` in turn, then `rest`. */
+  interface Calls {
+    first: Send[];
+    rest: Send[];
+    /** Tokens the first calls' searches add to the prompts that follow. */
+    found: number;
+    /** The worker is free while these calls are made. */
+    frees: boolean;
+  }
+
+  /** Makes a call several times, one after another, stopping at the first failure. */
+  const repeated =
+    (send: Send, times: number): Send =>
+    (req, done) => {
+      let left = times;
+      const next = () => send(req, (ok, why) => (ok && --left > 0 ? next() : done(ok, why)));
+      next();
+    };
+
+  /** Passages a search through `id` brings back: the most any vector database behind it gives. */
+  const passagesFrom = (id: string): number => {
+    const found = design.nodes.filter((n): n is VectorDbNode => n.kind === "vectorDb" && leadsTo({ nodes: design.nodes.filter((x) => x.kind !== "vectorDb" || x.id === n.id) }, id, "vectorDb"));
+    return Math.max(0, ...found.map((n) => n.passages));
+  };
+
   // ---- Components ----
 
   class ServiceRuntime implements Runtime {
@@ -351,17 +405,29 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     private copies = 0;
     private readonly rng: Rng;
     /** The calls a read makes, and the calls a write makes. */
-    private readonly readCalls: ReturnType<typeof caller>[];
-    private readonly writeCalls: ReturnType<typeof caller>[];
+    private readonly readCalls: Calls;
+    private readonly writeCalls: Calls;
 
     constructor(
       private readonly n: ServiceNode,
       private readonly st: NodeStats,
     ) {
       this.rng = stream(seed, `service:${n.id}`);
-      const all = (n.calls ?? []).map((c) => ({ on: c.on ?? "all", send: caller(n.id, c) }));
-      this.readCalls = all.filter((c) => c.on !== "write").map((c) => c.send);
-      this.writeCalls = all.filter((c) => c.on !== "read").map((c) => c.send);
+      const all = (n.calls ?? []).map((c) => {
+        const llm = leadsTo(design, c.to, "llm");
+        const send = caller(n.id, c);
+        const times = leadsTo(design, c.to, "llm", true) ? (n.llmCalls ?? 1) : 1;
+        return { on: c.on ?? "all", llm, passages: llm ? 0 : passagesFrom(c.to), send: times > 1 ? repeated(send, times) : send };
+      });
+      const callsFor = (skip: "read" | "write"): Calls => {
+        const mine = all.filter((c) => c.on !== skip);
+        const asks = mine.some((c) => c.llm);
+        // What a search finds goes into the prompt, so searches always come before the LLM.
+        const first = asks ? mine.filter((c) => c.passages) : [];
+        return { first: first.map((c) => c.send), rest: mine.filter((c) => !first.includes(c)).map((c) => c.send), found: first.reduce((a, c) => a + c.passages, 0) * PASSAGE_TOKENS, frees: asks && !n.serverless };
+      };
+      this.readCalls = callsFor("write");
+      this.writeCalls = callsFor("read");
       if (n.scale) {
         this.servers = n.scale.min;
         this.countServers();
@@ -444,33 +510,53 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         cold = this.n.serverless.coldMs;
       }
       sim.schedule(cold + sample(this.n.service, this.rng) * this.slow, () => {
-        const end = (ok: boolean, why?: EndReason) => this.end(job, ok, why);
+        let holding = true;
+        const end = (ok: boolean, why?: EndReason) => this.end(job, ok, why, holding);
         // A crash while the job was running lost it: it calls nothing further on.
         if (job.epoch !== this.epoch) return end(false);
-        const calls = job.req.write ? this.writeCalls : this.readCalls;
-        if (!calls.length) return end(true);
-        if (this.n.parallel) {
-          let left = calls.length;
+        const { first, rest, found, frees } = job.req.write ? this.writeCalls : this.readCalls;
+        if (!first.length && !rest.length) return end(true);
+        if (frees) {
+          holding = false;
+          this.free();
+        }
+        const inTurn = (calls: Send[], req: Req, then: () => void) => {
+          let i = 0;
+          const next = (): void => (i === calls.length ? then() : calls[i++](req, (ok, why) => (ok ? next() : end(false, why))));
+          next();
+        };
+        const others = () => {
+          const req = found ? { ...job.req, found: (job.req.found ?? 0) + found } : job.req;
+          if (!this.n.parallel) return inTurn(rest, req, () => end(true));
+          let left = rest.length;
           let allOk = true;
           let cause: EndReason | undefined;
-          for (const c of calls)
-            c(job.req, (ok, why) => {
+          for (const c of rest)
+            c(req, (ok, why) => {
               allOk &&= ok;
               if (!ok) cause ??= why;
               if (--left === 0) end(allOk, cause);
             });
-        } else {
-          let i = 0;
-          const next = (): void => (i === calls.length ? end(true) : calls[i++](job.req, (ok, why) => (ok ? next() : end(false, why))));
-          next();
-        }
+        };
+        if (first.length) inTurn(first, job.req, others);
+        else others();
       });
     }
 
-    private end(job: { reply: Reply; epoch: number }, ok: boolean, why?: EndReason) {
+    /** A worker is done with a job, or done with its own part of one that now waits for an LLM. */
+    private free() {
       this.measure();
       this.busy--;
       this.st.busy.set(sim.now, this.busy);
+      this.pump();
+    }
+
+    private end(job: { reply: Reply; epoch: number }, ok: boolean, why: EndReason | undefined, holding: boolean) {
+      if (holding) {
+        this.measure();
+        this.busy--;
+        this.st.busy.set(sim.now, this.busy);
+      }
       // A crash while the job was running loses it.
       const kept = job.epoch === this.epoch;
       job.reply(kept && ok ? "ok" : kept && why === "throttled" ? "throttled" : "error");
@@ -596,11 +682,17 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     private slow = 1;
     private readonly send: ReturnType<typeof caller>;
     private inFlight = 0;
+    /**
+     * In front of an LLM it keeps answers by question, filled by earlier
+     * traffic: a run has too few questions to fill it. Null for other caches.
+     */
+    private answers: boolean | null;
 
     constructor(
       private readonly n: CacheNode,
       private readonly st: NodeStats,
     ) {
+      this.answers = leadsTo(design, n.call.to, "llm") ? true : null;
       this.cache = new Cache<number>(n.capacity, n.policy, n.ttlMs ?? Infinity);
       this.send = caller(n.id, n.call);
     }
@@ -622,7 +714,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
           done(ok ? "ok" : why === "throttled" ? why : "error");
         });
       }
-      if (!this.crashed && hasKey && this.cache.get(req.key, sim.now).hit) {
+      if (!this.crashed && (this.answers === null ? hasKey && this.cache.get(req.key, sim.now).hit : this.answers && req.repeat)) {
         this.st.count("hits");
         return sim.schedule(this.n.hitMs * this.slow, () => done("ok"));
       }
@@ -638,6 +730,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     /** A crashed cache is gone: everything misses, and it comes back empty. */
     crash() {
       this.crashed = true;
+      if (this.answers) this.answers = false;
       this.cache = new Cache<number>(this.n.capacity, this.n.policy, this.n.ttlMs ?? Infinity);
     }
 
@@ -766,6 +859,97 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     }
   }
 
+  class LlmRuntime implements Runtime {
+    /** Calls it could take right now. */
+    private room: number;
+    private readonly most: number;
+    private readonly rate: number;
+    private filledAt = 0;
+    private down = false;
+    private slow = 1;
+    private inFlight = 0;
+    private readonly rng: Rng;
+    private readonly backup: Send | null;
+
+    constructor(
+      private readonly n: LlmNode,
+      private readonly st: NodeStats,
+    ) {
+      this.rate = llmRate(n);
+      // One second's worth, and always at least one whole call.
+      this.most = Math.max(1, this.rate);
+      this.room = this.most;
+      this.rng = stream(seed, `llm:${n.id}`);
+      this.backup = n.call.to ? caller(n.id, n.call) : null;
+    }
+
+    arrive(req: Req, _att: Attempt, reply: Reply) {
+      const answer = this.st.arrive(req, reply);
+      this.room = Math.min(this.most, this.room + ((sim.now - this.filledAt) * this.rate) / 1000);
+      this.filledAt = sim.now;
+      if (this.down || this.room < 1) {
+        this.st.llm.refused++;
+        if (this.down) this.st.llm.whileDown++;
+        this.st.llm.series.refused[bucket()]++;
+        if (this.backup) return this.backup(req, (ok, why) => answer(ok ? "ok" : why === "timeout" ? "error" : why));
+        return answer(this.down ? "error" : "rejected");
+      }
+      this.room--;
+      this.st.llm.served++;
+      this.st.llm.series.served[bucket()]++;
+      this.st.llm.inputTokens += this.n.promptTokens + (req.found ?? 0);
+      this.st.busy.set(sim.now, ++this.inFlight);
+      const m = LLM_MODELS[this.n.model];
+      sim.schedule(sample({ kind: "lognormal", meanMs: m.firstMs + (this.n.answerTokens / m.tokensPerSec) * 1000, cv: 0.3 }, this.rng) * this.slow, () => {
+        this.st.busy.set(sim.now, --this.inFlight);
+        answer("ok");
+      });
+    }
+
+    /** Down: it takes no new calls. Answers already being written still arrive. */
+    crash() {
+      this.down = true;
+    }
+    recover() {
+      this.down = false;
+    }
+    setSlow(f: number) {
+      this.slow = f;
+    }
+    finish() {
+      this.st.busy.advance(sim.now);
+    }
+  }
+
+  class VectorDbRuntime implements Runtime {
+    private down = false;
+    private slow = 1;
+    private readonly rng: Rng;
+
+    constructor(
+      n: VectorDbNode,
+      private readonly st: NodeStats,
+    ) {
+      this.rng = stream(seed, `search:${n.id}`);
+    }
+
+    arrive(req: Req, _att: Attempt, reply: Reply) {
+      const answer = this.st.arrive(req, reply);
+      if (this.down) return answer("error");
+      sim.schedule(sample({ kind: "exp", meanMs: SEARCH_MS }, this.rng) * this.slow, () => answer("ok"));
+    }
+    crash() {
+      this.down = true;
+    }
+    recover() {
+      this.down = false;
+    }
+    setSlow(f: number) {
+      this.slow = f;
+    }
+    finish() {}
+  }
+
   // ---- Clients ----
 
   interface ClientState {
@@ -787,6 +971,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     const arrivals = stream(seed, `arrivals:${n.id}`);
     const keys = stream(seed, `keys:${n.id}`);
     const mix = stream(seed, `mix:${n.id}`);
+    const again = stream(seed, `repeat:${n.id}`);
     const zipf = n.keys ? new Zipf(n.keys.count, n.keys.skew) : null;
     const send = caller(n.id, n.call);
     const cs: ClientState = {
@@ -804,7 +989,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     clients.push(cs);
 
     const fire = () => {
-      const req: Req = { key: zipf ? zipf.sample(keys) : -1, write: mix() < (n.writeShare ?? 0), startedAt: sim.now, counted: sim.now >= warmup };
+      const req: Req = { key: zipf ? zipf.sample(keys) : -1, write: mix() < (n.writeShare ?? 0), startedAt: sim.now, counted: sim.now >= warmup, repeat: again() < REPEAT_SHARE };
       cs.series.sent[bucket()]++;
       st.series.arrivals[bucket()]++;
       st.totals.arrivals++;
@@ -869,6 +1054,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     else if (n.kind === "cache") runtimes.set(n.id, new CacheRuntime(n, st));
     else if (n.kind === "queue") runtimes.set(n.id, new QueueRuntime(n, st));
     else if (n.kind === "rateLimiter") runtimes.set(n.id, new RateLimiterRuntime(n, st));
+    else if (n.kind === "llm") runtimes.set(n.id, new LlmRuntime(n, st));
+    else if (n.kind === "vectorDb") runtimes.set(n.id, new VectorDbRuntime(n, st));
   }
   for (const n of design.nodes) if (n.kind === "client") startClient(n, stats.get(n.id)!);
 
@@ -920,6 +1107,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       ...(st.throttled ? { throttled: st.throttled } : {}),
       ...(servers ? { servers: { series: servers, max: st.maxServers, paid: sum(st.paid.averages()) / nb } } : {}),
       ...(n.kind === "service" && n.serverless ? { coldStarts: st.coldStarts } : {}),
+      ...(n.kind === "llm" ? { llm: { ...st.llm, series: { served: [...st.llm.series.served], refused: [...st.llm.series.refused] } } } : {}),
       latency: summarise(st.latency),
     };
   }
@@ -935,6 +1123,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     cs.failed.timeout += cs.pending;
     cs.pending = 0;
   }
+  // A chat can ask an LLM several times over many seconds: count, and bill, the calls its last requests made after the window too.
+  for (const r of Object.values(nodes)) if (r.llm) r.llm = { ...stats.get(r.id)!.llm, series: r.llm.series };
 
   const measured = Math.max(1, durationMs - warmup) / 1000;
   const clientResults: Record<string, ClientResult> = {};

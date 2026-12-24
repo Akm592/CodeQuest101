@@ -107,6 +107,8 @@ export interface ServiceNode extends Base {
    * new one, which first takes `coldMs`. Copies stay ready for the whole run.
    */
   serverless?: { coldMs: number };
+  /** An AI agent: how many times one request asks each LLM it calls, one after another. Default 1. */
+  llmCalls?: number;
 }
 
 /** Look-aside cache: hits answer at once; misses go to `call.to` and are then stored. Writes delete the key. */
@@ -139,7 +141,50 @@ export interface RateLimiterNode extends Base {
   call: CallSpec;
 }
 
-export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode | RateLimiterNode;
+export type LlmModel = "large" | "small";
+
+/** Example speeds: the wait before the first word, then words (tokens) a second. */
+export const LLM_MODELS: Record<LlmModel, { name: string; what: string; firstMs: number; tokensPerSec: number }> = {
+  large: { name: "Large model", what: "Best answers, slower", firstMs: 1500, tokensPerSec: 75 },
+  small: { name: "Small model", what: "Simple answers, faster", firstMs: 600, tokensPerSec: 200 },
+};
+
+/**
+ * An LLM API run by someone else: any number of calls at once, but only so
+ * many a minute. The limit is held second by second, as providers may do, so
+ * a sudden burst is refused (429) even when the minute as a whole would fit.
+ */
+export interface LlmNode extends Base {
+  kind: "llm";
+  model: LlmModel;
+  requestsPerMin: number;
+  /** Output tokens a minute. */
+  outputPerMin: number;
+  /** Tokens in each prompt, before any passages a search adds. */
+  promptTokens: number;
+  answerTokens: number;
+  /** The backup: another LLM that gets the calls this one refuses. `to: ""` for none. */
+  call: CallSpec;
+}
+
+/** Finds the passages that best match a question. They are added to the prompt of every LLM call that follows. */
+export interface VectorDbNode extends Base {
+  kind: "vectorDb";
+  gb: number;
+  passages: number;
+}
+
+/** Example numbers, said to be so on screen: tokens in one passage, how long a search takes, and the share of questions asked before. */
+export const PASSAGE_TOKENS = 300;
+export const SEARCH_MS = 50;
+export const REPEAT_SHARE = 0.3;
+
+/** Calls a second the LLM's limits allow. */
+export const llmRate = (n: LlmNode) => Math.min(n.requestsPerMin, n.outputPerMin / n.answerTokens) / 60;
+/** How long one call takes on average. */
+export const llmMs = (n: LlmNode) => LLM_MODELS[n.model].firstMs + (n.answerTokens / LLM_MODELS[n.model].tokensPerSec) * 1000;
+
+export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode | RateLimiterNode | LlmNode | VectorDbNode;
 export type NodeKind = DesignNode["kind"];
 
 export interface Fault {
@@ -175,11 +220,34 @@ export function targetsOf(n: DesignNode): string[] {
     case "queue":
     case "rateLimiter":
       return [n.call.to];
+    case "llm":
+      return n.call.to ? [n.call.to] : [];
+    case "vectorDb":
+      return [];
     case "loadBalancer":
       return n.to;
     case "service":
       return (n.calls ?? []).map((c) => c.to);
   }
+}
+
+/**
+ * Whether a request arriving at `from` can lead to a block of this kind and
+ * wait for it: a queue answers first, so nothing behind one counts. With
+ * `direct`, only through blocks that pass a request on, not through a server.
+ */
+export function leadsTo(design: Design, from: string, kind: NodeKind, direct = false): boolean {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const go = (id: string): boolean => {
+    const n = byId.get(id);
+    if (!n || seen.has(id)) return false;
+    seen.add(id);
+    if (n.kind === kind) return true;
+    if (n.kind === "queue" || (direct && n.kind === "service")) return false;
+    return targetsOf(n).some(go);
+  };
+  return go(from);
 }
 
 /** Problems that would stop the design from running, in plain words. Empty when it is fine. */
@@ -202,6 +270,7 @@ export function validateDesign(design: Design, scenario?: Scenario): string[] {
     if (n.kind === "service" && n.scale && !(n.scale.min >= 1 && n.scale.max >= n.scale.min && n.scale.targetUtil > 0)) errors.push(`${name(n)} needs at least one server, and a most that isn't below its fewest.`);
     if (n.kind === "rateLimiter" && !(n.rps > 0 && n.burst >= 0)) errors.push(`${name(n)} needs a limit above 0.`);
     if (n.kind === "service" && !(n.service.meanMs >= 0)) errors.push(`${name(n)} needs a time per request of 0 or more.`);
+    if (n.kind === "llm" && !(n.requestsPerMin > 0 && n.outputPerMin > 0 && n.answerTokens > 0)) errors.push(`${name(n)} needs limits and an answer length above 0.`);
     if (n.kind === "loadBalancer" && !n.to.length) errors.push(`${name(n)} has nothing to send to.`);
     if (n.kind === "queue" && !(n.consumers >= 1)) errors.push(`${name(n)} needs at least one consumer.`);
     if (n.kind === "cache" && !(n.capacity >= 0)) errors.push(`${name(n)} needs a size of 0 or more.`);

@@ -42,6 +42,8 @@ _VARIANT = {
     "autoScaling": "auto-scaling group",
     "serverless": "serverless function",
     "rateLimiter": "rate limiter",
+    "llm": "LLM API, run by someone else",
+    "vectorDb": "vector database",
 }
 
 
@@ -70,6 +72,18 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
             f"runs up to {b.workers} calls at once and turns the rest away, {b.ms} ms of its own work per call;"
             f" a call that needs a new copy waits {_ms(b.cold_ms or 0)} more"
         )
+    elif b.variant == "llm":
+        backup = "; its one line goes to a backup, which gets the calls it refuses" if b.sends_to else "; no backup"
+        parts.append(
+            f"{b.model} model, at most {b.output_per_min} output tokens and {b.requests_per_min} requests a minute,"
+            f" held second by second; {b.prompt_tokens} tokens in a prompt before any search passages,"
+            f" {b.answer_tokens} in an answer; about {_ms(b.ms or 0)} a call; over a limit it refuses calls (429)"
+            + backup
+        )
+    elif b.variant == "vectorDb":
+        parts.append(
+            f"{b.gb} GB of documents; each search adds {b.passages} passage(s) of about 300 tokens to every prompt"
+        )
     elif b.kind == "client":
         parts.append(f"{b.rps} requests a second, {b.write_pct or 0}% writes; {_call(b)}")
         if b.jump_rps:
@@ -85,6 +99,9 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
         parts.append(f"holds {b.capacity} of 10,000 keys, evicts {policy}; misses: {_call(b)}")
     elif b.kind == "queue":
         parts.append(f"holds up to {b.capacity} messages, {b.workers} consumer(s); {_call(b)}")
+    if b.llm_calls:
+        waits = "keeps its copy busy" if b.variant == "serverless" else "is free for other work"
+        parts.append(f"asks the LLM {b.llm_calls} time(s) for each request, and {waits} while it waits")
     if b.fault == "crash":
         parts.append("CRASHES from 10 s to 20 s")
     elif b.fault == "slow":
@@ -106,6 +123,11 @@ def _block_measured(b: CanvasBlock) -> str:
         bits.append(f"{b.avg_servers:g} servers running on average")
     if b.cold_starts:
         bits.append(f"{b.cold_starts} calls waited for a new copy to start")
+    if b.llm_served is not None:
+        bits.append(f"{b.llm_served} LLM calls answered here")
+    if b.llm_refused:
+        then = ", and sent to its backup" if b.sends_to else ""
+        bits.append(f"{b.llm_refused} calls refused here (over its limit, or down){then}")
     if b.throttled:
         bits.append(f"{b.throttled} requests through it were throttled by a rate limiter, on purpose")
     if b.failed:
@@ -120,6 +142,14 @@ def _canvas_lines(c: CanvasDesign) -> List[str]:
         *[_block_design(b, names) for b in c.blocks],
         "A service's worker stays busy while it waits for the blocks it calls. A cache answers hits itself and"
         " sends misses on; writes delete the key. A load balancer spreads requests over the blocks it sends to.",
+        *(
+            [
+                "A cache in front of an LLM keeps answers: 3 in 10 questions are repeats it already has, an example"
+                " number, so its size and eviction policy change nothing."
+            ]
+            if any(b.variant == "llm" for b in c.blocks)
+            else []
+        ),
         f"- Machines used: {c.machines} (services, caches and queues; users and load balancers are free).",
     ]
 

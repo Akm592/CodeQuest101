@@ -300,6 +300,29 @@ async def test_review_errors_name_the_review_not_a_visualization(monkeypatch):
         await gemini_integration.review_design(ReviewRequest.model_validate(BODY))
 
 
+def test_ai_blocks_read_well():
+    body = _canvas_fixture()
+    body["canvas"]["blocks"] += [
+        {"id": "bot", "label": "Chat app", "kind": "service", "workers": 4, "ms": 20, "llm_calls": 3,
+         "sends_to": ["docs", "llm"]},
+        {"id": "docs", "label": "Docs", "kind": "service", "variant": "vectorDb", "workers": 1, "ms": 50,
+         "gb": 2, "passages": 3},
+        {"id": "llm", "label": "LLM API", "kind": "service", "variant": "llm", "workers": 1, "ms": 5500,
+         "model": "large", "requests_per_min": 1000, "output_per_min": 200000, "prompt_tokens": 600,
+         "answer_tokens": 300, "sends_to": ["small"], "llm_served": 280, "llm_refused": 40},
+        {"id": "small", "label": "Backup", "kind": "service", "variant": "llm", "workers": 1, "ms": 2100,
+         "model": "small", "requests_per_min": 1000, "output_per_min": 200000, "prompt_tokens": 600,
+         "answer_tokens": 300, "llm_served": 40, "llm_refused": 0},
+    ]
+    text = fact_sheet(ReviewRequest.model_validate(body))
+    assert "asks the LLM 3 time(s) for each request, and is free for other work" in text
+    assert "- Docs [vector database]: 2 GB of documents; each search adds 3 passage(s)" in text
+    assert "large model, at most 200000 output tokens and 1000 requests a minute" in text
+    assert "280 LLM calls answered here, 40 calls refused here" in text and "and sent to its backup" in text
+    assert "3 in 10 questions are repeats" in text
+    assert "3 in 10 questions" not in fact_sheet(ReviewRequest.model_validate(_canvas_fixture()))
+
+
 def test_scaling_and_throttling_blocks_read_well():
     """The page sends newer blocks as the closest older kind plus a variant."""
     body = _canvas_fixture()

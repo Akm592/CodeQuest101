@@ -7,12 +7,12 @@
 // others fade. Clicking the + offers a new block to add and connect.
 
 import { Handle, Position, useConnection, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, CloudLightning, Database, Filter, Inbox, Layers, Lock, Network, Plus, Server, Users, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BotMessageSquare, CloudLightning, Database, FileSearch, Filter, Inbox, Layers, Lock, Network, Plus, Server, Users, Zap, type LucideIcon } from "lucide-react";
 import * as React from "react";
 
 import { POLICY_LABEL } from "../../../../lib/sysdesign/cache";
-import type { DesignNode } from "../../../../lib/sysdesign/engine/types";
-import { connectionProblem, jumpPeak, type BlockFault } from "../../../../lib/sysdesign/canvas/model";
+import type { Design, DesignNode } from "../../../../lib/sysdesign/engine/types";
+import { asksLlm, connectionProblem, jumpPeak, type BlockFault } from "../../../../lib/sysdesign/canvas/model";
 import { sizeOf } from "../../../../lib/sysdesign/cost";
 import type { BlockStats } from "../../../../lib/sysdesign/canvas/run";
 import { cn } from "../../../../lib/utils";
@@ -40,13 +40,13 @@ export type BlockFlowNode = Node<BlockData, "block">;
 export const blockWidth = (vertical: boolean) => (vertical ? 140 : 220);
 export const BLOCK_H = 84;
 
-const ICON: Record<DesignNode["kind"], LucideIcon> = { client: Users, loadBalancer: Network, service: Server, cache: Zap, queue: Inbox, rateLimiter: Filter };
-const TONE: Record<DesignNode["kind"], string> = { client: C.sky, loadBalancer: C.teal, service: C.violet, cache: C.amber, queue: C.green, rateLimiter: C.amber };
+const ICON: Record<DesignNode["kind"], LucideIcon> = { client: Users, loadBalancer: Network, service: Server, cache: Zap, queue: Inbox, rateLimiter: Filter, llm: BotMessageSquare, vectorDb: FileSearch };
+const TONE: Record<DesignNode["kind"], string> = { client: C.sky, loadBalancer: C.teal, service: C.violet, cache: C.amber, queue: C.green, rateLimiter: C.amber, llm: C.teal, vectorDb: C.sky };
 
 /** Databases are services too; the icon follows the name so a learner's "Database" looks like one. */
 const iconFor = (n: DesignNode): LucideIcon => (n.kind === "service" && n.scale ? Layers : n.kind === "service" && n.serverless ? CloudLightning : n.kind === "service" && /data|db|replica|primary/i.test(n.label ?? n.id) ? Database : ICON[n.kind]);
 
-export function blockDetail(n: DesignNode): string {
+export function blockDetail(n: DesignNode, design: Design): string {
   switch (n.kind) {
     case "client":
       return `${n.rps.toLocaleString()}${jumpPeak(n.steps) ? `→${jumpPeak(n.steps)!.toLocaleString()}/s` : " req/s"} · ${Math.round((n.writeShare ?? 0) * 100)}% writes`;
@@ -55,6 +55,7 @@ export function blockDetail(n: DesignNode): string {
     case "service":
       if (n.scale) return `${n.scale.min} to ${n.scale.max} ${sizeOf(n)?.size.name ?? ""} servers`;
       if (n.serverless) return `${n.workers.toLocaleString()} at once · ${n.service.meanMs} ms`;
+      if (asksLlm(design, n)) return `${n.workers} workers · ${n.llmCalls ?? 1} LLM ${(n.llmCalls ?? 1) === 1 ? "call" : "calls"}`;
       return `${n.workers} workers · ${n.service.meanMs} ms`;
     case "cache":
       return `${n.capacity.toLocaleString()} keys · ${POLICY_LABEL[n.policy]}`;
@@ -62,6 +63,10 @@ export function blockDetail(n: DesignNode): string {
       return `${n.consumers} consumers · ${n.capacity.toLocaleString()} max`;
     case "rateLimiter":
       return `${n.rps.toLocaleString()}/s · burst ${n.burst.toLocaleString()}`;
+    case "llm":
+      return `${n.model === "large" ? "Large" : "Small"} · ${(n.outputPerMin / 1000).toLocaleString()}k tok/min`;
+    case "vectorDb":
+      return `${n.gb} GB · top ${n.passages} ${n.passages === 1 ? "passage" : "passages"}`;
   }
 }
 
@@ -113,7 +118,7 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
         </span>
         <span className="min-w-0 flex-1">
           <span className={cn("block text-[15px] font-semibold text-foreground", vertical ? "line-clamp-2 leading-tight" : "truncate")}>{node.label ?? node.id}</span>
-          <span className={cn("block text-[13px] text-muted-foreground", vertical ? "leading-tight" : "truncate")}>{blockDetail(node)}</span>
+          <span className={cn("block text-[13px] text-muted-foreground", vertical ? "leading-tight" : "truncate")}>{blockDetail(node, design)}</span>
           {cost && (
             <span className={cn("block text-[13px] font-semibold tabular-nums", vertical ? "leading-tight" : "truncate")} style={{ color: cost.top ? C.amber : undefined }}>
               {cost.text}
@@ -135,8 +140,14 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
         </div>
       )}
       {node.kind === "rateLimiter" && !!stats?.throttled && <p className="mt-1 text-xs font-medium tabular-nums text-muted-foreground">{stats.throttled.toLocaleString()} throttled</p>}
+      {stats?.llm && (
+        <p className="mt-1 text-xs font-medium tabular-nums text-muted-foreground">
+          {stats.llm.served.toLocaleString()} calls answered
+          {stats.llm.refused > 0 && <span style={node.kind === "llm" && !node.call.to ? { color: C.redText } : undefined}>{` · ${stats.llm.refused.toLocaleString()} ${node.kind === "llm" && node.call.to ? "to backup" : "refused"}`}</span>}
+        </p>
+      )}
       {stats?.hitRate != null && <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">{Math.round(stats.hitRate * 100)}% of lookups hit</p>}
-      {!fixed?.has(node.id) && (
+      {!fixed?.has(node.id) && node.kind !== "vectorDb" && (
         // The span keeps a click on the + from also selecting the block.
         <span onClick={(e) => e.stopPropagation()}>
           <Handle
