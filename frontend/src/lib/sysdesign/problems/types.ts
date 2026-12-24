@@ -128,8 +128,8 @@ export interface Problem {
   requests: RequestType[];
   machines: MachineSpecs;
   goals: Goals;
-  /** Left out when the budget is money (goals.maxRunCost). */
-  budget: { machines?: number };
+  /** Dollars a month before usage, so a learner knows without a run whether a design fits. Left out when usage counts too (goals.maxRunCost). */
+  budget: { monthly?: number };
   /** An AI problem: it offers LLM APIs and vector databases, with these settings fixed. Chats must reach both, and no database is needed. */
   ai?: { llmCalls: number; requestsPerMin: number; outputPerMin: number; promptTokens: number; answerTokens: number; gb: number; passages: number };
   scenarios: ProblemScenario[];

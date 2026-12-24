@@ -83,7 +83,7 @@ const urlShortener: Problem = {
     ["Redirects at peak", "2,000/s"],
     ["New links at peak", "20/s"],
     ["Links people open", "100,000"],
-    ["Budget", "6 machines"],
+    ["Budget", "$850 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real shorteners serve far more, but the 100 : 1 ratio of reads to writes is typical.",
   concepts: [
@@ -96,7 +96,7 @@ const urlShortener: Problem = {
   ],
   machines: { appServer: { workers: 8, ms: 3 }, database: { workers: 8, ms: 6 }, cache: { capacity: 2000 } },
   goals: { p99Ms: { redirects: 100, newLinks: 300 }, maxFailed: 0.001 },
-  budget: { machines: 6 },
+  budget: { monthly: 850 },
   scenarios: [
     { id: "normal", name: "A normal hour", hidden: false, what: "1,000 redirects and 10 new links a second.", traffic: { redirects: { rps: 1000 }, newLinks: { rps: 10 } } },
     { id: "peak", name: "Evening peak", hidden: false, what: "2,000 redirects and 20 new links a second." },
@@ -155,7 +155,7 @@ const productCatalogue: Problem = {
     ["Product views", "1,200/s"],
     ["Price changes", "60/s"],
     ["Products", "20,000"],
-    ["Budget", "7 machines"],
+    ["Budget", "$850 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. The shape (many reads, steady writes that clear the cache) is the real one.",
   concepts: [
@@ -168,7 +168,7 @@ const productCatalogue: Problem = {
   ],
   machines: { appServer: { workers: 8, ms: 4 }, database: { workers: 12, ms: 12 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { views: 150, prices: 400 }, maxFailed: 0.001 },
-  budget: { machines: 7 },
+  budget: { monthly: 850 },
   scenarios: [
     { id: "before", name: "Before the sale", hidden: false, what: "600 views and 30 price changes a second.", traffic: { views: { rps: 600 }, prices: { rps: 30 } } },
     { id: "sale", name: "The sale is on", hidden: false, what: "1,200 views and 60 price changes a second." },
@@ -227,7 +227,7 @@ const signupEmails: Problem = {
     ["Sign-ups at peak", "150/s"],
     ["Email provider", "about 150 ms per email"],
     ["Emails lost", "none allowed"],
-    ["Budget", "5 machines"],
+    ["Budget", "$900 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real apps send far more, but a slow outside provider is the usual shape.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
@@ -237,7 +237,7 @@ const signupEmails: Problem = {
   waitForSave: ["signups"],
   machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 8, ms: 10 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { signups: 200 }, maxFailed: 0.001, queue: { what: "Emails", maxLost: 0, maxWaitingAtEnd: 50 } },
-  budget: { machines: 5 },
+  budget: { monthly: 900 },
   scenarios: [
     { id: "normal", name: "A normal hour", hidden: false, what: "100 sign-ups a second.", traffic: { signups: { rps: 100 } } },
     { id: "peak", name: "Evening peak", hidden: false, what: "150 sign-ups a second." },
@@ -297,7 +297,7 @@ const loginSessions: Problem = {
     ["Page loads at peak", "1,500/s"],
     ["Logins at peak", "30/s"],
     ["Active sessions", "3,000"],
-    ["Budget", "6 machines"],
+    ["Budget", "$1,550 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. The lesson, that the database must survive a cold cache, holds at any size.",
   concepts: [
@@ -310,7 +310,7 @@ const loginSessions: Problem = {
   ],
   machines: { appServer: { workers: 16, ms: 3 }, database: { workers: 8, ms: 8 }, cache: { capacity: 3000 } },
   goals: { p99Ms: { pages: 35, logins: 300 }, maxFailed: 0.001 },
-  budget: { machines: 6 },
+  budget: { monthly: 1550 },
   scenarios: [
     { id: "morning", name: "A quiet morning", hidden: false, what: "800 page loads and 15 logins a second.", traffic: { pages: { rps: 800 }, logins: { rps: 15 } } },
     { id: "peak", name: "Evening peak", hidden: false, what: "1,500 page loads and 30 logins a second." },
@@ -346,7 +346,7 @@ const loginSessions: Problem = {
       ["Without a cache", "Every page load waits for a database. In the simulator the slowest 1% took about 45 ms, past the 35 ms limit."],
     ],
     design: [
-      "Users → a load balancer → three app servers.",
+      "Users → a load balancer → three app servers. Two would pass every scenario here; the third is there so that losing one still leaves two.",
       "Page loads (reads) go to the session cache; on a miss it asks a database balancer over the primary and a read replica.",
       "Logins (writes) go straight to the primary. A login makes a new session rather than changing one, so there's no old copy to clear.",
     ],
@@ -377,7 +377,7 @@ const autocomplete: Problem = {
     ["Suggestions at peak", "2,400/s"],
     ["Slowest 1% (p99)", "under 60 ms"],
     ["Prefixes people type", "50,000"],
-    ["Budget", "6 machines"],
+    ["Budget", "$850 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real autocomplete serves far more, with the same tight limit on its slowest answers.",
   concepts: [
@@ -387,7 +387,7 @@ const autocomplete: Problem = {
   requests: [{ id: "suggest", label: "Suggestions", rps: 2400, op: "read", timeoutMs: 300, keys: { count: 50_000, skew: 1.1 }, note: "a keystroke in the search box" }],
   machines: { appServer: { workers: 8, ms: 3 }, database: { workers: 16, ms: 8 }, cache: { capacity: 2000 } },
   goals: { p99Ms: { suggest: 60 }, maxFailed: 0.001 },
-  budget: { machines: 6 },
+  budget: { monthly: 850 },
   lbDefault: "roundRobin",
   scenarios: [
     { id: "normal", name: "A normal hour", hidden: false, what: "1,200 suggestions a second.", traffic: { suggest: { rps: 1200 } } },
@@ -444,7 +444,7 @@ const productPage: Problem = {
     ["Page views at peak", "500/s"],
     ["Services called", "price, stock, reviews"],
     ["Slowest 1% (p99)", "under 250 ms"],
-    ["Budget", "6 machines"],
+    ["Budget", "$1,350 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Pages built from several services' answers are how most large shops work.",
   concepts: [
@@ -461,7 +461,7 @@ const productPage: Problem = {
   freshOnly: ["price", "stock"],
   machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 5 }, cache: { capacity: 2000 } },
   goals: { p99Ms: { views: 250 }, maxFailed: 0.001 },
-  budget: { machines: 6 },
+  budget: { monthly: 1350 },
   scenarios: [
     { id: "normal", name: "A normal hour", hidden: false, what: "250 page views a second.", traffic: { views: { rps: 250 } } },
     { id: "peak", name: "Evening peak", hidden: false, what: "500 page views a second." },
@@ -527,7 +527,7 @@ const flashSale: Problem = {
     ["Order checks", "600/s"],
     ["Orders", "100/s, 2,000/s as the sale opens"],
     ["Orders lost", "none allowed"],
-    ["Budget", "4 machines"],
+    ["Budget", "$650 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real sales see far more, but a burst many times the database's speed is the usual shape.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
@@ -537,7 +537,7 @@ const flashSale: Problem = {
   ],
   machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { checks: 100, orders: 100 }, maxFailed: 0.001, queue: { what: "Orders", maxLost: 0, maxWaitingAtEnd: 100 } },
-  budget: { machines: 4 },
+  budget: { monthly: 650 },
   scenarios: [
     { id: "before", name: "Before the sale", hidden: false, what: "300 order checks and 30 orders a second.", traffic: { checks: { rps: 300 }, orders: { rps: 30 } } },
     { id: "sale", name: "During the sale", hidden: false, what: "600 order checks and 100 orders a second." },
@@ -599,7 +599,7 @@ const foodDelivery: Problem = {
     ["Browsing at peak", "1,200/s"],
     ["Orders at peak", "60/s"],
     ["Payment provider", "about 200 ms per payment"],
-    ["Budget", "4 machines"],
+    ["Budget", "$900 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Apps of this kind serve far more, but one slow outside service is the usual shape.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
@@ -612,7 +612,7 @@ const foodDelivery: Problem = {
   waitFor: ["pay"],
   machines: { appServer: { workers: 16, ms: 4 }, database: { workers: 16, ms: 6 }, cache: { capacity: 2000 } },
   goals: { p99Ms: { browse: 100, orders: 1500 }, maxFailed: 0.001 },
-  budget: { machines: 4 },
+  budget: { monthly: 900 },
   scenarios: [
     { id: "lunch", name: "Lunchtime", hidden: false, what: "600 people browsing and 30 orders a second.", traffic: { browse: { rps: 600 }, orders: { rps: 30 } } },
     { id: "dinner", name: "Dinner peak", hidden: false, what: "1,200 people browsing and 60 orders a second." },
@@ -680,7 +680,7 @@ const tatkalBooking: Problem = {
     ["Bookings, busy morning", "1,500/s"],
     ["At 10:00", "10,000/s for 10 s"],
     ["One booking server", "about 640 bookings/s"],
-    ["Budget", "4 machines"],
+    ["Budget", "$1,050 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real ticket rushes are bigger, but demand many times capacity for a few seconds is the real shape.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
@@ -688,7 +688,7 @@ const tatkalBooking: Problem = {
   waitForSave: ["book"],
   machines: { appServer: { workers: 16, ms: 20 }, database: { workers: 32, ms: 4 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { book: 300 }, maxFailed: 0.001 },
-  budget: { machines: 4 },
+  budget: { monthly: 1050 },
   scenarios: [
     { id: "quiet", name: "A quiet morning", hidden: false, what: "300 bookings a second.", traffic: { book: { rps: 300 } } },
     { id: "busy", name: "A busy morning", hidden: false, what: "1,500 bookings a second." },
@@ -749,7 +749,7 @@ const paymentSwitch: Problem = {
     ["Payments at peak", "600/s"],
     ["Payer's bank", "room for about 1,000/s"],
     ["Slowest 1% (p99)", "under 400 ms"],
-    ["Budget", "4 machines"],
+    ["Budget", "$3,050 a month"],
   ],
   scaleNote: "Scaled down so the simulator runs in your browser. Real switches handle far more, between many banks; the shape of slow tails and slow banks is the real one.",
   concepts: [{ key: "loadBalancing", label: "Load balancing" }],
@@ -762,7 +762,7 @@ const paymentSwitch: Problem = {
   waitFor: ["payer", "payee"],
   machines: { appServer: { workers: 64, ms: 2 }, database: { workers: 16, ms: 4 }, cache: { capacity: 1000 } },
   goals: { p99Ms: { pay: 400 }, maxFailed: 0.001 },
-  budget: { machines: 4 },
+  budget: { monthly: 3050 },
   scenarios: [
     { id: "normal", name: "A normal hour", hidden: false, what: "300 payments a second.", traffic: { pay: { rps: 300 } } },
     { id: "peak", name: "Evening peak", hidden: false, what: "600 payments a second." },
