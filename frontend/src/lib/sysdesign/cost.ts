@@ -10,6 +10,10 @@
 //   load balancer  Application Load Balancer, plus capacity units (LCUs)
 //   queue          SQS standard, first price tier, without the free million
 //   function       Lambda, x86, first price tier, at 512 MB
+//   LLM API        typical list prices of a large and a small model
+//                  (platform.claude.com/docs/en/about-claude/pricing), tokens
+//   vector db      a serverless one: per GB searched and stored
+//                  (usagepricing.com/blueprint/pinecone)
 //
 // An auto-scaling group pays for each server while it runs or starts. A rate
 // limiter has no price of its own: it is counted as part of the load balancer.
@@ -21,7 +25,7 @@
 // A price comes only from settings a block already has, so old links and saved
 // designs need nothing new.
 
-import type { Design, DesignNode } from "./engine/types";
+import type { Design, DesignNode, LlmModel, LlmNode } from "./engine/types";
 
 export const HOURS_A_MONTH = 730;
 const SECONDS_A_MONTH = HOURS_A_MONTH * 3600;
@@ -63,6 +67,16 @@ export const FUNCTION_PER_MILLION = 0.2;
 export const FUNCTION_GB_SECOND = 0.0000166667;
 export const FUNCTION_GB = 0.5;
 
+/** Dollars for a million tokens in, and out. */
+export const LLM_PRICES: Record<LlmModel, { input: number; output: number }> = { large: { input: 2, output: 10 }, small: { input: 0.1, output: 0.5 } };
+export const VECTOR_PER_MILLION_GB = 16;
+/** A search is billed for at least this many GB. */
+const VECTOR_LEAST_GB = 0.25;
+export const VECTOR_GB_MONTH = 0.33;
+
+/** What one call to this LLM costs, with this many tokens in its prompt. */
+export const llmCallCost = (n: LlmNode, promptTokens: number) => (promptTokens * LLM_PRICES[n.model].input + n.answerTokens * LLM_PRICES[n.model].output) / 1e6;
+
 type Roles = Record<string, "app" | "db"> | undefined;
 
 /** Which price list a block is on, or null for blocks without sizes. Goes by id, which a rename can't change. */
@@ -100,16 +114,28 @@ export interface Usage {
   /** Work in progress on average. */
   busy?: number;
   servers?: { paid: number };
+  /** LLMs: calls it answered, and prompt tokens, a second. */
+  llm?: { callsPerSec: number; inputPerSec: number };
 }
 
 /** What this use, kept up all month, adds to the block's fixed price. */
-export function usageCost(n: DesignNode, { rps, busy = 0, servers }: Usage): number {
+export function usageCost(n: DesignNode, { rps, busy = 0, servers, llm }: Usage): number {
+  if (n.kind === "llm") return llm ? ((llm.inputPerSec * LLM_PRICES[n.model].input + llm.callsPerSec * n.answerTokens * LLM_PRICES[n.model].output) * SECONDS_A_MONTH) / 1e6 : 0;
+  if (n.kind === "vectorDb") return ((rps * SECONDS_A_MONTH) / 1e6) * VECTOR_PER_MILLION_GB * Math.max(VECTOR_LEAST_GB, n.gb) + n.gb * VECTOR_GB_MONTH;
   if (n.kind === "loadBalancer") return monthly((rps / LCU_RPS) * LCU_HOURLY);
   if (n.kind === "queue") return ((rps * SECONDS_A_MONTH) / 1e6) * QUEUE_CALLS * QUEUE_PER_MILLION;
   // Every second a copy is busy is paid for, waiting on other blocks included.
   if (n.kind === "service" && n.serverless) return ((rps * SECONDS_A_MONTH) / 1e6) * FUNCTION_PER_MILLION + busy * SECONDS_A_MONTH * FUNCTION_GB * FUNCTION_GB_SECOND;
   if (n.kind === "service" && n.scale && servers) return (fixedCost(n) / n.scale.min) * Math.max(0, servers.paid - n.scale.min);
   return 0;
+}
+
+/** What to call the price of a block that only costs something once it is used, or null for the others. */
+function perUse(n: DesignNode): string | null {
+  if (n.kind === "queue") return "Pay per message";
+  if (n.kind === "llm") return "Pay per token";
+  if (n.kind === "vectorDb") return "Pay per search";
+  return n.kind === "service" && n.serverless ? "Pay per use" : null;
 }
 
 export interface CostItem {
@@ -140,10 +166,9 @@ export interface DesignCost {
 /** `blocks`: requests a second that reached each block in a run. Without it, only fixed prices count. */
 export function designCost(design: Design, roles?: Roles, blocks?: Record<string, Usage>): DesignCost {
   const paid = design.nodes.filter((n) => n.kind !== "client" && n.kind !== "rateLimiter");
-  const perUse = (n: DesignNode) => n.kind === "queue" || (n.kind === "service" && !!n.serverless);
   const fixed = paid.reduce((a, n) => a + fixedCost(n, roles), 0);
   const items = paid
-    .map((n): CostItem => ({ id: n.id, label: n.label || n.id, monthly: perUse(n) && !blocks ? null : fixedCost(n, roles) + usageCost(n, blocks?.[n.id] ?? { rps: 0 }), ...(perUse(n) ? { perUse: n.kind === "queue" ? "Pay per message" : "Pay per use" } : {}), ...(n.kind === "service" && n.scale && !blocks ? { from: true } : {}) }))
+    .map((n): CostItem => ({ id: n.id, label: n.label || n.id, monthly: perUse(n) && !blocks ? null : fixedCost(n, roles) + usageCost(n, blocks?.[n.id] ?? { rps: 0 }), ...(perUse(n) ? { perUse: perUse(n)! } : {}), ...(n.kind === "service" && n.scale && !blocks ? { from: true } : {}) }))
     .sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0));
   const total = items.reduce((a, i) => a + (i.monthly ?? 0), 0);
   const [first, second] = items;
@@ -152,7 +177,15 @@ export function designCost(design: Design, roles?: Roles, blocks?: Record<string
   return { fixed, total, measured: !!blocks, items, top, perMillion: rps > 0 ? total / ((rps * SECONDS_A_MONTH) / 1e6) : null };
 }
 
+/** The price line on each block. */
+export function costLabels(cost: DesignCost, design: Design): Record<string, { text: string; top: boolean }> {
+  const text = (i: CostItem) => (i.monthly === null ? i.perUse! : `${i.from ? "From " : ""}${usd(i.monthly)}${cost.top === i.id ? "" : " a month"}`);
+  const limiters = design.nodes.filter((n) => n.kind === "rateLimiter").map((n) => [n.id, { text: "No extra price", top: false }]);
+  return Object.fromEntries([...cost.items.map((i) => [i.id, { text: text(i), top: cost.top === i.id }]), ...limiters]);
+}
+
 /** Whole dollars, except under $10, where cents matter. */
 export const usd = (v: number) => "$" + (v > 0 && v < 9.995 ? v.toFixed(2) : Math.round(v).toLocaleString("en-US"));
 
 export const PRICE_NOTE = "Example prices based on AWS US East, December 2026. Not a quote.";
+export const LLM_PRICE_NOTE = "LLM prices are typical list prices for a large and a small model.";

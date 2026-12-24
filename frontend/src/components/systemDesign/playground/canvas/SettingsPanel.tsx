@@ -7,12 +7,12 @@ import { Lock, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { POLICY_LABEL, type Policy } from "../../../../lib/sysdesign/cache";
-import type { CallSpec, DesignNode, LbPolicy } from "../../../../lib/sysdesign/engine/types";
+import { leadsTo, LLM_MODELS, llmMs, llmRate, PASSAGE_TOKENS, REPEAT_SHARE, SEARCH_MS, type CallSpec, type DesignNode, type LbPolicy, type LlmModel, type LlmNode } from "../../../../lib/sysdesign/engine/types";
 import { FAULT_FROM, FAULT_UNTIL, LIMITS, SLOW_DB_FACTOR } from "../../../../lib/sysdesign/playground/config";
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
-import { connect, connectionProblem, JUMP_FROM, JUMP_UNTIL, JUMPS, jumpSteps, jumpTimes, linksOf, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
+import { asksLlm, connect, connectionProblem, hasLlm, JUMP_FROM, JUMP_UNTIL, JUMPS, jumpSteps, jumpTimes, linksOf, oneWayOut, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
 import { CANVAS_LIMITS } from "../../../../lib/sysdesign/canvas/share";
-import { FUNCTION_GB, FUNCTION_PER_MILLION, fixedCost, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd } from "../../../../lib/sysdesign/cost";
+import { FUNCTION_GB, FUNCTION_PER_MILLION, fixedCost, llmCallCost, LLM_PRICES, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd, VECTOR_PER_MILLION_GB } from "../../../../lib/sysdesign/cost";
 import { Slider } from "../../../ui/slider";
 import { cn } from "../../../../lib/utils";
 import { Segmented } from "../../../ml/shared";
@@ -55,7 +55,7 @@ const Knob: React.FC<{ id: string; label: string; shown: string; value: number; 
 );
 
 /** Timeout and retries on one call: the caller gives up after the timeout and may try again. */
-function CallKnobs({ id, spec, onChange, lockTimeout }: { id: string; spec: CallSpec; onChange: (patch: Partial<CallSpec>, key: string) => void; lockTimeout?: boolean }) {
+function CallKnobs({ id, spec, onChange, lockTimeout, slow }: { id: string; spec: CallSpec; onChange: (patch: Partial<CallSpec>, key: string) => void; lockTimeout?: boolean; /** An LLM answers further on, which takes many seconds. */ slow?: boolean }) {
   const timeout = spec.timeoutMs;
   const retries = spec.retry?.max ?? 0;
   return (
@@ -67,10 +67,10 @@ function CallKnobs({ id, spec, onChange, lockTimeout }: { id: string; spec: Call
           { value: "never", label: "Never" },
           { value: "set", label: "A time limit" },
         ]}
-        onChange={(v) => onChange({ timeoutMs: v === "never" ? undefined : 2000 }, `${id}-timeout-mode`)}
+        onChange={(v) => onChange({ timeoutMs: v === "never" ? undefined : slow ? 30_000 : 2000 }, `${id}-timeout-mode`)}
         disabled={lockTimeout}
       />
-      {timeout !== undefined && <Knob id={`${id}-timeout`} label="Time limit" shown={msLabel(timeout)} value={timeout} range={LIMITS.timeoutMs} onChange={(v) => onChange({ timeoutMs: v }, `${id}-timeout`)} disabled={lockTimeout} />}
+      {timeout !== undefined && <Knob id={`${id}-timeout`} label="Time limit" shown={msLabel(timeout)} value={timeout} range={slow ? CANVAS_LIMITS.chatTimeoutMs : LIMITS.timeoutMs} onChange={(v) => onChange({ timeoutMs: v }, `${id}-timeout`)} disabled={lockTimeout} />}
       <Knob
         id={`${id}-retries`}
         label="Retries after a failure"
@@ -138,16 +138,57 @@ function SizePicker({ cd, node, onPick, disabled }: { cd: CanvasDesign; node: De
   );
 }
 
+/** The model, limits and sizes of an LLM API's calls. */
+function LlmSettings({ cd, node, set, locked }: { cd: CanvasDesign; node: LlmNode; set: (patch: Partial<DesignNode>, key: string) => void; locked: boolean }) {
+  const L = CANVAS_LIMITS;
+  const id = `cv-${node.id}`;
+  const passages = Math.max(0, ...cd.design.nodes.map((n) => (n.kind === "vectorDb" && linksOf(cd.design).some((l) => l.target === n.id) ? n.passages : 0)));
+  const prompt = node.promptTokens + passages * PASSAGE_TOKENS;
+  const price = (v: number) => `$${v < 1 ? v.toFixed(2) : v}`;
+  return (
+    <>
+      <div role="group" aria-label="Model" className="space-y-1.5">
+        <p className="text-sm font-medium text-muted-foreground">Model, and price per million tokens in / out</p>
+        {(Object.keys(LLM_MODELS) as LlmModel[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={node.model === m}
+            onClick={() => set({ model: m }, "model")}
+            className={cn("flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-sm text-foreground transition-colors", node.model === m ? "border-primary bg-primary/[0.08]" : "border-ink/[0.12] hover:bg-ink/[0.04]")}
+          >
+            <span>
+              <span className="block font-semibold">{LLM_MODELS[m].name}</span>
+              <span className="block text-xs text-muted-foreground">{LLM_MODELS[m].what}</span>
+            </span>
+            <span className="whitespace-nowrap font-semibold tabular-nums">
+              {price(LLM_PRICES[m].input)} / {price(LLM_PRICES[m].output)}
+            </span>
+          </button>
+        ))}
+      </div>
+      <Knob id={`${id}-out`} label="Output tokens a minute" shown={node.outputPerMin.toLocaleString()} value={node.outputPerMin} range={L.outputPerMin} onChange={(v) => set({ outputPerMin: v }, "out")} disabled={locked} />
+      <Knob id={`${id}-rpm`} label="Requests a minute" shown={node.requestsPerMin.toLocaleString()} value={node.requestsPerMin} range={L.requestsPerMin} onChange={(v) => set({ requestsPerMin: v }, "rpm")} disabled={locked} />
+      <Knob id={`${id}-prompt`} label="Your prompt" shown={`${node.promptTokens.toLocaleString()} tokens`} value={node.promptTokens} range={L.promptTokens} onChange={(v) => set({ promptTokens: v }, "prompt")} disabled={locked} />
+      <Knob id={`${id}-answer`} label="Each answer" shown={`${node.answerTokens.toLocaleString()} tokens`} value={node.answerTokens} range={L.answerTokens} onChange={(v) => set({ answerTokens: v }, "answer")} disabled={locked} />
+      <p className="text-xs text-muted-foreground">
+        Its limits allow about {llmRate(node).toFixed(1)} calls a second. One call costs about ${llmCallCost(node, prompt).toFixed(4)} ({prompt.toLocaleString()} tokens in, {node.answerTokens.toLocaleString()} out) and takes about {(llmMs(node) / 1000).toFixed(1)} s, an example time. Over a limit it answers 429, “too many requests”.
+      </p>
+      <p className="text-xs text-muted-foreground">Connect it to a second LLM API to use that one as a backup: it takes the calls this one refuses, or can't take while it is down.</p>
+    </>
+  );
+}
+
 /** Connect by tapping: every block this one can send to, as a button. The same rules as dragging a connection. */
 function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; apply: Apply }) {
   const linked = new Set(linksOf(cd.design).filter((l) => l.source === node.id).map((l) => l.target));
   // Users, caches and queues send to one block: connecting again would quietly move that connection.
-  if ((node.kind === "client" || node.kind === "cache" || node.kind === "queue" || node.kind === "rateLimiter") && linked.size) return null;
+  if (oneWayOut(node) && linked.size) return null;
   const options = cd.design.nodes.filter((n) => n.id !== node.id && !linked.has(n.id) && !connectionProblem(cd.design, node.id, n.id));
   if (!options.length) return null;
   return (
     <div className="space-y-1.5">
-      <p className="text-sm font-medium text-muted-foreground">Connect to</p>
+      <p className="text-sm font-medium text-muted-foreground">{node.kind === "llm" ? "Use as backup" : "Connect to"}</p>
       <div className="flex flex-wrap gap-1.5">
         {options.map((n) => (
           <button key={n.id} type="button" onClick={() => apply({ ...cd, design: connect(cd.design, node.id, n.id) })} className="glass-pill glass-hover inline-flex min-h-10 items-center px-3 text-sm text-foreground">
@@ -195,12 +236,12 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
 
       {node.kind === "client" && (
         <>
-          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.rps} onChange={(v) => set({ rps: v, ...(node.steps ? { steps: jumpSteps(v, jumpTimes(node.rps, node.steps)) } : {}) }, "rps")} disabled={isUsers} />
+          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={hasLlm(cd.design) && node.rps <= L.chatRps[1] ? L.chatRps : L.rps} onChange={(v) => set({ rps: v, ...(node.steps ? { steps: jumpSteps(v, jumpTimes(node.rps, node.steps)) } : {}) }, "rps")} disabled={isUsers} />
           {!locks && (
             <Segmented label={`Traffic jump (${JUMP_FROM / 1000}–${JUMP_UNTIL / 1000} s)`} value={String(jumpTimes(node.rps, node.steps))} options={JUMP_OPTIONS} onChange={(v) => set({ steps: jumpSteps(node.rps, Number(v)) }, "jump")} />
           )}
           <Knob id={`${id}-writes`} label="Writes" shown={`${Math.round((node.writeShare ?? 0) * 100)}%`} value={Math.round((node.writeShare ?? 0) * 100)} range={L.writePct} onChange={(v) => set({ writeShare: v / 100 }, "writes")} disabled={isUsers} />
-          <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} lockTimeout={isUsers} />
+          <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} lockTimeout={isUsers} slow={leadsTo(cd.design, node.call.to, "llm")} />
         </>
       )}
 
@@ -212,6 +253,26 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
           <Knob id={`${id}-limit`} label="Let through a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.limitRps} onChange={(v) => set({ rps: v }, "limit")} />
           <Knob id={`${id}-burst`} label="Extra allowed in a burst" shown={node.burst.toLocaleString()} value={node.burst} range={L.burst} onChange={(v) => set({ burst: v }, "burst")} />
           <p className="text-xs text-muted-foreground">Requests over the limit get a quick “too many requests” answer. They count as throttled, not failed.{priced ? " It is counted as part of the load balancer, so it has no price of its own." : ""}</p>
+        </>
+      )}
+
+      {node.kind === "llm" && <LlmSettings cd={cd} node={node} set={set} locked={!!locks?.ai} />}
+
+      {node.kind === "vectorDb" && (
+        <>
+          <Knob id={`${id}-gb`} label="Documents stored" shown={`${node.gb} GB`} value={node.gb} range={L.vectorGb} onChange={(v) => set({ gb: v }, "gb")} disabled={!!locks?.ai} />
+          <Knob id={`${id}-passages`} label="Passages added to the prompt" shown={String(node.passages)} value={node.passages} range={L.passages} onChange={(v) => set({ passages: v }, "passages")} disabled={!!locks?.ai} />
+          <p className="text-xs text-muted-foreground">
+            Finds the passages that best match the question, in about {SEARCH_MS} ms. The search always runs before the LLM is asked. Each passage adds about {PASSAGE_TOKENS} tokens to every LLM call, so more passages cost more there too.
+            {priced ? ` You pay per search, by how much is stored: ${usd(VECTOR_PER_MILLION_GB)} for a million searches of 1 GB.` : ""}
+          </p>
+        </>
+      )}
+
+      {node.kind === "service" && asksLlm(cd.design, node) && (
+        <>
+          <Knob id={`${id}-llm-calls`} label="LLM calls for each chat" shown={String(node.llmCalls ?? 1)} value={node.llmCalls ?? 1} range={L.llmCalls} onChange={(v) => set({ llmCalls: v }, "llm-calls")} disabled={!!locks?.ai} />
+          <p className="text-xs text-muted-foreground">An AI agent calls the LLM again after each step, so one chat can need many calls. {node.serverless ? "A function waits, and is paid for, all that time." : "While it waits, the server is free to work on other chats."}</p>
         </>
       )}
 
@@ -242,7 +303,7 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
           <Knob id={`${id}-workers`} label="Requests it works on at once" shown={String(node.workers)} value={node.workers} range={L.workers} onChange={(v) => set({ workers: v }, "workers")} disabled={lockWorkers} />
           <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} disabled={!!locks} />
           <p className="text-xs text-muted-foreground">
-            {node.scale ? "On its own each server handles about" : "On its own it handles about"} {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. It waits for its calls before taking the next one.
+            {node.scale ? "On its own each server handles about" : "On its own it handles about"} {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. {asksLlm(cd.design, node) ? "Waiting for the LLM doesn't hold it up." : "It waits for its calls before taking the next one."}
           </p>
           {(node.calls?.length ?? 0) > 1 && (
             <Segmented
@@ -278,7 +339,11 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
           {priced && <SizePicker cd={cd} node={node} onPick={(v) => set({ capacity: v }, "size-pick")} disabled={locks?.cacheSize !== undefined} />}
           <Knob id={`${id}-size`} label="Keys it holds" shown={node.capacity.toLocaleString()} value={node.capacity} range={L.cacheSize} onChange={(v) => set({ capacity: v }, "size")} disabled={locks?.cacheSize !== undefined} />
           <Segmented label="Evicts" value={node.policy} options={CACHE_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />
-          <p className="text-xs text-muted-foreground">Hits answer at once. A miss asks the block it's connected to, then keeps the answer. A write is passed on, then clears the key.</p>
+          <p className="text-xs text-muted-foreground">
+            {leadsTo(cd.design, node.call.to, "llm")
+              ? `In front of an LLM it keeps answers. About ${Math.round(REPEAT_SHARE * 10)} in 10 questions here are repeats it already has, an example number, so its size changes nothing. Those answers use no tokens.`
+              : "Hits answer at once. A miss asks the block it's connected to, then keeps the answer. A write is passed on, then clears the key."}
+          </p>
         </>
       )}
 
@@ -335,7 +400,8 @@ function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link
         </p>
       )}
       {link.spec && source?.kind === "service" && <Segmented label="Sends" value={link.spec.on ?? "all"} options={ON_OPTIONS} onChange={(v) => patch({ on: v === "all" ? undefined : v }, "on")} />}
-      {link.spec && source?.kind !== "cache" && source?.kind !== "rateLimiter" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} />}
+      {source?.kind === "llm" && <p className="text-xs text-muted-foreground">The backup: it gets the calls {source.label ?? source.id} refuses because it is at its limit, or can't take while it is down.</p>}
+      {link.spec && source?.kind !== "cache" && source?.kind !== "rateLimiter" && source?.kind !== "llm" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} slow={leadsTo(cd.design, link.target, "llm")} />}
       {lockTimeout && locks && <LockNote by={locks.by} />}
       <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
         <Trash2 className="h-4 w-4" /> Remove connection

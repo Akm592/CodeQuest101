@@ -4,6 +4,7 @@
 
 import { CheckCircle2, Lightbulb } from "lucide-react";
 import * as React from "react";
+import { Link } from "react-router-dom";
 
 import { ALL_CHALLENGES, type AnyChallenge, type CanvasGoals } from "../../../../lib/sysdesign/canvas/canvasChallenges";
 import { usd } from "../../../../lib/sysdesign/cost";
@@ -14,7 +15,32 @@ import { msLabel, pct } from "./labels";
 
 export const SANDBOX = "sandbox";
 
-export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) => void; passed: Set<string> }> = ({ mode, onChoose, passed }) => (
+export type Starter = "web" | "chatbot";
+
+export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) => void; onStarter: (s: Starter) => void; passed: Set<string> }> = ({ mode, onChoose, onStarter, passed }) => (
+  <div className="space-y-4">
+    <div className="space-y-2">
+      <h2 className="text-sm font-semibold text-foreground">Starter designs</h2>
+      {(
+        [
+          ["web", "Web app", "Users, a load balancer, three app servers and a database."],
+          ["chatbot", "Support chatbot", "A chat app that searches your documents, then asks an LLM to write the answer."],
+        ] as const
+      ).map(([key, title, text]) => (
+        <button key={key} type="button" onClick={() => onStarter(key)} className="block min-h-11 w-full rounded-xl border border-ink/[0.08] px-3 py-2 text-left transition-colors hover:bg-ink/[0.04]">
+          <span className="block text-sm font-semibold text-foreground">{title}</span>
+          <span className="block text-xs leading-relaxed text-muted-foreground">{text}</span>
+        </button>
+      ))}
+      <p className="text-xs text-muted-foreground">
+        A starter replaces what is on the canvas; Undo brings it back. The chatbot is also a{" "}
+        <Link to="/visualize/designProblems?p=support-chatbot" className="font-medium text-primary underline-offset-2 hover:underline">
+          Design Problem
+        </Link>
+        .
+      </p>
+    </div>
+    <h2 className="text-sm font-semibold text-foreground">Challenges</h2>
   <div role="group" aria-label="Pick a challenge, or build freely" className="flex flex-wrap gap-2">
     {[{ id: SANDBOX, title: "Free sandbox" }, ...ALL_CHALLENGES.map((c, i) => ({ id: c.id, title: `${i + 1}. ${c.title}` }))].map((o) => (
       <button
@@ -31,6 +57,7 @@ export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) =>
         {passed.has(o.id) && <CheckCircle2 className="h-4 w-4" style={{ color: C.green }} aria-label="passed" />}
       </button>
     ))}
+  </div>
   </div>
 );
 

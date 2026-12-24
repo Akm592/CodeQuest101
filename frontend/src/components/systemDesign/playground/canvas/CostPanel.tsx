@@ -4,7 +4,7 @@
 import * as React from "react";
 
 import { MAX_BUDGET } from "../../../../lib/sysdesign/canvas/budget";
-import { PRICE_NOTE, usd, type DesignCost } from "../../../../lib/sysdesign/cost";
+import { LLM_PRICE_NOTE, PRICE_NOTE, usd, type DesignCost } from "../../../../lib/sysdesign/cost";
 import { C } from "../../../ml/colors";
 
 interface Props {
@@ -12,13 +12,15 @@ interface Props {
   budget: number | null;
   /** The part of the cost the budget is for. */
   spent: number;
+  /** The design has an LLM, so say where its prices come from. */
+  ai?: boolean;
   /** The challenge's budget covers usage too. */
   withUsage?: boolean;
   /** Lets the learner set the budget; absent in a challenge, which has its own. */
   onBudget?: (v: number | null) => void;
 }
 
-export const CostPanel: React.FC<Props> = ({ cost, budget, spent, withUsage, onBudget }) => {
+export const CostPanel: React.FC<Props> = ({ cost, budget, spent, ai, withUsage, onBudget }) => {
   const id = React.useId();
   const most = Math.max(1, ...cost.items.map((i) => i.monthly ?? 0));
   const over = budget !== null && spent > budget;
@@ -79,7 +81,7 @@ export const CostPanel: React.FC<Props> = ({ cost, budget, spent, withUsage, onB
         </p>
       )}
       <p className="text-xs leading-relaxed text-muted-foreground">
-        {cost.measured ? "Includes usage, as if the last run's traffic went on all month." : "Run traffic to add usage costs."} {PRICE_NOTE}
+        {cost.measured ? "Includes usage, as if the last run's traffic went on all month." : "Run traffic to add usage costs."} {ai && `${LLM_PRICE_NOTE} `}{PRICE_NOTE}
       </p>
     </div>
   );

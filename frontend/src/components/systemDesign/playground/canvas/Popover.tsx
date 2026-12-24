@@ -16,10 +16,15 @@ interface Props {
   /** Which edge of the button the panel lines up with on wide screens. */
   align?: "left" | "right";
   className?: string;
+  /** Classes for the button, and for the box around both. */
+  buttonClass?: string;
+  boxClass?: string;
+  /** No arrow: the label is an icon that says enough. */
+  bare?: boolean;
   children: React.ReactNode;
 }
 
-export const Popover: React.FC<Props> = ({ label, title, open, onOpen, align = "left", className, children }) => {
+export const Popover: React.FC<Props> = ({ label, title, open, onOpen, align = "left", className, buttonClass, boxClass, bare, children }) => {
   const box = React.useRef<HTMLDivElement>(null);
   const button = React.useRef<HTMLButtonElement>(null);
   const id = React.useId();
@@ -46,10 +51,10 @@ export const Popover: React.FC<Props> = ({ label, title, open, onOpen, align = "
   }, [open]);
 
   return (
-    <div ref={box} className="min-w-0 sm:relative">
-      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => onOpen(!open)} className={cn(toolBtn, "min-h-10 max-w-full")}>
+    <div ref={box} className={cn("min-w-0 sm:relative", boxClass)}>
+      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => onOpen(!open)} className={cn(toolBtn, "min-h-10 max-w-full", buttonClass)}>
         {label}
-        <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} aria-hidden="true" />
+        {!bare && <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} aria-hidden="true" />}
       </button>
       <div
         id={id}

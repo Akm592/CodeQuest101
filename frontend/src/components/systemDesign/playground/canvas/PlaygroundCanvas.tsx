@@ -9,16 +9,16 @@
 // made inert until the learner goes back to the guided builder or leaves.
 
 import { ReactFlowProvider } from "@xyflow/react";
-import { ArrowLeft, ChevronDown, Copy, Eraser, Loader2, Play, RotateCcw, Save, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Copy, Eraser, Loader2, MoreHorizontal, Play, RotateCcw, Save, X } from "lucide-react";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 
 import { canGoBack, directoryFor } from "../../../../lib/navigation";
 import { useAccountId } from "../../../../lib/progress/account";
-import { designCost, usd, type CostItem } from "../../../../lib/sysdesign/cost";
+import { costLabels, designCost, usd } from "../../../../lib/sysdesign/cost";
 import { cancelRuns } from "../../../../lib/sysdesign/engine/background";
-import { autoLayout, emptyCanvas, machineCount, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
+import { autoLayout, chatbotStarter, emptyCanvas, hasLlm, machineCount, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
 import { useBudget } from "../../../../lib/sysdesign/canvas/budget";
 import { bottleneckOf, canvasLocks, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge, solutionOf, startOf } from "../../../../lib/sysdesign/canvas/challenge";
 import { canvasReviewPayload } from "../../../../lib/sysdesign/canvas/review";
@@ -40,7 +40,7 @@ import { CostPanel } from "./CostPanel";
 import { msLabel, pct } from "./labels";
 import { Popover } from "./Popover";
 import { SavedDesigns } from "./SavedDesigns";
-import { ChallengeCard, ChallengePicker, SANDBOX } from "./ChallengeBar";
+import { ChallengeCard, ChallengePicker, SANDBOX, type Starter } from "./ChallengeBar";
 
 const SEEDS = [1];
 
@@ -92,7 +92,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const token = React.useRef(0);
-  const [panel, setPanel] = React.useState<"challenge" | "save" | "cost" | null>(null);
+  const [panel, setPanel] = React.useState<"challenge" | "save" | "cost" | "more" | null>(null);
   const [brief, setBrief] = React.useState(true);
   const [showResult, setShowResult] = React.useState(true);
   const clearIssues = React.useCallback(() => setIssues([]), []);
@@ -192,6 +192,11 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
     }
   };
 
+  const openStarter = (s: Starter) => {
+    choose(SANDBOX);
+    startNew(s === "chatbot" ? chatbotStarter() : starterCanvas());
+  };
+
   // A link to one of the canvas's own challenges: ?mode=canvas&challenge=<id>.
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -254,11 +259,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
 
   const machines = machineCount(cd.design);
   const cost = React.useMemo(() => designCost(cd.design, cd.roles, stats), [cd.design, cd.roles, stats]);
-  const costs = React.useMemo(() => {
-    const text = (i: CostItem) => (i.monthly === null ? i.perUse! : `${i.from ? "From " : ""}${usd(i.monthly)}${cost.top === i.id ? "" : " a month"}`);
-    const limiters = cd.design.nodes.filter((n) => n.kind === "rateLimiter").map((n) => [n.id, { text: "No extra price", top: false }]);
-    return Object.fromEntries([...cost.items.map((i) => [i.id, { text: text(i), top: cost.top === i.id }]), ...limiters]);
-  }, [cost, cd.design.nodes]);
+  const costs = React.useMemo(() => costLabels(cost, cd.design), [cost, cd.design]);
   const [ownBudget, setOwnBudget] = useBudget(account);
   // A challenge's budget is for the price before usage, which is known before a run; the learner's own is for everything shown.
   const goals: CanvasGoals | undefined = challenge?.goals;
@@ -268,6 +269,8 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
   const over = budget !== null && spent > budget;
   const number = challenge ? ALL_CHALLENGES.findIndex((c) => c.id === challenge.id) + 1 : 0;
   const unsaved = encoded !== doc.base && !!cd.design.nodes.length;
+  const saveLabel = doc.saved ? (unsaved ? "Unsaved changes" : "Saved") : "Save";
+  const menuItem = "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-foreground hover:bg-ink/[0.06]";
   const summary = result?.run.summary;
   const shown = result ? anyChallengeById(result.mode) : undefined;
   const verdict = result && shown ? checkCanvasGoals(result.run.summary, result.cd, shown.goals).passed : null;
@@ -283,16 +286,43 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
           title="Pick a challenge, or build freely"
           open={panel === "challenge"}
           onOpen={(o) => setPanel(o ? "challenge" : null)}
+          boxClass="max-sm:flex-1"
+          buttonClass="max-sm:w-full max-sm:justify-between"
           label={<span className="truncate">{challenge ? `${number}. ${challenge.title}` : "Free sandbox"}</span>}
         >
-          <ChallengePicker mode={mode} onChoose={choose} passed={passed} />
+          <ChallengePicker mode={mode} onChoose={choose} onStarter={openStarter} passed={passed} />
         </Popover>
+        {/* On a phone the bar is two rows: what is open, then its cost and Run. The rest is behind one button. */}
+        <Popover title="More actions" align="right" bare open={panel === "more"} onOpen={(o) => setPanel(o ? "more" : null)} boxClass="sm:hidden" buttonClass="min-h-11 min-w-11 justify-center" label={<><MoreHorizontal className="h-5 w-5" aria-hidden="true" /><span className="sr-only">More actions</span></>}>
+          <div className="space-y-1">
+            {challenge && (
+              <button type="button" className={menuItem} onClick={() => { setBrief(!brief); setPanel(null); }}>
+                {brief ? "Hide brief" : "Show brief"}
+              </button>
+            )}
+            <button type="button" className={menuItem} onClick={onGuided}>
+              Guided builder
+            </button>
+            {!challenge && (
+              <button type="button" className={menuItem} onClick={() => setPanel("save")}>
+                <Save className="h-4 w-4" aria-hidden="true" /> {saveLabel}
+              </button>
+            )}
+            <button type="button" className={menuItem} onClick={share}>
+              <Copy className="h-4 w-4" aria-hidden="true" /> {copied ? "Link copied" : "Copy link"}
+            </button>
+            <p className="px-3 pt-1 text-sm text-muted-foreground">
+              {machines} {machines === 1 ? "machine" : "machines"}
+            </p>
+          </div>
+        </Popover>
+        <span className="basis-full sm:hidden" />
         {challenge && (
-          <button type="button" className={cn(toolBtn, "min-h-10")} aria-expanded={brief} onClick={() => setBrief(!brief)}>
+          <button type="button" className={cn(toolBtn, "min-h-10 max-sm:hidden")} aria-expanded={brief} onClick={() => setBrief(!brief)}>
             {brief ? "Hide brief" : "Show brief"}
           </button>
         )}
-        <button type="button" className={cn(toolBtn, "min-h-10")} onClick={onGuided}>
+        <button type="button" className={cn(toolBtn, "min-h-10 max-sm:hidden")} onClick={onGuided}>
           Guided builder
         </button>
         <span className="ml-auto whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground max-md:sr-only">
@@ -303,6 +333,8 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
           align="right"
           open={panel === "cost"}
           onOpen={(o) => setPanel(o ? "cost" : null)}
+          boxClass="max-sm:flex-1"
+          buttonClass="max-sm:min-h-11 max-sm:w-full max-sm:justify-center"
           label={
             <span className="whitespace-nowrap" style={over ? { color: C.redText } : undefined}>
               <span className="font-semibold tabular-nums">{usd(cost.total)}</span>
@@ -312,7 +344,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
             </span>
           }
         >
-          <CostPanel cost={cost} budget={budget} withUsage={runBudget !== undefined} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
+          <CostPanel cost={cost} budget={budget} ai={hasLlm(cd.design)} withUsage={runBudget !== undefined} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
         </Popover>
         {!challenge && (
           <Popover
@@ -320,20 +352,21 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
             align="right"
             open={panel === "save"}
             onOpen={(o) => setPanel(o ? "save" : null)}
+            buttonClass="max-sm:hidden"
             label={
               <>
-                <Save className="h-4 w-4" aria-hidden="true" /> {doc.saved ? (unsaved ? "Unsaved changes" : "Saved") : "Save"}
+                <Save className="h-4 w-4" aria-hidden="true" /> {saveLabel}
               </>
             }
           >
             <SavedDesigns account={account} c={encoded} empty={!cd.design.nodes.length} doc={doc} onDoc={adopt} onOpen={openSaved} onLogin={keepNow} />
           </Popover>
         )}
-        <button type="button" onClick={share} className={cn(toolBtn, "min-h-10")}>
+        <button type="button" onClick={share} className={cn(toolBtn, "min-h-10 max-sm:hidden")}>
           <Copy className="h-4 w-4" aria-hidden="true" /> <span className={copied ? undefined : "max-sm:sr-only"}>{copied ? "Link copied" : "Copy link"}</span>
         </button>
         <ThemeToggle className="max-sm:hidden" />
-        <button type="button" onClick={run} disabled={running} title={`Send ${RUN_MS / 1000} seconds of traffic through the design`} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity disabled:opacity-60">
+        <button type="button" onClick={run} disabled={running} title={`Send ${RUN_MS / 1000} seconds of traffic through the design`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 max-sm:flex-1 text-sm font-semibold text-primary-foreground transition-opacity disabled:opacity-60">
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
           {running ? "Running…" : <span>Run<span className="max-sm:sr-only"> traffic</span></span>}
         </button>
@@ -407,6 +440,11 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
                   {summary.throttledRate > 0 && (
                     <span>
                       <span className="font-semibold text-foreground">{pct(summary.throttledRate)}</span> throttled on purpose
+                    </span>
+                  )}
+                  {hasLlm(result.cd.design) && summary.mean > 0 && (
+                    <span>
+                      average full answer: <span className="font-semibold text-foreground">{msLabel(summary.mean)}</span>
                     </span>
                   )}
                   <span>

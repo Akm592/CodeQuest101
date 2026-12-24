@@ -9,6 +9,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 
 import { cancelRuns } from "../../../lib/sysdesign/engine/background";
+import { costLabels, designCost, usd } from "../../../lib/sysdesign/cost";
 import { bottleneckOf, diagnoseCanvas } from "../../../lib/sysdesign/canvas/challenge";
 import { validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
@@ -35,6 +36,7 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 /** The rules the drawing itself must follow, as the brief states them. The same sentences mark them passed in a result. */
 function structureRules(p: Problem): string[] {
   const label = (id: string) => p.outside?.find((o) => o.id === id)?.label ?? id;
+  if (p.ai) return p.requests.flatMap((r) => [`${r.label} always search the documents and reach an LLM API`, `${r.label} never wait in a queue`]);
   const rules = [p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
   if (p.requests.some((r) => r.op === "write")) rules.push("Every write goes to one database, the primary");
   if (p.writesClearCache) rules.push("Writes pass through every cache that serves reads");
@@ -74,8 +76,18 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
             </li>
             <li>Cache: holds {p.machines.cache.capacity.toLocaleString()} entries, answers in about 1 ms</li>
             <li>Queue: as many consumers and as much room as you set</li>
+            {p.ai && (
+              <>
+                <li>
+                  LLM API: a large or a small model, each with {p.ai.outputPerMin.toLocaleString()} output tokens and {p.ai.requestsPerMin.toLocaleString()} requests a minute. Connect one to another to make that one its backup
+                </li>
+                <li>
+                  Vector database: {p.ai.gb} GB of documents, adds {p.ai.passages} passages to each prompt
+                </li>
+              </>
+            )}
           </ul>
-          <p className="text-xs text-muted-foreground">Users blocks and load balancers don't count towards the budget.</p>
+          <p className="text-xs text-muted-foreground">{p.ai ? "Prices are on the blocks. Usage is added after a run." : "Users blocks and load balancers don't count towards the budget."}</p>
         </div>
         {!!p.outside?.length && (
           <div className="space-y-1.5">
@@ -96,12 +108,17 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
         <div className="space-y-1.5">
           <p className="text-sm font-semibold text-foreground">Goals, in every scenario</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-            {p.requests.map((r) => (
+            {p.requests.filter((r) => p.goals.p99Ms[r.id] !== undefined).map((r) => (
               <li key={r.id}>
                 {r.label}: slowest 1% (p99) under {ms(p.goals.p99Ms[r.id])}
               </li>
             ))}
-            <li>At most {pct(p.goals.maxFailed, 1)} of requests fail</li>
+            {p.requests.filter((r) => p.goals.meanMs?.[r.id] !== undefined).map((r) => (
+              <li key={r.id}>{r.label}: average full answer under {ms(p.goals.meanMs![r.id])}</li>
+            ))}
+            {p.ai ? <li>At least {pct(1 - p.goals.maxFailed, 0)} of {p.requests[0].label.toLowerCase()} are answered</li> : <li>At most {pct(p.goals.maxFailed, 1)} of requests fail</li>}
+            {p.goals.minLargeShare !== undefined && <li>At least half the LLM calls are answered by the large model</li>}
+            {p.goals.maxRunCost !== undefined && <li>At most {usd(p.goals.maxRunCost)} a month, usage included</li>}
             {p.goals.queue && (
               <>
                 <li>{p.goals.queue.maxLost ? `At most ${p.goals.queue.maxLost.toLocaleString()} ${p.goals.queue.what.toLowerCase()} lost` : `No ${p.goals.queue.what.toLowerCase()} lost`}</li>
@@ -110,7 +127,7 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
                 </li>
               </>
             )}
-            <li>At most {p.budget.machines} machines</li>
+            {p.budget.machines !== undefined && <li>At most {p.budget.machines} machines</li>}
             {structureRules(p).map((r) => (
               <li key={r}>{r}</li>
             ))}
@@ -206,9 +223,11 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
           </span>
         </p>
         <ul className="space-y-1">
-          <Check ok={sub.withinBudget}>
-            {sub.machines} of {p.budget.machines} machines
-          </Check>
+          {p.budget.machines !== undefined && (
+            <Check ok={sub.withinBudget}>
+              {sub.machines} of {p.budget.machines} machines
+            </Check>
+          )}
           {sub.structure.length
             ? sub.structure.map((s) => (
                 <Check key={s} ok={false}>
@@ -252,7 +271,7 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
                   <span className="ml-auto flex flex-wrap gap-x-3 font-mono text-xs tabular-nums text-muted-foreground">
                     {p.requests.map((q) => (
                       <span key={q.id}>
-                        {q.label} p99 {r.byRequest[q.id].p99 > 0 ? ms(r.byRequest[q.id].p99) : "–"}
+                        {p.ai ? `${q.label} average` : `${q.label} p99`} {r.byRequest[q.id].p99 > 0 ? ms(p.ai ? r.byRequest[q.id].mean : r.byRequest[q.id].p99) : "–"}
                       </span>
                     ))}
                     <span>failed {pct(r.failed)}</span>
@@ -315,7 +334,7 @@ function Workspace({ p }: { p: Problem }) {
   );
 
   const stale = !!result && result.fp !== fingerprint(cd);
-  const shown = result && !stale ? (result.sub.scenarios.find((s) => s.scenario.id === open) ?? result.sub.scenarios.find((s) => !s.passed) ?? result.sub.scenarios[result.sub.scenarios.length - 1]) : undefined;
+  const shown = result && !stale ? (result.sub.scenarios.find((s) => s.scenario.id === open) ?? result.sub.scenarios.find((s) => !s.passed) ?? (p.ai ? [...result.sub.scenarios].sort((a, b) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0))[0] : result.sub.scenarios[result.sub.scenarios.length - 1])) : undefined;
   const stats = shown?.summary.blocks;
   const bottleneck = shown && result ? bottleneckOf(result.cd, shown.summary) : null;
 
@@ -358,6 +377,9 @@ function Workspace({ p }: { p: Problem }) {
   };
 
   const machines = problemMachines(cd, p);
+  const overMachines = p.budget.machines !== undefined && machines > p.budget.machines;
+  // Prices only where the budget is money: the others were set in machines.
+  const cost = p.goals.maxRunCost === undefined ? null : (shown?.cost ?? designCost(cd.design, cd.roles));
   const btn = "inline-flex min-h-10 items-center gap-2 rounded-full px-5 text-sm font-medium transition-opacity disabled:opacity-60";
   return (
     <div className="space-y-4">
@@ -381,15 +403,20 @@ function Workspace({ p }: { p: Problem }) {
         onSelect={setSelected}
         stats={stats}
         bottleneck={bottleneck}
+        costs={cost ? costLabels(cost, cd.design) : undefined}
         issues={issues}
         onEdited={clearIssues}
         running={!!running}
         active
         emptyText="Press Start over to bring back the users blocks."
         status={
-          <span style={machines > p.budget.machines ? { color: C.redText } : undefined}>
-            {machines} of {p.budget.machines} machines
-          </span>
+          cost ? (
+            <span>{usd(cost.total)} a month{shown?.cost ? ` · ${shown.scenario.name}` : " before usage"}</span>
+          ) : (
+            <span style={overMachines ? { color: C.redText } : undefined}>
+              {machines} of {p.budget.machines} machines
+            </span>
+          )
         }
         toolbar={
           <button type="button" className={toolBtn} onClick={startOver}>

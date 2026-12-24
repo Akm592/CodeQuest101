@@ -5,7 +5,7 @@ import type { CallSpec, Design, DesignNode, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
 import type { CanvasDesign } from "../canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
-import { appsOf, build, cacheOf, dbOf, layered, lbOf, outsideOf, PROBLEMS, problemById, queueOf, usersOf } from "./problems";
+import { appsOf, build, cacheOf, dbOf, layered, lbOf, llmOf, outsideOf, PROBLEMS, problemById, queueOf, usersOf, vectorOf } from "./problems";
 import type { Problem } from "./types";
 
 const run = (d: Design, s: Scenario) => Promise.resolve(runSimulation(d, s));
@@ -37,6 +37,11 @@ const tatkal = (p: Problem, n: number, cap?: number) =>
   build([...front(p, n), ...appsOf(p, n, [{ to: "db1" }]).map((a) => (cap === undefined ? a : ({ ...a, queueCap: cap } as DesignNode))), dbOf(p, "db1", "Database")], apps(n, { db1: "db" }));
 const upi = (p: Problem, n: number, bank: Partial<CallSpec>) =>
   build([...front(p, n), ...appsOf(p, n, [{ to: "payer", ...bank }, { to: "payee", ...bank }, { to: "db1" }]), dbOf(p, "db1", "Payment records"), ...outsideOf(p)], apps(n, { db1: "db" }));
+
+/** A chatbot whose app servers search the documents, then ask `to`. */
+const chat = (p: Problem, to: string, nodes: DesignNode[], n = 1, call: Partial<CallSpec> = {}) =>
+  build([...(n > 1 ? front(p, n) : usersOf(p, "app1")), ...appsOf(p, n, [{ to: "docs" }, { to, ...call }]), vectorOf(p, "docs", "Document search"), ...nodes], apps(n));
+const answers = (p: Problem, to = "llm1") => cacheOf(p, "c", "Answer cache", to);
 
 const TRAPS: Record<string, Trap[]> = {
   "url-shortener": [
@@ -108,9 +113,23 @@ const TRAPS: Record<string, Trap[]> = {
   ],
 };
 
+TRAPS["support-chatbot"] = [
+  { name: "one LLM API and no cache", design: (p) => chat(p, "llm1", [llmOf(p, "llm1", "LLM API", "large")]), fails: ["sale", "outage"] },
+  { name: "four app servers", design: (p) => chat(p, "llm1", [llmOf(p, "llm1", "LLM API", "large")], 4), fails: ["sale", "outage"] },
+  { name: "a backup but no cache", design: (p) => chat(p, "llm1", [llmOf(p, "llm1", "LLM API", "large", "llm2"), llmOf(p, "llm2", "Backup", "small")]), fails: ["sale"] },
+  { name: "a cache but no backup", design: (p) => chat(p, "c", [answers(p), llmOf(p, "llm1", "LLM API", "large")]), fails: ["sale", "outage"] },
+  { name: "a second large model as the backup", design: (p) => chat(p, "c", [answers(p), llmOf(p, "llm1", "LLM API", "large", "llm2"), llmOf(p, "llm2", "Backup", "large")]), fails: ["outage"] },
+  { name: "the small model first", design: (p) => chat(p, "c", [answers(p), llmOf(p, "llm1", "LLM API", "small", "llm2"), llmOf(p, "llm2", "Backup", "large")]), fails: ["normal", "sale"] },
+  { name: "no document search", design: (p) => build([...usersOf(p, "app1"), ...appsOf(p, 1, [{ to: "llm1" }]), llmOf(p, "llm1", "LLM API", "large")], apps(1)), fails: [], structure: "Some chats never search the documents" },
+  { name: "chats put in a queue", design: (p) => build([...usersOf(p, "q"), queueOf("q", "Queue", "app1", 64, 1000), ...appsOf(p, 1, [{ to: "docs" }, { to: "llm1" }]), vectorOf(p, "docs", "Document search"), llmOf(p, "llm1", "LLM API", "large")], apps(1)), fails: [], structure: "Some chats wait in Queue" },
+];
+
 /** Other designs a worked solution says pass: each must be accepted too. */
 const ALSO_ACCEPTED: Record<string, { name: string; design: (p: Problem) => CanvasDesign }[]> = {
   "flash-sale-orders": [{ name: "24 consumers", design: (p) => flash(p, 2, 24) }],
+  "support-chatbot": [
+    { name: "calls split evenly between the models, with three retries", design: (p) => chat(p, "c", [answers(p, "mlb"), lbOf("mlb", "Model balancer", ["llm1", "llm2"], "roundRobin"), llmOf(p, "llm1", "LLM API", "large"), llmOf(p, "llm2", "Small LLM", "small")], 1, { retry: { max: 3, baseMs: 50, capMs: 1000, jitter: true } }) },
+  ],
   "tatkal-booking": [{ name: "a limit of 50", design: (p) => tatkal(p, 3, 50) }],
 };
 

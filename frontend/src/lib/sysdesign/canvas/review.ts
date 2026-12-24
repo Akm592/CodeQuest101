@@ -3,11 +3,11 @@
 // where it sends requests, and what the run measured there. The backend turns
 // it into a fact sheet (backend/app/llm/playground_review.py).
 
-import type { CallSpec } from "../engine/types";
+import { llmMs, SEARCH_MS, type CallSpec } from "../engine/types";
 import type { AnyChallenge } from "./canvasChallenges";
 import { MAX_QUESTION, type ReviewPayload } from "../playground/review";
 import { checkCanvasGoals, diagnoseCanvas } from "./challenge";
-import { linksOf, machineCount, type CanvasDesign } from "./model";
+import { asksLlm, linksOf, machineCount, type CanvasDesign } from "./model";
 import type { CanvasSummary } from "./run";
 
 export interface CanvasBlockPayload {
@@ -18,7 +18,7 @@ export interface CanvasBlockPayload {
    * The newer blocks, sent as the closest older `kind` so that a backend
    * without this field still accepts the request.
    */
-  variant?: "autoScaling" | "serverless" | "rateLimiter";
+  variant?: "autoScaling" | "serverless" | "rateLimiter" | "llm" | "vectorDb";
   min_servers?: number;
   max_servers?: number;
   target_util?: number;
@@ -31,6 +31,17 @@ export interface CanvasBlockPayload {
   throttled?: number;
   avg_servers?: number;
   cold_starts?: number;
+  /** LLM APIs, vector databases, and servers that ask an LLM. */
+  model?: "large" | "small";
+  requests_per_min?: number;
+  output_per_min?: number;
+  prompt_tokens?: number;
+  answer_tokens?: number;
+  llm_calls?: number;
+  gb?: number;
+  passages?: number;
+  llm_served?: number;
+  llm_refused?: number;
   role?: "app" | "db";
   sends_to: string[];
   rps?: number;
@@ -61,7 +72,7 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
   const links = linksOf(cd.design);
   const blocks = cd.design.nodes.map((n): CanvasBlockPayload => {
     const st = s.blocks[n.id];
-    const b: CanvasBlockPayload = { id: clip(n.id), label: clip(n.label || n.id), kind: n.kind === "rateLimiter" ? "loadBalancer" : n.kind, sends_to: links.filter((l) => l.source === n.id).map((l) => clip(l.target)) };
+    const b: CanvasBlockPayload = { id: clip(n.id), label: clip(n.label || n.id), kind: n.kind === "rateLimiter" ? "loadBalancer" : n.kind === "llm" || n.kind === "vectorDb" ? "service" : n.kind, sends_to: links.filter((l) => l.source === n.id).map((l) => clip(l.target)) };
     const role = cd.roles?.[n.id];
     if (role && n.kind === "service") b.role = role;
     const call = (c: CallSpec) => {
@@ -87,7 +98,14 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
         b.workers = n.workers;
         b.ms = Math.round(n.service.meanMs);
         if (n.scale) Object.assign(b, { variant: "autoScaling", min_servers: n.scale.min, max_servers: n.scale.max, target_util: round(n.scale.targetUtil), start_ms: n.scale.startMs });
+        if (asksLlm(cd.design, n)) b.llm_calls = n.llmCalls ?? 1;
         if (n.serverless) Object.assign(b, { variant: "serverless", cold_ms: n.serverless.coldMs });
+        break;
+      case "llm":
+        Object.assign(b, { variant: "llm", workers: 1, ms: Math.round(llmMs(n)), model: n.model, requests_per_min: n.requestsPerMin, output_per_min: n.outputPerMin, prompt_tokens: n.promptTokens, answer_tokens: n.answerTokens });
+        break;
+      case "vectorDb":
+        Object.assign(b, { variant: "vectorDb", workers: 1, ms: SEARCH_MS, gb: n.gb, passages: n.passages });
         break;
       case "cache":
         b.capacity = n.capacity;
@@ -107,6 +125,7 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
       if (st.hitRate != null) b.hit_rate = round(st.hitRate);
       if (st.throttled && n.kind !== "client") b.throttled = Math.round(st.throttled);
       if (st.servers) b.avg_servers = round(st.servers.series.reduce((x, y) => x + y, 0) / st.servers.series.length, 1);
+      if (st.llm) Object.assign(b, { llm_served: st.llm.served, llm_refused: st.llm.refused });
       if (st.coldStarts !== undefined) b.cold_starts = st.coldStarts;
       // Users: the totals already say how many failed.
       if (st.failed && n.kind !== "client") b.failed = Math.round(st.failed);

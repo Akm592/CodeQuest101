@@ -51,8 +51,8 @@ export interface OutsideService {
 /** A failure in a scenario, aimed at the learner's own blocks by role, or at one outside service. */
 export interface ScenarioFault {
   kind: "crash" | "slow";
-  /** "app": app servers, "db": databases, "cache": caches, "outside": the outside service named by `node`. */
-  target: "app" | "db" | "cache" | "outside";
+  /** "app": app servers, "db": databases, "cache": caches, "largeModel": every LLM API using the large model, "outside": the outside service named by `node`. */
+  target: "app" | "db" | "cache" | "largeModel" | "outside";
   /** For "outside": the outside service's id. */
   node?: string;
   /** One of them (the first by name), or all of them. */
@@ -68,6 +68,12 @@ export interface Goals {
   p99Ms: Record<string, number>;
   /** Share of all requests that may fail. */
   maxFailed: number;
+  /** Limit on the average time of each request type, by its id: for answers that take seconds. */
+  meanMs?: Record<string, number>;
+  /** Least share of LLM calls that the large model must answer. */
+  minLargeShare?: number;
+  /** Dollars a month, usage included, at this scenario's planned traffic. */
+  maxRunCost?: number;
   /**
    * For problems with work done later through a queue: messages given up on
    * (after every attempt failed) may not exceed `maxLost`, and at most
@@ -122,7 +128,10 @@ export interface Problem {
   requests: RequestType[];
   machines: MachineSpecs;
   goals: Goals;
-  budget: { machines: number };
+  /** Left out when the budget is money (goals.maxRunCost). */
+  budget: { machines?: number };
+  /** An AI problem: it offers LLM APIs and vector databases, with these settings fixed. Chats must reach both, and no database is needed. */
+  ai?: { llmCalls: number; requestsPerMin: number; outputPerMin: number; promptTokens: number; answerTokens: number; gb: number; passages: number };
   scenarios: ProblemScenario[];
   hints: string[];
   /** A design that passes every scenario on every seed (a test enforces it). */

@@ -6,7 +6,8 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import * as React from "react";
 
 import { checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canvas/challenge";
-import { machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
+import { hasLlm, machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
+import { llmRate } from "../../../../lib/sysdesign/engine/types";
 import { designCost, usd } from "../../../../lib/sysdesign/cost";
 import type { CanvasRun } from "../../../../lib/sysdesign/canvas/run";
 import type { AnyChallenge } from "../../../../lib/sysdesign/canvas/canvasChallenges";
@@ -37,6 +38,13 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
   const groups = cd.design.nodes.filter((x) => run.runs[0].blocks[x.id]?.servers);
   const mostServers = Math.max(1, ...groups.map((g) => run.runs[0].blocks[g.id].servers!.max));
   const name = (id: string) => cd.design.nodes.find((x) => x.id === id)?.label || id;
+  const llms = cd.design.nodes.filter((x) => x.kind === "llm" && run.runs[0].blocks[x.id]?.llm);
+  const callsOf = (id: string) => run.runs[0].blocks[id].llm!.series;
+  // Only calls with nowhere else to go were refused for good.
+  const refused = tl.t.map((_, i) => llms.reduce((a, x) => a + (x.kind === "llm" && !x.call.to ? callsOf(x.id).refused[i] : 0), 0));
+  const mostCalls = niceTop(Math.max(5, ...refused, ...llms.flatMap((x) => callsOf(x.id).served)));
+  const main = llms[0]?.kind === "llm" ? llmRate(llms[0]) : 0;
+  const slow = Math.max(0, ...tl.p99) > 10_000;
   const notes = given ?? [
     ...Object.entries(cd.faults).map(([id, f]) => (f === "crash" ? `${name(id)} is down from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s` : `${name(id)} is ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s`)),
     ...[...new Set(cd.design.nodes.flatMap((x) => (x.kind === "client" && x.steps?.length ? [`traffic changes at ${x.steps.map((s) => `${s.atMs / 1000} s`).join(" and ")}`] : [])))],
@@ -66,12 +74,33 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
             series={[{ name: "p99", values: p99, color: C.red }]}
             upto={n - 1}
             step={1}
-            yDomain={[0, 4]}
-            yTicks={[1, 10, 100, 1000, 10000].map((v) => ({ v, label: msLabel(v) }))}
+            yDomain={[0, slow ? 5 : 4]}
+            yTicks={[1, 10, 100, 1000, 10000, ...(slow ? [100000] : [])].map((v) => ({ v, label: msLabel(v) }))}
             transform={Math.log10}
             reference={timeout !== undefined ? { v: timeout, label: "users give up", color: C.muted } : undefined}
           />
         </div>
+        {llms.length > 0 && (
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">LLM calls a second</p>
+            <TimeChart
+              label="LLM calls a second over time"
+              series={[...llms.map((x, i) => ({ name: name(x.id), values: callsOf(x.id).served, color: [C.teal, C.sky, C.violet][i % 3] })), ...(refused.some(Boolean) ? [{ name: "refused", values: refused, color: C.red }] : [])]}
+              upto={n - 1}
+              step={1}
+              yDomain={[0, mostCalls]}
+              yTicks={[0, mostCalls / 2, mostCalls].map((v) => ({ v, label: String(v) }))}
+              reference={main <= mostCalls ? { v: main, label: `${name(llms[0].id)}'s limit`, color: C.muted } : undefined}
+            />
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+              {[...llms.map((x, i) => [name(x.id), [C.teal, C.sky, C.violet][i % 3]]), ...(refused.some(Boolean) ? [["refused", C.red]] : [])].map(([label, color]) => (
+                <span key={label} className="inline-flex items-center gap-1">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: color }} /> {label}
+                </span>
+              ))}
+            </p>
+          </div>
+        )}
         {groups.length > 0 && (
           <div>
             <p className="mb-1 text-xs font-medium text-muted-foreground">Servers running</p>
@@ -90,6 +119,7 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
       <p className="text-xs text-muted-foreground">
         One of the runs, second by second. The first {WARMUP_MS / 1000} s are a warm-up and don't count towards the totals.
         {p99.some((v) => Number.isNaN(v)) ? " Gaps in the p99 line are seconds where no request succeeded." : ""}
+        {llms.length > 0 ? " An LLM's answers take many seconds, so some of the last requests finish after the charts end. They still count." : ""}
         {notes.length ? ` Here ${notes.join(", and ")}.` : ""}
       </p>
     </div>
@@ -144,11 +174,16 @@ export const CanvasResult: React.FC<{
         {limited && <Stat label="Throttled on purpose" value={pct(s.throttledRate)} />}
         {groups.length > 0 && <Stat label="Servers on average" value={groups.reduce((a, g) => a + g.series.reduce((x, y) => x + y, 0) / g.series.length, 0).toFixed(1)} />}
         <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
+        {hasLlm(cd.design) && <Stat label="Average full answer" value={s.mean > 0 ? msLabel(s.mean) : "–"} />}
         <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} />
         <Stat label="Answered a second" value={Math.round(s.goodputRps).toLocaleString()} />
         <Stat label="Machines" value={machineCount(cd.design)} />
         <Stat label="A month, with usage" value={usd(cost.total)} />
-        <Stat label="Per million requests" value={cost.perMillion === null ? "–" : usd(cost.perMillion)} />
+        {hasLlm(cd.design) ? (
+          <Stat label="Per 1,000 chats" value={cost.perMillion === null ? "–" : usd(cost.perMillion / 1000)} />
+        ) : (
+          <Stat label="Per million requests" value={cost.perMillion === null ? "–" : usd(cost.perMillion)} />
+        )}
       </dl>
 
       <div className="space-y-1.5">
