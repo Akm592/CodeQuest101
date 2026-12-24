@@ -1,7 +1,7 @@
 // Design Problems: system design as practice problems. Each problem is
 // a brief with fixed traffic; the learner designs the system from an empty
 // canvas, and the request simulator grades it against sample and hidden
-// scenarios, a machine budget and structure checks. The list shows when no
+// scenarios, a monthly budget and structure checks. The list shows when no
 // problem is chosen (?p= in the address); the problem's page otherwise.
 
 import { ArrowRight } from "lucide-react";
@@ -115,7 +115,7 @@ const ProblemList: React.FC = () => {
                   .slice(0, 2)
                   .map(([k, v]) => `${k}: ${v}`)
                   .join(" · ")}{" "}
-                · Budget {p.goals.maxRunCost !== undefined ? `${usd(p.goals.maxRunCost)} a month` : `${p.budget.machines} machines`}
+                · Budget {usd((p.budget.monthly ?? p.goals.maxRunCost)!)} a month
               </p>
               <Link to={`?p=${p.id}`} className="mt-auto inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">
                 {status[p.id] ? "Open" : "Start"} <ArrowRight className="h-4 w-4" />

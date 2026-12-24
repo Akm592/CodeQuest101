@@ -4,8 +4,9 @@ import { runSimulation } from "../engine/engine";
 import type { CallSpec, Design, DesignNode, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
 import type { CanvasDesign } from "../canvas/model";
-import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
+import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemCost, problemLocks, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
 import { appsOf, build, cacheOf, dbOf, layered, lbOf, llmOf, outsideOf, PROBLEMS, problemById, queueOf, usersOf, vectorOf } from "./problems";
+import { TRADEOFFS } from "./tradeoffs";
 import type { Problem } from "./types";
 
 const run = (d: Design, s: Scenario) => Promise.resolve(runSimulation(d, s));
@@ -187,6 +188,37 @@ describe("every problem keeps its promises", () => {
         }, 60_000);
       }
 
+      // "What the money buys" in the solution: every claim, checked.
+      for (const o of TRADEOFFS[p.id].options) {
+        it(`${o.fails ? `fails ${o.fails}` : "passes everything"} with the option: ${o.name}`, async () => {
+          const cd = o.design(p);
+          expect(enforceProblem(cd, p).design).toEqual(cd.design);
+          expect(validateCanvas(cd)).toEqual([]);
+          expect(structureProblems(cd, p)).toEqual([]);
+          if (o.fails) {
+            const r = await runScenario(cd, p, p.scenarios.find((s) => s.id === o.fails)!, run);
+            expect(r.passed).toBe(false);
+          }
+          if (!o.fails || o.about) {
+            const r = await gradeDesign(cd, p, "submit", run);
+            if (!o.fails) expect(r.scenarios.filter((x) => !x.passed).map((x) => x.scenario.id)).toEqual([]);
+            if (o.about) expect(Math.abs(Math.max(...r.scenarios.map((x) => x.cost!.total)) / o.about - 1)).toBeLessThan(0.04);
+          }
+        }, 60_000);
+      }
+
+      it("shows the solution among its options, says what each gives up, and prices the brief's budget", () => {
+        const t = TRADEOFFS[p.id];
+        const own = t.options.filter((o) => o.chosen);
+        expect(own).toHaveLength(1);
+        expect(own[0].fails).toBeUndefined();
+        expect(t.options.some((o) => o.fails)).toBe(true);
+        expect(t.tradeoffs.length).toBeGreaterThanOrEqual(3);
+        const budget = p.budget.monthly ?? p.goals.maxRunCost!;
+        expect(p.facts).toContainEqual(["Budget", `$${budget.toLocaleString("en-US")} a month`]);
+        if (p.budget.monthly) expect(problemCost(p.reference(), p).fixed).toBeLessThanOrEqual(budget);
+      });
+
       it("has samples and hidden scenarios, and ids that are unique", () => {
         expect(p.scenarios.some((s) => !s.hidden)).toBe(true);
         expect(p.scenarios.some((s) => s.hidden)).toBe(true);
@@ -344,6 +376,33 @@ describe("the median of the seeds", () => {
   }, 30_000);
 });
 
+describe("money budgets", () => {
+  const p = problemById("url-shortener")!;
+  const five = layered(p, { apps: 5, cache: true, dbs: 1, policy: "roundRobin", retries: 1 });
+
+  it("refuse a design that passes every scenario but costs too much", async () => {
+    const r = await gradeDesign(five, p, "submit", run);
+    expect(r.scenarios.every((s) => s.passed)).toBe(true);
+    expect(r).toMatchObject({ withinBudget: false, accepted: false });
+    expect(Math.round(r.monthly)).toBe(919);
+  }, 60_000);
+
+  it("leave room for every design that fitted the old machine limits", () => {
+    // [problem, app servers, databases, caches, load balancers]: the dearest mix that passed before.
+    const old: [string, number, number, number, number][] = [
+      ["url-shortener", 4, 1, 1, 1], ["product-catalogue", 5, 1, 1, 1], ["signup-emails", 3, 1, 0, 1], ["login-sessions", 2, 2, 2, 3], ["search-autocomplete", 4, 1, 1, 1],
+      ["product-page", 4, 1, 1, 1], ["flash-sale-orders", 2, 1, 0, 1], ["food-delivery", 3, 1, 0, 2], ["tatkal-booking", 3, 1, 0, 1], ["payment-switch", 3, 1, 0, 1],
+    ];
+    expect(old.map((o) => o[0])).toEqual(PROBLEMS.filter((x) => !x.ai).map((x) => x.id));
+    for (const [id, a, d, c, l] of old) {
+      const q = problemById(id)!;
+      const nodes = [...appsOf(q, a, []), ...ids("db", d).map((x) => dbOf(q, x, x)), ...ids("c", c).map((x) => cacheOf(q, x, x, "db1")), ...ids("lb", l).map((x) => lbOf(x, x, ["app1"]))];
+      const roles = apps(a, Object.fromEntries(ids("db", d).map((x) => [x, "db" as const])));
+      expect(problemCost({ design: { nodes }, positions: {}, faults: {}, roles }, q).fixed, id).toBeLessThanOrEqual(q.budget.monthly!);
+    }
+  });
+});
+
 describe("outside services", () => {
   const p = problemById("product-page")!;
 
@@ -352,7 +411,7 @@ describe("outside services", () => {
     expect([...locks.fixed!]).toEqual(["price", "stock", "reviews"]);
     for (const id of ["price", "stock", "reviews"]) expect(locks.undeletable.has(id)).toBe(true);
     const ref = p.reference();
-    expect(problemMachines(ref, p)).toBe(6);
+    expect(problemCost(ref, p).items.map((i) => i.id).sort()).toEqual(["app1", "app2", "app3", "app4", "db1", "lb", "rcache"]);
     const tampered = { ...ref, design: { nodes: ref.design.nodes.map((n) => (n.id === "reviews" && n.kind === "service" ? { ...n, workers: 64, service: { kind: "exp" as const, meanMs: 1 }, calls: [{ to: "db1" }] } : n)) }, roles: { ...ref.roles, reviews: "db" as const } };
     const held = enforceProblem(tampered, p);
     expect(held.design.nodes.find((n) => n.id === "reviews")).toEqual({ id: "reviews", label: "Reviews service", kind: "service", workers: 24, service: { kind: "exp", meanMs: 60 }, calls: [] });

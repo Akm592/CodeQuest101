@@ -9,10 +9,10 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 
 import { cancelRuns } from "../../../lib/sysdesign/engine/background";
-import { costLabels, designCost, usd } from "../../../lib/sysdesign/cost";
+import { costLabels, fixedCost, PRICE_NOTE, usd } from "../../../lib/sysdesign/cost";
 import { bottleneckOf, diagnoseCanvas } from "../../../lib/sysdesign/canvas/challenge";
 import { validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
-import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemMachines, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
+import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemCost, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
 import { onProgressChange } from "../../../lib/progress/account";
 import { clearDraft, loadDraft, recordSubmit, saveDraft, statusOf } from "../../../lib/sysdesign/problems/progress";
 import type { Problem } from "../../../lib/sysdesign/problems/types";
@@ -52,6 +52,12 @@ function structureRules(p: Problem): string[] {
 // ---------------------------------------------------------------------------
 // The brief
 
+/** The monthly price of one of this problem's machines, before traffic. */
+const price = (p: Problem, preset: Preset) => {
+  const { node, role } = makeProblemNode(preset, problemStart(p), p);
+  return `${usd(fixedCost(node, role && { [node.id]: role }))} a month`;
+};
+
 const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p, hints, onHint }) => {
   const samples = p.scenarios.filter((s) => !s.hidden);
   const hidden = p.scenarios.length - samples.length;
@@ -69,12 +75,12 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
           <p className="text-sm font-semibold text-foreground">Machines you can use</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
             <li>
-              App server: {p.machines.appServer.workers} requests at once, {ms(p.machines.appServer.ms)} each on average
+              App server: {p.machines.appServer.workers} requests at once, {ms(p.machines.appServer.ms)} each on average; {price(p, "appServer")}
             </li>
             <li>
-              Database: {p.machines.database.workers} queries at once, {ms(p.machines.database.ms)} each on average
+              Database: {p.machines.database.workers} queries at once, {ms(p.machines.database.ms)} each on average; {price(p, "database")}
             </li>
-            <li>Cache: holds {p.machines.cache.capacity.toLocaleString()} entries, answers in about 1 ms</li>
+            <li>Cache: holds {p.machines.cache.capacity.toLocaleString()} entries, answers in about 1 ms; {price(p, "cache")}</li>
             <li>Queue: as many consumers and as much room as you set</li>
             {p.ai && (
               <>
@@ -87,7 +93,7 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
               </>
             )}
           </ul>
-          <p className="text-xs text-muted-foreground">{p.ai ? "Prices are on the blocks. Usage is added after a run." : "Users blocks and load balancers don't count towards the budget."}</p>
+          <p className="text-xs text-muted-foreground">{p.ai ? "Prices are on the blocks. Usage is added after a run." : `Load balancers cost ${price(p, "loadBalancer")} each. The budget is the price before traffic: what load balancers and queues charge for each request isn't counted. ${PRICE_NOTE}`}</p>
         </div>
         {!!p.outside?.length && (
           <div className="space-y-1.5">
@@ -127,7 +133,7 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
                 </li>
               </>
             )}
-            {p.budget.machines !== undefined && <li>At most {p.budget.machines} machines</li>}
+            {p.budget.monthly !== undefined && <li>At most {usd(p.budget.monthly)} a month, before traffic</li>}
             {structureRules(p).map((r) => (
               <li key={r}>{r}</li>
             ))}
@@ -223,9 +229,9 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
           </span>
         </p>
         <ul className="space-y-1">
-          {p.budget.machines !== undefined && (
+          {p.budget.monthly !== undefined && (
             <Check ok={sub.withinBudget}>
-              {sub.machines} of {p.budget.machines} machines
+              {usd(sub.monthly)} of {usd(p.budget.monthly)} a month
             </Check>
           )}
           {sub.structure.length
@@ -242,6 +248,7 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
         </ul>
         {sub.kind === "samples" && ok && <p className="text-sm text-foreground">Now submit: the hidden scenarios test the same design against a spike and a failure.</p>}
         {sub.accepted && <p className="text-sm leading-relaxed text-foreground">{p.lesson}</p>}
+        {sub.accepted && <p className="text-sm leading-relaxed text-foreground">Now ask what your money bought. “What the money buys” in the solution compares cheaper and dearer designs, and what each one gives up.</p>}
         {!ok && (
           <p className="text-sm text-muted-foreground">
             Stuck? Read up on{" "}
@@ -376,10 +383,8 @@ function Workspace({ p }: { p: Problem }) {
     }
   };
 
-  const machines = problemMachines(cd, p);
-  const overMachines = p.budget.machines !== undefined && machines > p.budget.machines;
-  // Prices only where the budget is money: the others were set in machines.
-  const cost = p.goals.maxRunCost === undefined ? null : (shown?.cost ?? designCost(cd.design, cd.roles));
+  const cost = shown?.cost ?? problemCost(cd, p);
+  const over = p.budget.monthly !== undefined && cost.fixed > p.budget.monthly;
   const btn = "inline-flex min-h-10 items-center gap-2 rounded-full px-5 text-sm font-medium transition-opacity disabled:opacity-60";
   return (
     <div className="space-y-4">
@@ -403,18 +408,18 @@ function Workspace({ p }: { p: Problem }) {
         onSelect={setSelected}
         stats={stats}
         bottleneck={bottleneck}
-        costs={cost ? costLabels(cost, cd.design) : undefined}
+        costs={costLabels(cost, cd.design)}
         issues={issues}
         onEdited={clearIssues}
         running={!!running}
         active
         emptyText="Press Start over to bring back the users blocks."
         status={
-          cost ? (
+          p.budget.monthly === undefined ? (
             <span>{usd(cost.total)} a month{shown?.cost ? ` · ${shown.scenario.name}` : " before usage"}</span>
           ) : (
-            <span style={overMachines ? { color: C.redText } : undefined}>
-              {machines} of {p.budget.machines} machines
+            <span style={over ? { color: C.redText } : undefined}>
+              {usd(cost.fixed)} of {usd(p.budget.monthly)} a month
             </span>
           )
         }

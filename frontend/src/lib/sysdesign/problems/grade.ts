@@ -3,13 +3,13 @@
 // injects failures into the learner's own blocks, chosen by role. A
 // scenario passes when its goals hold on the median of the seeds; the
 // design is Accepted when every scenario passes, the structure checks pass
-// and it fits the machine budget.
+// and it fits the monthly budget.
 
 import type { SimResult } from "../engine/engine";
 import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { AI_PRESETS, alwaysReaches, COL_GAP, machineCount, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
+import { AI_PRESETS, alwaysReaches, COL_GAP, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
 import { designCost, usd, type DesignCost, type Usage } from "../cost";
@@ -46,10 +46,10 @@ export function problemLocks(p: Problem): CanvasLocks {
   return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS, ...(p.ai ? [] : AI_PRESETS)]), ...(p.ai ? { ai: true as const } : {}) };
 }
 
-/** Machines the learner pays for: outside services are someone else's. */
-export const problemMachines = (cd: CanvasDesign, p: Problem): number => {
+/** What the learner's own blocks cost a month: outside services are someone else's. */
+export const problemCost = (cd: CanvasDesign, p: Problem): DesignCost => {
   const outside = outsideIds(p);
-  return machineCount({ nodes: cd.design.nodes.filter((n) => !outside.has(n.id)) });
+  return designCost({ nodes: cd.design.nodes.filter((n) => !outside.has(n.id)) }, cd.roles);
 };
 
 /** Holds an AI block, or an app server's calls to one, to the problem's plan. */
@@ -348,7 +348,8 @@ export interface Submission {
   kind: "samples" | "submit";
   scenarios: ScenarioResult[];
   structure: string[];
-  machines: number;
+  /** Dollars a month before usage. */
+  monthly: number;
   withinBudget: boolean;
   accepted: boolean;
 }
@@ -370,8 +371,8 @@ export async function gradeDesign(
   }
   onProgress?.(chosen.length, chosen.length);
   const structure = structureProblems(fixed, p);
-  const machines = problemMachines(fixed, p);
-  const withinBudget = p.budget.machines === undefined || machines <= p.budget.machines;
+  const monthly = problemCost(fixed, p).fixed;
+  const withinBudget = p.budget.monthly === undefined || monthly <= p.budget.monthly;
   const accepted = kind === "submit" && !structure.length && withinBudget && scenarios.every((s) => s.passed);
-  return { kind, scenarios, structure, machines, withinBudget, accepted };
+  return { kind, scenarios, structure, monthly, withinBudget, accepted };
 }
