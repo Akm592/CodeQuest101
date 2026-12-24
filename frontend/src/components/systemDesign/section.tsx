@@ -334,14 +334,15 @@ const PRACTICE_NOTE: Record<string, string> = {
 /**
  * System Design on the directory's "All" view: the path in three columns,
  * Learn → Apply → Practice. Each column shows at most SD_CAP_ALL pages, so
- * it stays this size however many pages the section gains; Practice lists
+ * it stays this size however many pages the section gains (the rest are in
+ * the page but hidden, so search engines find them); Practice lists
  * entry points (the Playground, Design Problems), never single problems.
  */
 export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
   <ol className="grid gap-4 lg:grid-cols-3 lg:gap-5">
     {stepsWithItems().map(({ g, n, items }) => {
       const tone = SD_TONE[g.key];
-      const shown = g.key === "lab" ? items : items.slice(0, SD_CAP_ALL);
+      const cap = g.key === "lab" ? items.length : SD_CAP_ALL;
       return (
         <li key={g.key} className={cn("relative flex flex-col gap-3 rounded-2xl border p-4", tone.border, tone.soft)}>
           {n > 1 && <ArrowRight aria-hidden="true" className="absolute -left-[18px] top-6 hidden h-4 w-4 text-muted-foreground lg:block" />}
@@ -356,8 +357,8 @@ export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }
             <p className="text-sm text-muted-foreground">{g.blurb}</p>
           </div>
           <ul className="flex flex-col gap-2">
-            {shown.map((viz, i) => (
-              <li key={viz.key}>
+            {items.map((viz, i) => (
+              <li key={viz.key} hidden={i >= cap}>
                 <Link
                   to={`/visualize/${viz.key}`}
                   title={viz.seoTitle}
@@ -374,7 +375,7 @@ export const SystemDesignSummary: React.FC<{ onOpen: () => void }> = ({ onOpen }
               </li>
             ))}
           </ul>
-          {items.length > shown.length && (
+          {items.length > cap && (
             <button type="button" onClick={onOpen} className={cn("mt-auto self-start text-sm font-semibold hover:underline", tone.text)}>
               All {items.length} {nounFor[g.key]} →
             </button>
