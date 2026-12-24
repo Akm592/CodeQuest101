@@ -22,11 +22,11 @@
 
 import { CHALLENGE_SEEDS } from "../playground/challenges";
 import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, RUN_MS, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
-import { designCost, usd } from "../cost";
+import { designCost, sizedAs, usd } from "../cost";
 import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
 import { targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
 import type { AnyChallenge, CanvasGoals } from "./canvasChallenges";
-import { autoLayout, machineCount, makeNode, mergeReadWrite, SCALING_PRESETS, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
+import { alwaysReaches, autoLayout, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
 
 export { CHALLENGE_SEEDS };
@@ -144,8 +144,8 @@ export function missingForChallenge(cd: CanvasDesign, ch: AnyChallenge): string[
   const start = startOf(ch);
   const label = (id: string) => start.design.nodes.find((n) => n.id === id)?.label ?? id;
   const gone = [...canvasLocks(ch).undeletable].filter((id) => !ids.has(id)).map((id) => `This challenge needs ${label(id)}. Press Reset challenge to bring it back.`);
-  if (gone.length || !("design" in ch)) return gone;
-  // Skipping the database would dodge the problem: every path from the users must end there.
+  if (gone.length) return gone;
+  // Skipping the database, or answering from a queue before it has done the work, would dodge the problem.
   const byId = new Map(cd.design.nodes.map((n) => [n.id, n]));
   const ends = new Set<string>();
   const seen = new Set<string>();
@@ -157,7 +157,26 @@ export function missingForChallenge(cd: CanvasDesign, ch: AnyChallenge): string[
     next.forEach(walk);
   };
   for (const n of cd.design.nodes) if (n.kind === "client" && n.call.to) walk(n.id);
-  return [...ends].filter((id) => id !== "primary" && byId.get(id)!.kind === "service").map((id) => `In this challenge every request must reach ${label("primary")}. Connect ${byId.get(id)!.label ?? id} to it.`);
+  const own = "design" in ch;
+  const isDb = (id: string) => (own ? id === "primary" : byId.get(id)?.kind === "service" && sizedAs(byId.get(id)!, cd.roles) === "db");
+  const short = [...ends].filter((id) => !isDb(id) && byId.get(id)!.kind === "service");
+  if (short.length) return short.map((id) => `In this challenge every request must reach ${own ? label("primary") : "a database"}. Connect ${byId.get(id)!.label ?? id} to it.`);
+  // The canvas's own checks say what a half-connected design still needs.
+  if (validateCanvas(cd).length) return [];
+  const out = new Set<string>();
+  const writeDbs = new Set<string>();
+  for (const n of cd.design.nodes) {
+    if (n.kind !== "client") continue;
+    for (const op of ["read", "write"] as const) {
+      const share = n.writeShare ?? 0;
+      if (op === "write" ? share <= 0 : share >= 1) continue;
+      if (!alwaysReaches(cd.design, n.id, op, isDb)) out.add(`In this challenge every request must reach a database, but some ${op}s never do.`);
+      else if ((op === "read" || own) && !alwaysReaches(cd.design, n.id, op, isDb, true)) out.add(`Some ${op}s wait in a queue, which answers before the work is done, so users would not get a real answer. Send them straight on.`);
+      if (op === "write") for (const id of pathOf(cd.design, n.id, op)) if (isDb(id)) writeDbs.add(id);
+    }
+  }
+  if (writeDbs.size > 1) out.add(`Writes reach ${[...writeDbs].map((id) => byId.get(id)!.label ?? id).join(" and ")}. Send every write to one database. Extra databases can serve reads.`);
+  return [...out];
 }
 
 /** The guided builder's goals, checked against a canvas run. */

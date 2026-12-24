@@ -304,6 +304,51 @@ export function unreachable(design: Design): string[] {
   return design.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id);
 }
 
+type Op = "read" | "write";
+
+/** Where a block sends a read, or a write. */
+export function nextFor(n: DesignNode, op: Op): string[] {
+  return (n.kind === "service" ? (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op).map((c) => c.to) : targetsOf(n)).filter(Boolean);
+}
+
+/**
+ * Whether every read (or write) at `from` gets to a block `is` accepts: a load
+ * balancer must get there through every target, a server through any one call,
+ * since it makes them all. With `answered`, the way there may not lead through
+ * a queue: a queue answers before the work behind it is done.
+ */
+export function alwaysReaches(design: Design, from: string, op: Op, is: (id: string) => boolean, answered = false): boolean {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const memo = new Map<string, boolean>();
+  const go = (id: string): boolean => {
+    if (is(id)) return true;
+    const known = memo.get(id);
+    if (known !== undefined) return known;
+    memo.set(id, false);
+    const n = byId.get(id);
+    if (!n || (answered && n.kind === "queue")) return false;
+    const next = nextFor(n, op).filter((t) => byId.has(t));
+    const v = next.length > 0 && (n.kind === "loadBalancer" ? next.every(go) : next.some(go));
+    memo.set(id, v);
+    return v;
+  };
+  return go(from);
+}
+
+/** Every block a read (or a write) from this one can pass through, itself included. */
+export function pathOf(design: Design, from: string, op: Op): Set<string> {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const walk = (id: string) => {
+    const n = byId.get(id);
+    if (!n || seen.has(id)) return;
+    seen.add(id);
+    nextFor(n, op).forEach(walk);
+  };
+  walk(from);
+  return seen;
+}
+
 /**
  * Machines the design uses: every block that does work or holds data. Users,
  * load balancers and rate limiters are free, a function has no machine of its

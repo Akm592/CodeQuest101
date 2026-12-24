@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { runSimulation } from "../engine/engine";
 import { validateDesign } from "../engine/types";
 import { CHALLENGES } from "../playground/challenges";
-import { bottleneckOf, challengeCanvas, CHALLENGE_SEEDS, canvasLocks, checkCanvasGoals, diagnoseCanvas, enforceCanvasLocks, makeChallengeNode, missingForChallenge } from "./challenge";
+import { bottleneckOf, challengeCanvas, CHALLENGE_SEEDS, canvasLocks, checkCanvasGoals, diagnoseCanvas, enforceCanvasLocks, makeChallengeNode, missingForChallenge, solutionOf, startOf } from "./challenge";
+import { ALL_CHALLENGES } from "./canvasChallenges";
 import { machineCount, removeNode, starterCanvas, type CanvasDesign } from "./model";
 import { canvasReviewPayload } from "./review";
 import { runCanvas } from "./run";
@@ -25,6 +26,28 @@ describe("challenges on the canvas", () => {
       expect((await grade(challengeCanvas(ch.solution), ch)).verdict.passed).toBe(true);
     }, 30_000);
   }
+
+  it("can grade every start and solution, but not a design that dodges the database", () => {
+    for (const ch of ALL_CHALLENGES) {
+      expect(missingForChallenge(startOf(ch), ch), ch.id).toEqual([]);
+      expect(missingForChallenge(solutionOf(ch), ch), ch.id).toEqual([]);
+      const start = startOf(ch);
+      const cut = { ...start, design: { nodes: start.design.nodes.map((n) => (n.kind === "service" ? { ...n, calls: [] } : n)) } };
+      expect(missingForChallenge(cut, ch).join(" "), ch.id).toContain("every request must reach");
+      // Users → queue → the rest: every answer comes back at once, with nothing done.
+      const to = start.design.nodes.flatMap((n) => (n.kind === "client" ? [n.call.to] : []))[0];
+      const queued = { ...start, design: { nodes: [...start.design.nodes.map((n) => (n.kind === "client" ? { ...n, call: { ...n.call, to: "queue1" } } : n)), { id: "queue1", kind: "queue" as const, capacity: 10_000, consumers: 64, call: { to } }] } };
+      expect(missingForChallenge(queued, ch).join(" "), ch.id).toContain("Some reads wait in a queue");
+    }
+  });
+
+  it("refuses writes spread over two databases", () => {
+    const ch = CHALLENGES.find((c) => c.id === "spike")!;
+    const start = startOf(ch);
+    const db = start.design.nodes.find((n) => n.id === "primary")!;
+    const two = { ...start, design: { nodes: [...start.design.nodes.map((n) => (n.kind === "service" && n.id !== "primary" ? { ...n, calls: [{ to: "dblb" }] } : n)), { ...db, id: "database1", label: "Database 2" }, { id: "dblb", kind: "loadBalancer" as const, policy: "leastOutstanding" as const, to: ["primary", "database1"] }] }, roles: { ...start.roles, database1: "db" as const } };
+    expect(missingForChallenge(two, ch).join(" ")).toContain("Send every write to one database");
+  });
 
   it("counts machines as the guided builder does", () => {
     for (const ch of CHALLENGES) {

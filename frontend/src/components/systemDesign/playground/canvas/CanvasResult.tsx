@@ -39,7 +39,7 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
   const name = (id: string) => cd.design.nodes.find((x) => x.id === id)?.label || id;
   const notes = given ?? [
     ...Object.entries(cd.faults).map(([id, f]) => (f === "crash" ? `${name(id)} is down from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s` : `${name(id)} is ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s`)),
-    ...(users?.kind === "client" && users.steps?.length ? [`traffic changes at ${users.steps.map((s) => `${s.atMs / 1000} s`).join(" and ")}`] : []),
+    ...[...new Set(cd.design.nodes.flatMap((x) => (x.kind === "client" && x.steps?.length ? [`traffic changes at ${x.steps.map((s) => `${s.atMs / 1000} s`).join(" and ")}`] : [])))],
   ];
   return (
     <div className="space-y-2">

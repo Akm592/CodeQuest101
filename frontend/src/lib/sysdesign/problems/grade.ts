@@ -9,11 +9,11 @@ import type { SimResult } from "../engine/engine";
 import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { withoutScaling, COL_GAP, machineCount, makeNode, SCALING_PRESETS, type CanvasDesign, type Preset } from "../canvas/model";
+import { alwaysReaches, COL_GAP, machineCount, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
 import { ms, pct, type GoalCheck } from "../playground/evaluate";
-import type { Goals, OutsideService, Problem, ProblemScenario, ScenarioFault } from "./types";
+import type { Goals, OutsideService, Problem, ProblemScenario, RequestType, ScenarioFault } from "./types";
 
 /** Three seeds, the median decides: traffic is random, so one run can be lucky. */
 export const PROBLEM_SEEDS = [1, 2, 3];
@@ -96,81 +96,70 @@ export function missingForProblem(cd: CanvasDesign, p: Problem): string[] {
 // Structure: checks on the drawing itself, before any traffic.
 
 /**
- * Every path a request type can take must end at a database (or an outside
- * service): an app server or a cache with nowhere to send a write has
- * "stored" it nowhere. Writes must all reach one database, the primary:
- * spreading them over several would need sharding or replication, which the
- * simulator doesn't model. Request types the problem says must reach an
- * outside service must always get there. Returns one plain sentence per
- * problem found.
+ * Every request must always reach a database: an app server or a cache with
+ * nowhere to send a write has "stored" it nowhere, and a page that never asks
+ * the database shows nothing. Reads, and writes the user waits for, must get
+ * there without a queue on the way, because a queue answers before the work
+ * is done. Writes must all reach one database, the primary: spreading them
+ * over several would need sharding or replication, which the simulator
+ * doesn't model. Request types the problem says must reach an outside service
+ * must always get there. Returns one plain sentence per problem found.
  */
 export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
-  const byId = new Map(cd.design.nodes.map((n) => [n.id, n]));
+  const { design } = cd;
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
   const roles = cd.roles ?? {};
   const outside = outsideIds(p);
   const name = (id: string) => byId.get(id)?.label ?? id;
+  const names = (ids: string[]) => ids.map(name).join(" and ");
   const isDb = (id: string) => byId.get(id)?.kind === "service" && roles[id] === "db" && !outside.has(id);
-  const nextOf = (id: string, op: "read" | "write"): string[] => {
-    const n = byId.get(id);
-    if (!n) return [];
-    const next = n.kind === "client" || n.kind === "cache" || n.kind === "queue" || n.kind === "rateLimiter" ? (n.call.to ? [n.call.to] : []) : n.kind === "loadBalancer" ? n.to : (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op).map((c) => c.to);
-    return next.filter((t) => byId.has(t));
-  };
   const out: string[] = [];
-  const passed = new Map<string, Set<string>>();
+  const passed = new Map(p.requests.map((r) => [r.id, pathOf(design, r.id, r.op)]));
+  const queuesOn = (r: RequestType) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "queue");
+  const noAnswer = (r: RequestType) =>
+    `Some ${r.label.toLowerCase()} wait in ${names(queuesOn(r))}. A queue answers before the work is done, so ${r.op === "read" ? "users would get no data back" : "users would hear “done” too early"}. Send them straight on.`;
   const writeDbs = new Set<string>();
   for (const r of p.requests) {
-    const ends = new Set<string>();
-    const seen = new Set<string>();
-    passed.set(r.id, seen);
-    const walk = (id: string) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const next = nextOf(id, r.op);
-      if (!next.length) ends.add(id);
-      next.forEach(walk);
-    };
-    walk(r.id);
-    const bad = [...ends].filter((id) => !isDb(id) && !outside.has(id));
+    const ends = [...passed.get(r.id)!].filter((id) => !nextFor(byId.get(id)!, r.op).some((t) => byId.has(t)));
+    const bad = ends.filter((id) => !isDb(id) && !outside.has(id));
     const what = r.label.toLowerCase();
-    if (bad.length) out.push(`Some ${what} end at ${bad.map(name).join(" and ")}, not at a database: every path must reach one.`);
-    if (r.op === "write") [...ends].filter(isDb).forEach((id) => writeDbs.add(id));
+    if (bad.length) out.push(`Some ${what} end at ${names(bad)}, not at a database: every path must reach one.`);
+    else if (!alwaysReaches(design, r.id, r.op, isDb)) out.push(`Some ${what} never reach a database, but every one must.`);
+    else if ((r.op === "read" || p.waitForSave?.includes(r.id)) && !alwaysReaches(design, r.id, r.op, isDb, true)) out.push(noAnswer(r));
+    if (r.op === "write") ends.filter(isDb).forEach((id) => writeDbs.add(id));
   }
   if (writeDbs.size > 1)
-    out.push(`Writes reach ${[...writeDbs].map(name).join(" and ")}. Send every write to one database, the primary: spreading writes over several needs sharding, which this simulator doesn't model. Extra databases can serve reads.`);
+    out.push(`Writes reach ${names([...writeDbs])}. Send every write to one database, the primary: spreading writes over several needs sharding, which this simulator doesn't model. Extra databases can serve reads.`);
+  /** Blocks of this kind, on some request's way, with the outside service somewhere behind them. */
+  const before = (kind: DesignNode["kind"], id: string) => {
+    const hits = p.requests.flatMap((r) => [...passed.get(r.id)!].filter((x) => byId.get(x)?.kind === kind && pathOf(design, x, r.op).has(id)));
+    return [...new Set(hits)];
+  };
   for (const id of p.freshOnly ?? []) {
-    const caches = cd.design.nodes.filter((n) => n.kind === "cache" && n.call.to === id);
-    if (caches.length) out.push(`${caches.map((c) => name(c.id)).join(" and ")} sits in front of ${name(id)}, whose answers change by the second: shoppers would see stale ones. Read it fresh.`);
+    const caches = before("cache", id);
+    if (caches.length) out.push(`${names(caches)} sits in front of ${name(id)}, whose answers change by the second: shoppers would see stale ones. Read it fresh.`);
   }
   for (const id of p.waitFor ?? []) {
-    const queues = cd.design.nodes.filter((n) => n.kind === "queue" && n.call.to === id);
-    if (queues.length) out.push(`${queues.map((q) => name(q.id)).join(" and ")} sits in front of ${name(id)}, but users must hear its answer before they're told anything. Call it directly.`);
+    const queues = before("queue", id);
+    if (queues.length) out.push(`${names(queues)} sits in front of ${name(id)}, but users must hear its answer before they're told anything. Call it directly.`);
   }
   for (const [rid, targets] of Object.entries(p.mustReach ?? {})) {
     const r = p.requests.find((x) => x.id === rid);
     if (!r) continue;
     for (const t of targets) {
-      // Always reaches t: a load balancer must reach it through every target; a server through any one call, since it makes them all.
-      const memo = new Map<string, boolean>();
-      const always = (id: string): boolean => {
-        if (id === t) return true;
-        if (memo.has(id)) return memo.get(id)!;
-        memo.set(id, false);
-        const n = byId.get(id);
-        const next = nextOf(id, r.op);
-        const v = !!n && next.length > 0 && (n.kind === "loadBalancer" ? next.every(always) : next.some(always));
-        memo.set(id, v);
-        return v;
-      };
-      if (!always(r.id)) out.push(`Some ${r.label.toLowerCase()} never reach ${name(t)}, but every one must.`);
+      const isT = (id: string) => id === t;
+      if (!alwaysReaches(design, r.id, r.op, isT)) out.push(`Some ${r.label.toLowerCase()} never reach ${name(t)}, but every one must.`);
+      else if (r.op === "read" && !alwaysReaches(design, r.id, r.op, isT, true) && !out.includes(noAnswer(r))) out.push(noAnswer(r));
     }
   }
   if (p.writesClearCache) {
-    // A cache that serves reads keeps its old copy unless writes pass through it.
-    const readCaches = new Set(p.requests.filter((r) => r.op === "read").flatMap((r) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "cache")));
+    // A cache that serves reads keeps its old copy unless every write passes through it.
+    const readCaches = [...new Set(p.requests.filter((r) => r.op === "read").flatMap((r) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "cache")))];
     for (const r of p.requests.filter((x) => x.op === "write")) {
-      const missed = [...readCaches].filter((id) => !passed.get(r.id)!.has(id));
-      if (missed.length) out.push(`${r.label} don't pass through ${missed.map(name).join(" and ")}, so it keeps serving old copies: send them through every cache that serves reads.`);
+      const never = readCaches.filter((id) => !passed.get(r.id)!.has(id));
+      const some = readCaches.filter((id) => !never.includes(id) && !alwaysReaches(design, r.id, r.op, (x) => x === id));
+      if (never.length) out.push(`${r.label} don't pass through ${names(never)}, so it keeps serving old copies: send them through every cache that serves reads.`);
+      if (some.length) out.push(`Only some ${r.label.toLowerCase()} pass through ${names(some)}, so old copies stay behind: each one must go through every cache that serves reads.`);
     }
   }
   return out;
@@ -179,12 +168,13 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
 // ---------------------------------------------------------------------------
 // One scenario on the learner's design.
 
-/** The learner's blocks with this role, in name order: "one" picks the first. */
+/** The learner's blocks with this role that requests can reach, in name order: "one" picks the first. A spare block nobody uses can't take the failure instead. */
 function targets(cd: CanvasDesign, f: ScenarioFault): string[] {
   if (f.target === "outside") return f.node && cd.design.nodes.some((n) => n.id === f.node) ? [f.node] : [];
   const roles = cd.roles ?? {};
+  const idle = new Set(unreachable(cd.design));
   const ids = cd.design.nodes
-    .filter((n) => (f.target === "cache" ? n.kind === "cache" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
+    .filter((n) => !idle.has(n.id) && (f.target === "cache" ? n.kind === "cache" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
     .sort((a, b) => (a.label ?? a.id).localeCompare(b.label ?? b.id, undefined, { numeric: true }))
     .map((n) => n.id);
   return f.which === "one" ? ids.slice(0, 1) : ids;
@@ -231,7 +221,10 @@ function requestStats(r: SimResult, id: string): RequestStats {
   return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0 };
 }
 
-export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }): GoalCheck[] {
+/** For a problem that doesn't ask for a queue, when the design has one: what goes in must still get done. */
+const ANY_QUEUE: NonNullable<Goals["queue"]> = { what: "Queued requests", maxLost: 0, maxWaitingAtEnd: 50 };
+
+export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }, hasQueue = false): GoalCheck[] {
   const g: Goals = { ...p.goals, ...sc.goals, p99Ms: { ...p.goals.p99Ms, ...sc.goals?.p99Ms }, ...(p.goals.queue ? { queue: { ...p.goals.queue, ...sc.goals?.queue } } : {}) };
   const checks: GoalCheck[] = p.requests
     .filter((r) => g.p99Ms[r.id] !== undefined)
@@ -241,8 +234,8 @@ export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, b
       return { label: `${r.label} p99`, ok: s.p99 > 0 && s.p99 < limit, actual: s.p99 > 0 ? ms(s.p99) : "nothing succeeded", target: `under ${ms(limit)}` };
     });
   checks.push({ label: "Failed requests", ok: failed <= g.maxFailed, actual: pct(failed), target: `at most ${pct(g.maxFailed, g.maxFailed < 0.01 ? 1 : 0)}` });
-  if (g.queue) {
-    const q = g.queue;
+  const q = g.queue ?? (hasQueue ? ANY_QUEUE : undefined);
+  if (q) {
     checks.push({ label: `${q.what} lost`, ok: queue.lost <= q.maxLost, actual: Math.round(queue.lost).toLocaleString(), target: q.maxLost ? `at most ${q.maxLost.toLocaleString()}` : "none" });
     checks.push({ label: `${q.what} waiting at the end`, ok: queue.waitingAtEnd <= q.maxWaitingAtEnd, actual: Math.round(queue.waitingAtEnd).toLocaleString(), target: `at most ${q.maxWaitingAtEnd.toLocaleString()}` });
   }
@@ -279,7 +272,7 @@ export async function runScenario(
     lost: median(results.map((r) => queues(r).reduce((a, n) => a + n.totals.deadLettered, 0))),
     waitingAtEnd: median(results.map((r) => queues(r).reduce((a, n) => a + (n.series.queue[n.series.queue.length - 1] ?? 0), 0))),
   };
-  const checks = checkScenario(p, sc, failed, byRequest, queue);
+  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"));
   const summary = summariseCanvas(results[0]);
   return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, summary: { ...summary, errorRate: failed } };
 }
