@@ -5,7 +5,7 @@
 
 import type { CallSpec, DesignNode } from "../engine/types";
 import type { CanvasDesign } from "../canvas/model";
-import { appsOf, build, cacheOf, cdnOf, dbOf, filesOf, layered, lbOf, llmOf, outsideOf, queueOf, SUGGEST, usersOf, vectorOf } from "./problems";
+import { appsOf, build, cacheOf, cdnOf, cells, dbOf, filesOf, hooks, layered, lbOf, llmOf, notify, oneHook, outsideOf, queueOf, score, SUGGEST, usersOf, vectorOf } from "./problems";
 import type { Problem } from "./types";
 
 export interface Option {
@@ -242,6 +242,59 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
       { choice: "Photos in file storage, not in the database", gain: "$0.023 a month for each GB, and the database is left to do database work.", giveUp: "Two places to keep in step: the photo's details are in one and the photo in the other.", otherwise: "Small pieces of data that you search by belong in the database." },
       { choice: "Answer pages without Suggestions when it fails", gain: "Another team's bad day doesn't stop your pages.", giveUp: "For a while, people see a page with less on it, and it can go unnoticed unless you watch for it.", otherwise: "Never do this for a part that matters, such as a payment or a safety check. Fail, and say so." },
       { choice: "A circuit breaker on that line", gain: "Pages stop waiting after the first second or so, and Suggestions gets room to recover.", giveUp: "Some calls that would have worked are never sent, and it's one more thing to set up and test.", otherwise: "If calls fail only now and then, a time limit and a retry are enough." },
+    ],
+  },
+  notifications: {
+    options: [
+      { name: "1 app server and a queue", design: (p) => notify(p, 1, 28), fails: "logins", note: "Saves $238. Each login code keeps a worker waiting for the provider, and one server runs out of them when everyone logs in." },
+      { name: "2 app servers, no queue", design: (p) => fleet(p, 2, [{ to: "db1" }, { to: "sms" }], []), fails: "normal", note: "The same price before traffic. Everything stands in one line, so a sale stops people logging in." },
+      { name: "2 app servers, a queue with 200 consumers", design: (p) => notify(p, 2, 200), fails: "sale", note: "The same price again. The queue lets so many through at once that it might as well not be there." },
+      chosen("The limit of 28 costs nothing. The second server pays for a busy login day.", "2 app servers, a queue with 28 consumers"),
+      { name: "3 app servers, a queue with 28 consumers", design: (p) => notify(p, 3, 28), note: "One server can fail and two remain. It works, but costs more than the budget." },
+    ],
+    tradeoffs: [
+      { choice: "Only sale messages go on the queue", gain: "A login code never waits behind a sale.", giveUp: "Two paths to build and watch, and some sale messages arrive several seconds late.", otherwise: "If nothing is urgent, one queue for everything is simpler." },
+      { choice: "28 consumers", gain: "12 of the provider's 40 places are always free for login codes.", giveUp: "On a quiet night those places sit empty, and a sale takes longer to send.", otherwise: "If the sale must reach everyone within a minute, buy more room from the provider rather than take it from login codes." },
+      { choice: "One provider for both", gain: "One contract, one bill and one thing to set up.", giveUp: "When the provider is slow, login codes are slow too. No limit of yours can fix that.", otherwise: "If people can't work without logging in, pay for a second provider just for codes." },
+    ],
+  },
+  "live-score": {
+    options: [
+      { name: "4 app servers send the scores", design: (p) => score(p, { by: "app", apps: 4 }), fails: "normal", about: 1401, note: "Cheaper only because it hardly answers anyone. Taking the whole wicket would need about 22 servers." },
+      { name: "Straight from file storage", design: (p) => score(p, { by: "store" }), fails: "normal", about: 1578, note: "About $920 less, and nothing breaks. But every check takes about 100 ms." },
+      chosen("Most of it is the CDN's charge for each request, because the files are tiny and there are so many checks.", "CDN keeping scores for 10 seconds", 2497),
+      { name: "CDN and 2 app servers", design: (p) => score(p, { by: "cdn", apps: 2 }), about: 2650, note: "About $150 more. Comments keep working when one server stops, which this problem doesn't test." },
+    ],
+    tradeoffs: [
+      { choice: "A score may be 10 seconds old", gain: "File storage gets a few requests a second, however many fans there are.", giveUp: "Some fans hear their neighbour cheer first.", otherwise: "If seconds matter, as with betting, push each new score over an open connection and pay for holding all those connections." },
+      { choice: "A CDN, not file storage alone", gain: "A check takes about 23 ms instead of about 100.", giveUp: "About $920 a month. With tiny files, the price for each request is most of the bill.", otherwise: "If 100 ms is fine, go straight to file storage. Asking the app to check less often saves money with either." },
+      { choice: "Keep scores and comments apart", gain: "A comment storm can't stop the score.", giveUp: "Two paths to run instead of one.", otherwise: "For a small site with little traffic, one server for both is easier to look after." },
+    ],
+  },
+  "webhook-delivery": {
+    options: [
+      { name: "2 app servers, no queue", design: (p) => fleet(p, 2, [{ to: "db1" }, ...p.outside!.map((o) => ({ to: o.id }))], []), fails: "normal", note: "The fewest parts, but every buyer waits for three other companies." },
+      { name: "2 app servers, one queue and one sender", design: (p) => oneHook(p, 2, 16, { parallel: true }), fails: "slow", note: "Costs $238 more than the solution, for the sender. One slow partner still holds up the other two." },
+      { name: "1 app server, a queue for each partner", design: (p) => hooks(p, 1, 16), note: "Passes every test here. But if that one server stops, nobody can order." },
+      chosen("Pays $238 for a second app server. Queues have no fixed price, so three cost no more than one until messages flow.", "2 app servers, a queue for each partner"),
+    ],
+    tradeoffs: [
+      { choice: "A queue for each partner", gain: "A slow partner delays only its own messages.", giveUp: "Three lines to watch instead of one, and three messages to pay for with each order.", otherwise: "With one partner, or partners who must all succeed together, one queue is enough." },
+      { choice: "Answer the buyer before partners know", gain: "An order is confirmed in about 20 ms, even when a partner is down.", giveUp: "For a moment, or for hours on a bad day, a partner doesn't know about an order you accepted.", otherwise: "If a partner may say no, as with a payment, wait for its answer." },
+      { choice: "Room for 3,000 messages", gain: "Orders keep working while a partner is slow for a long time.", giveUp: "Old messages wait too, and the partner gets a flood when it recovers.", otherwise: "If a late message is worth nothing, keep the line short and drop the old ones." },
+    ],
+  },
+  "driver-locations": {
+    options: [
+      { name: "One database for the city, 4 app servers", design: (p) => fleet(p, 4, [{ to: "db1" }], [], { roundRobin: true, retries: 1 }), fails: "evening", note: "Saves $139. More app servers can't help, because the database is what's full." },
+      { name: "A half each, 1 app server in each", design: (p) => cells(p, 1, 1), fails: "stadium", note: "Saves $477. Fine on a normal evening, with nothing to spare on a special one." },
+      chosen("Pays for a second server in each half, so that a crash or a full stadium goes almost unnoticed.", "A half each, 2 app servers in each"),
+      { name: "A half each, 3 app servers in each", design: (p) => cells(p, 3, 1), note: "Fewer requests fail in a crash. It costs $477 more than the solution, which is over the budget." },
+    ],
+    tradeoffs: [
+      { choice: "Split the city", gain: "Each database does half the work, and you can split again as you grow.", giveUp: "Anything about the whole city, such as counting all drivers, now has to ask every part.", otherwise: "While one database can still cope, don't split. It is hard to undo." },
+      { choice: "Split by place, not by driver", gain: "A search asks one database, because the drivers near a rider are together.", giveUp: "Busy places make busy databases, and a driver who crosses the line must be moved.", otherwise: "If you always look things up by driver, split by driver. The load is then far more even." },
+      { choice: "Save every location before answering", gain: "Riders always see the newest place.", giveUp: "Hundreds of writes a second for data that is old within seconds.", otherwise: "Losing a location does little harm, so many real systems keep only the latest one, in memory." },
     ],
   },
 };

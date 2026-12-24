@@ -38,8 +38,12 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 function structureRules(p: Problem): string[] {
   const label = (id: string) => p.outside?.find((o) => o.id === id)?.label ?? id;
   if (p.ai) return p.requests.flatMap((r) => [`${r.label} always search the documents and reach an LLM API`, `${r.label} never wait in a queue`]);
-  const rules = [p.files ? "Every page load reaches a database" : p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
-  if (p.requests.some((r) => r.op === "write")) rules.push("Every write goes to one database, the primary");
+  const pages = p.requests.filter((r) => !r.files).map((r) => r.label);
+  const rules = [p.files ? (p.files.optional.length ? "Every page load reaches a database" : `${listOf(pages)} always reach a database`) : p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
+  if (p.regions) {
+    const names = [...new Set(Object.values(p.regions))];
+    rules.push(`${listOf(names)} may each have their own database, but only one each`, "Searches read the database that their locations are saved in", "Locations never wait in a queue");
+  } else if (p.requests.some((r) => r.op === "write")) rules.push("Every write goes to one database, the primary");
   if (p.writesClearCache) rules.push("Writes pass through every cache that serves reads");
   for (const [rid, targets] of Object.entries(p.mustReach ?? {})) {
     const r = p.requests.find((x) => x.id === rid);
@@ -47,7 +51,8 @@ function structureRules(p: Problem): string[] {
   }
   if (p.files) {
     const files = p.requests.filter((r) => r.files).map((r) => r.label);
-    rules.push(`${listOf(files)} always reach file storage`, `A changed photo shows within ${keepLabel(p.files.maxKeepMs)}`, `A page can be answered without ${listOf(p.files.optional.map(label))}, but not without the database`);
+    rules.push(`${listOf(files)} always reach file storage`, `A changed ${p.files.what} shows within ${keepLabel(p.files.maxKeepMs)}`);
+    if (p.files.optional.length) rules.push(`A page can be answered without ${listOf(p.files.optional.map(label))}, but not without the database`);
   }
   if (p.waitFor?.length) rules.push(`${listOf(p.waitFor.map(label))} ${p.waitFor.length > 1 ? "are" : "is"} called directly, never through a queue`);
   if (p.freshOnly?.length) rules.push(`${listOf(p.freshOnly.map(label))} ${p.freshOnly.length > 1 ? "are" : "is"} read fresh, never through a cache`);
@@ -91,7 +96,7 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
             {p.files && (
               <>
                 <li>
-                  File storage: holds the {p.files.gb.toLocaleString()} GB of photos, {p.files.fileKb} KB each. A photo takes about {FILE_MS} ms; {price(p, "fileStore")}
+                  File storage: holds the {p.files.gb.toLocaleString()} GB of {p.files.what}s, {p.files.fileKb} KB each. A {p.files.what} takes about {FILE_MS} ms; {price(p, "fileStore")}
                 </li>
                 <li>
                   CDN: answers in about {CDN_MS} ms when it has a copy. You choose how long it keeps one: {listOf(KEEP_TIMES.map((k) => k.label))}

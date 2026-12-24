@@ -146,7 +146,10 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
     return out;
   }
   if (p.files) out.push(...filesProblems(cd, p, passed));
-  const writeDbs = new Set<string>();
+  const regionOf = (r: RequestType) => p.regions?.[r.id] ?? "";
+  /** The databases each region writes to, and reads from. One nameless region when the problem has none. */
+  const writeDbs = new Map<string, Set<string>>();
+  const readDbs = new Map<string, Set<string>>();
   for (const r of p.requests) {
     if (r.files) {
       const isStore = (id: string) => byId.get(id)?.kind === "fileStore";
@@ -160,10 +163,17 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
     if (bad.length) out.push(`Some ${what} end at ${names(bad)}, not at a database: every path must reach one.`);
     else if (!alwaysReaches(design, r.id, r.op, isDb)) out.push(`Some ${what} never reach a database, but every one must.`);
     else if ((r.op === "read" || p.waitForSave?.includes(r.id)) && !alwaysReaches(design, r.id, r.op, isDb, true)) out.push(noAnswer(r));
-    if (r.op === "write") ends.filter(isDb).forEach((id) => writeDbs.add(id));
+    const dbs = r.op === "write" ? writeDbs : readDbs;
+    dbs.set(regionOf(r), new Set([...(dbs.get(regionOf(r)) ?? []), ...ends.filter(isDb)]));
   }
-  if (writeDbs.size > 1)
-    out.push(`Writes reach ${names([...writeDbs])}. Send every write to one database, the primary: spreading writes over several needs sharding, which this simulator doesn't model. Extra databases can serve reads.`);
+  for (const [region, written] of p.regions ? writeDbs : []) {
+    if (written.size > 1) out.push(`${region} locations are saved in ${names([...written])}, so each has only some of the drivers. Send all of ${region}'s locations to one database.`);
+    const elsewhere = [...(readDbs.get(region) ?? [])].filter((id) => !written.has(id));
+    if (written.size && elsewhere.length) out.push(`Some ${region} searches read ${names(elsewhere)}, but ${region}'s drivers are saved in ${names([...written])}. Search where the locations are saved.`);
+  }
+  const primaries = new Set([...writeDbs.values()].flatMap((s) => [...s]));
+  if (!p.regions && primaries.size > 1)
+    out.push(`Writes reach ${names([...primaries])}. Send every write to one database, the primary: spreading writes over several needs sharding, which this simulator doesn't model. Extra databases can serve reads.`);
   /** Blocks of this kind, on some request's way, with the outside service somewhere behind them. */
   const before = (kind: DesignNode["kind"], id: string) => {
     const hits = p.requests.flatMap((r) => [...passed.get(r.id)!].filter((x) => byId.get(x)?.kind === kind && pathOf(design, x, r.op).has(id)));
@@ -188,8 +198,8 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   }
   if (p.writesClearCache) {
     // A cache that serves reads keeps its old copy unless every write passes through it.
-    const readCaches = [...new Set(p.requests.filter((r) => r.op === "read").flatMap((r) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "cache")))];
     for (const r of p.requests.filter((x) => x.op === "write")) {
+      const readCaches = [...new Set(p.requests.filter((x) => x.op === "read" && regionOf(x) === regionOf(r)).flatMap((x) => [...passed.get(x.id)!].filter((id) => byId.get(id)?.kind === "cache")))];
       const never = readCaches.filter((id) => !passed.get(r.id)!.has(id));
       const some = readCaches.filter((id) => !never.includes(id) && !alwaysReaches(design, r.id, r.op, (x) => x === id));
       if (never.length) out.push(`${r.label} don't pass through ${names(never)}, so it keeps serving old copies: send them through every cache that serves reads.`);
@@ -209,8 +219,8 @@ function filesProblems(cd: CanvasDesign, p: Problem, passed: Map<string, Set<str
       const n = design.nodes.find((x) => x.id === id)!;
       const name = n.label ?? id;
       const what = r.label.toLowerCase();
-      if (r.files && n.kind === "cdn" && n.keepMs > f.maxKeepMs) out.add(`${name} keeps copies for ${keepLabel(n.keepMs)}, so a changed photo could look old for that long. It must show within ${keepLabel(f.maxKeepMs)}.`);
-      if (r.files && n.kind === "cache") out.add(`${name} keeps its copies until it needs the room, so a changed photo could stay old. A CDN lets each copy go after a set time.`);
+      if (r.files && n.kind === "cdn" && n.keepMs > f.maxKeepMs) out.add(`${name} keeps copies for ${keepLabel(n.keepMs)}, so a changed ${f.what} could look old for that long. It must show within ${keepLabel(f.maxKeepMs)}.`);
+      if (r.files && n.kind === "cache") out.add(`${name} keeps its copies until it needs the room, so a changed ${f.what} could stay old. A CDN lets each copy go after a set time.`);
       if (!r.files && n.kind === "cdn") out.add(`${what[0].toUpperCase()}${what.slice(1)} pass through ${name}, but each page is made for one person, so a copy would show it to someone else.`);
       if (n.kind !== "service") continue;
       for (const c of n.calls ?? []) {
@@ -267,6 +277,8 @@ export interface ScenarioResult {
   byRequest: Record<string, RequestStats>;
   /** Medians over the seeds, summed over the design's queues: messages given up on, and messages still waiting in the last second. */
   queue: { lost: number; waitingAtEnd: number };
+  /** Medians over the seeds: share of requests each outside service had handled by the end, by its id. */
+  delivered: Record<string, number>;
   /** The first seed in full, for the canvas's block stats and the bottleneck. */
   summary: CanvasSummary;
 }
@@ -283,10 +295,17 @@ function requestStats(r: SimResult, id: string): RequestStats {
   return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0, mean: c.ok ? c.latency.mean : 0, whole: c.sent ? (c.ok - (c.partial ?? 0)) / c.sent : 0 };
 }
 
+/** The share of the requests that must reach this outside service which it had handled when the run ended. */
+function deliveredShare(r: SimResult, p: Problem, id: string): number {
+  const from = p.requests.filter((x) => p.mustReach?.[x.id]?.includes(id));
+  const sent = from.reduce((a, x) => a + (r.nodes[x.id]?.totals.arrivals ?? 0), 0);
+  return sent ? Math.min(1, (r.nodes[id]?.totals.completed ?? 0) / sent) : 0;
+}
+
 /** For a problem that doesn't ask for a queue, when the design has one: what goes in must still get done. */
 const ANY_QUEUE: NonNullable<Goals["queue"]> = { what: "Queued requests", maxLost: 0, maxWaitingAtEnd: 50 };
 
-export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }, hasQueue = false, ai?: { largeShare: number; cost: DesignCost }): GoalCheck[] {
+export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, byRequest: Record<string, RequestStats>, queue = { lost: 0, waitingAtEnd: 0 }, hasQueue = false, ai?: { largeShare: number; cost: DesignCost }, delivered: Record<string, number> = {}): GoalCheck[] {
   const g: Goals = { ...p.goals, ...sc.goals, p99Ms: { ...p.goals.p99Ms, ...sc.goals?.p99Ms }, ...(p.goals.queue ? { queue: { ...p.goals.queue, ...sc.goals?.queue } } : {}) };
   const checks: GoalCheck[] = p.requests
     .filter((r) => g.p99Ms[r.id] !== undefined)
@@ -314,6 +333,10 @@ export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, b
     // Each request type has its own check.
   } else if (p.ai) checks.unshift({ label: `${p.requests[0].label} answered`, ok: failed <= g.maxFailed, actual: pct(1 - failed), target: `at least ${pct(1 - g.maxFailed, 0)}` });
   else checks.push({ label: "Failed requests", ok: failed <= g.maxFailed, actual: pct(failed), target: `at most ${pct(g.maxFailed, g.maxFailed < 0.01 ? 1 : 0)}` });
+  for (const o of p.outside ?? []) {
+    const share = g.minDelivered?.[o.id];
+    if (share !== undefined) checks.push({ label: `${o.label} told by the end`, ok: (delivered[o.id] ?? 0) >= share, actual: pct(delivered[o.id] ?? 0), target: `at least ${pct(share, 0)}` });
+  }
   const q = g.queue ?? (hasQueue ? ANY_QUEUE : undefined);
   if (q) {
     checks.push({ label: `${q.what} lost`, ok: queue.lost <= q.maxLost, actual: Math.round(queue.lost).toLocaleString(), target: q.maxLost ? `at most ${q.maxLost.toLocaleString()}` : "none" });
@@ -384,10 +407,11 @@ export async function runScenario(
     lost: median(results.map((r) => queues(r).reduce((a, n) => a + n.totals.deadLettered, 0))),
     waitingAtEnd: median(results.map((r) => queues(r).reduce((a, n) => a + (n.series.queue[n.series.queue.length - 1] ?? 0), 0))),
   };
+  const delivered = Object.fromEntries((p.outside ?? []).map((o) => [o.id, median(results.map((r) => deliveredShare(r, p, o.id)))]));
   const ai = p.goals.maxRunCost !== undefined && monthOf(cd, outsideIds(p), plannedRps(scenarioFor(cd, sc, 1).design.nodes), results.map(summariseCanvas));
-  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai || undefined);
+  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai || undefined, delivered);
   const summary = summariseCanvas(results[0]);
-  return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, summary: { ...summary, errorRate: failed }, ...(ai ? { cost: ai.cost } : {}) };
+  return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, delivered, summary: { ...summary, errorRate: failed }, ...(ai ? { cost: ai.cost } : {}) };
 }
 
 export interface Submission {
