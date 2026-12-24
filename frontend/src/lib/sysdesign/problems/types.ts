@@ -76,6 +76,8 @@ export interface Goals {
   minAnswered?: Record<string, number>;
   /** Least share of each request type answered in full, with no part left out. */
   minWhole?: Record<string, number>;
+  /** Least share of requests that each outside service must have handled by the end of the run, by its id: a slow partner mustn't hold up the others. */
+  minDelivered?: Record<string, number>;
   /** Least share of LLM calls that the large model must answer. */
   minLargeShare?: number;
   /** Dollars a month, usage included, at this scenario's planned traffic. */
@@ -142,6 +144,8 @@ export interface Problem {
   files?: {
     gb: number;
     fileKb: number;
+    /** What a file is, in a word: "photo", "score". */
+    what: string;
     /** A changed file must show within this long. */
     maxKeepMs: number;
     /** Services an answer can do without, by id. */
@@ -164,6 +168,12 @@ export interface Problem {
   waitForSave?: string[];
   /** Request types that must reach these outside services, by request id: sign-ups must send an email. */
   mustReach?: Record<string, string[]>;
+  /**
+   * Data split by region: which region each request type belongs to, by request
+   * id. Each region may have its own primary database, and must read from the
+   * one it writes to.
+   */
+  regions?: Record<string, string>;
   /** The policy a new load balancer starts with. Default: least busy. */
   lbDefault?: "roundRobin" | "random" | "leastOutstanding" | "powerOfTwo";
   /**

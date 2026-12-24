@@ -82,6 +82,81 @@ export function layered(p: Problem, o: { apps: number; cache: boolean; dbs: numb
   return { design, positions: autoLayout(design), faults: {}, roles };
 }
 
+// Designs for the newer problems, shared by their solutions, trade-offs and tests.
+
+/** Notifications: login codes straight to the provider, sale messages through a queue. */
+export const notify = (p: Problem, apps: number, consumers: number): CanvasDesign =>
+  build(
+    [
+      ...usersOf(p, "lb"),
+      lbOf("lb", "Load balancer", ids("app", apps)),
+      ...appsOf(p, apps, [{ to: "db1" }, { to: "sms", on: "read" }, { to: "later", on: "write" }]),
+      dbOf(p, "db1", "Database"),
+      queueOf("later", "Sale queue", "sms", consumers, 5000),
+      ...outsideOf(p),
+    ],
+    { ...appRoles("app", apps), db1: "db" },
+  );
+
+/** Live score: who sends the scores, how long a CDN keeps them, and how many app servers. */
+export const score = (p: Problem, o: { by: "app" | "store" | "cdn" | "cache"; apps?: number; keepMs?: number }): CanvasDesign => {
+  const n = o.apps ?? 1;
+  const app = n > 1 ? "lb" : "app1";
+  return build(
+    [
+      ...usersOf(p, app, { route: { scores: { app, store: "files1", cdn: "cdn1", cache: "cache1" }[o.by] } }),
+      ...(n > 1 ? [lbOf("lb", "Load balancer", ids("app", n))] : []),
+      ...(o.by === "cdn" ? [cdnOf("cdn1", "CDN", "files1", o.keepMs ?? 10_000)] : []),
+      ...(o.by === "cache" ? [cacheOf(p, "cache1", "Score cache", "files1")] : []),
+      filesOf(p, "files1", "File storage"),
+      ...appsOf(p, n, [{ to: "db1" }, ...(o.by === "app" ? [{ to: "files1" }] : [])]),
+      dbOf(p, "db1", "Database"),
+    ],
+    { ...appRoles("app", n), db1: "db" },
+  );
+};
+
+/** Webhooks: a queue for each partner. */
+export const hooks = (p: Problem, apps: number, consumers: number, capacity = 3000): CanvasDesign =>
+  build(
+    [
+      ...usersOf(p, "lb"),
+      lbOf("lb", "Load balancer", ids("app", apps)),
+      ...appsOf(p, apps, [{ to: "db1" }, ...p.outside!.map((o) => ({ to: `${o.id}Q` }))]),
+      dbOf(p, "db1", "Database"),
+      ...p.outside!.map((o) => queueOf(`${o.id}Q`, o.label.replace("partner", "queue"), o.id, consumers, capacity)),
+      ...outsideOf(p),
+    ],
+    { ...appRoles("app", apps), db1: "db" },
+  );
+
+/** Webhooks: one queue, whose sender calls every partner for each message. */
+export const oneHook = (p: Problem, apps: number, consumers: number, o: { parallel?: boolean; call?: Partial<CallSpec> } = {}): CanvasDesign =>
+  build(
+    [
+      ...usersOf(p, "lb"),
+      lbOf("lb", "Load balancer", ids("app", apps)),
+      ...appsOf(p, apps, [{ to: "db1" }, { to: "allQ" }]),
+      dbOf(p, "db1", "Database"),
+      queueOf("allQ", "Partner queue", "send1", consumers, 5000),
+      ...appsOf(p, 1, p.outside!.map((x) => ({ to: x.id, ...o.call })), { prefix: "send", label: "Sender", parallel: o.parallel }),
+      ...outsideOf(p),
+    ],
+    { ...appRoles("app", apps), send1: "app", db1: "db" },
+  );
+
+/** Driver locations: each half of the city with its own app servers and database, and whatever sits in front of the database. */
+export const cells = (p: Problem, apps: number, retries: number, front: (half: string, db: string) => { calls: CallSpec[]; nodes: DesignNode[] } = (_, db) => ({ calls: [{ to: db }], nodes: [] })): CanvasDesign => {
+  const halves = [["north", "North"], ["south", "South"]].map(([id, name]) => ({ id, name, db: `${id}Db`, ...front(id, `${id}Db`) }));
+  return build(
+    [
+      ...usersOf(p, "", { retries, route: { northLoc: "northLb", northNear: "northLb", southLoc: "southLb", southNear: "southLb" } }),
+      ...halves.flatMap((h) => [lbOf(`${h.id}Lb`, `${h.name} load balancer`, ids(h.id, apps), "roundRobin"), ...appsOf(p, apps, h.calls, { prefix: h.id, label: `${h.name} server` }), ...h.nodes, dbOf(p, h.db, `${h.name} database`)]),
+    ],
+    Object.fromEntries(halves.flatMap((h) => [...ids(h.id, apps).map((id) => [id, "app" as const]), [h.db, "db" as const]])),
+  );
+};
+
 const urlShortener: Problem = {
   id: "url-shortener",
   title: "URL shortener",
@@ -926,7 +1001,7 @@ const photoSharing: Problem = {
   machines: { appServer: { workers: 8, ms: 20 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
   outside: [{ id: "suggest", label: "Suggestions", workers: 16, ms: 30, note: "another team's service that picks what to show next. A page still works without it" }],
   mustReach: { pages: ["suggest"] },
-  files: { gb: 500, fileKb: 200, maxKeepMs: 3_600_000, optional: ["suggest"] },
+  files: { gb: 500, fileKb: 200, what: "photo", maxKeepMs: 3_600_000, optional: ["suggest"] },
   goals: { p99Ms: {}, meanMs: { photos: 60 }, maxFailed: 0.01, minAnswered: { photos: 0.99, pages: 0.99 }, minWhole: { pages: 0.95 }, maxRunCost: 2900 },
   budget: {},
   scenarios: [
@@ -991,6 +1066,306 @@ const photoSharing: Problem = {
   },
 };
 
-export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch, supportChatbot, photoSharing];
+const SALE = [{ atMs: 8000, rps: 700 }, { atMs: 12_000, rps: 100 }];
+
+const notifications: Problem = {
+  id: "notifications",
+  title: "Notifications",
+  difficulty: "easy",
+  brief:
+    "A shop sends two kinds of text message through one message provider. Someone logging in waits for their code. A sale message can arrive a little later. When a big sale starts, thousands of sale messages go out at once, and login codes must not get stuck behind them. A login code only looks up a phone number, so it counts as a read. A sale message is saved first, so it counts as a write.",
+  facts: [
+    ["Login codes", "40/s"],
+    ["Sale messages", "100/s, and 700/s when a sale starts"],
+    ["Message provider", "40 at once, about 100 ms each"],
+    ["Budget", "$700 a month"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. The provider's price for each message isn't counted, because it's the same for every design.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [
+    { id: "codes", label: "Login codes", rps: 40, op: "read", timeoutMs: 5000, keys: { count: 100_000, skew: 0 }, note: "people waiting to log in" },
+    { id: "sale", label: "Sale messages", rps: 100, op: "write", timeoutMs: 5000, keys: { count: 100_000, skew: 0 }, note: "news about offers" },
+  ],
+  outside: [{ id: "sms", label: "Message provider", workers: 40, ms: 100, note: "a company you pay to send text messages" }],
+  mustReach: { codes: ["sms"], sale: ["sms"] },
+  waitForSave: ["sale"],
+  machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 16, ms: 5 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { codes: 700, sale: 300 }, maxFailed: 0.001, queue: { what: "Messages", maxLost: 0, maxWaitingAtEnd: 50 } },
+  budget: { monthly: 700 },
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "40 login codes and 100 sale messages a second." },
+    { id: "sale", name: "The sale starts", hidden: false, what: "Sale messages jump to 700 a second from 8 s to 12 s.", traffic: { sale: { steps: SALE } } },
+    { id: "slow", name: "The provider slows down", hidden: true, what: "The message provider is 2× slower from 8 s to 13 s. The slowest login codes may take up to 1 s here.", faults: [{ kind: "slow", target: "outside", node: "sms", which: "all", atMs: 8000, untilMs: 13_000, factor: 2 }], goals: { p99Ms: { codes: 1000 } } },
+    { id: "logins", name: "Everyone logs in for the sale", hidden: true, what: "Login codes double to 80 a second, and sale messages jump to 700 a second from 8 s to 12 s.", traffic: { codes: { rps: 80 }, sale: { steps: SALE } } },
+  ],
+  hints: [
+    "Run the sale and look at the login codes. What are they standing in line behind?",
+    "A sale message can wait. Put sale messages (writes) on a queue, and send login codes (reads) straight to the provider.",
+    "The queue's consumers share the provider's 40 places with login codes. Leave some places free, but keep enough consumers to finish the sale messages before the run ends.",
+  ],
+  reference: () => notify(notifications, 2, 28),
+  lesson:
+    "When urgent and ordinary work share something with limited room, give the ordinary work a queue and limit how much of it runs at once. The number of consumers is that limit: too many and the urgent work waits, too few and the ordinary work never finishes.",
+  editorial: {
+    approach:
+      "Sale messages are saved and put on a queue. Login codes skip the queue and go straight to the provider. The queue has 28 consumers, so sale messages can never take more than 28 of the provider's 40 places, however many are waiting. The other 12 are always there for login codes.",
+    numbers: [
+      ["The provider's room", "40 at once ÷ 100 ms each = 400 messages a second. When the sale starts, 740 a second arrive."],
+      ["Sending everything directly", "In the simulator about 1 in 6 login codes failed when the sale started, and the average code that arrived took about 1.4 s."],
+      ["Room for login codes", "40 codes a second × 100 ms = about 4 places in use, and 8 when logins double. 28 consumers leave 12."],
+      ["Clearing the sale", "The jump sends 2,800 messages in 4 s. 28 consumers send about 280 a second, so about 1,700 are left waiting. After that 100 a second still arrive, so the line shrinks by about 180 a second and is empty about 9 s later."],
+    ],
+    design: [
+      "Users → a load balancer → two app servers.",
+      "Each app server asks the database first. Then login codes (reads) go straight to the provider, and sale messages (writes) go to the queue.",
+      "The queue has 28 consumers and room for 5,000 messages, and sends to the same provider.",
+    ],
+    scenarios: {
+      slow: "The provider is 2× slower for 5 s. Login codes get slower with it, but don't have to wait behind sale messages.",
+      logins: "Login codes double during the sale. It tests that enough of the provider's places are left free, and that one app server isn't doing all the waiting.",
+    },
+    mistakes: [
+      "Sending both kinds straight to the provider: sale messages fill its line, and login codes wait at the back.",
+      "Putting both kinds on one queue: a login code then waits behind every sale message that came first.",
+      "200 consumers: the queue no longer holds anything back. The line just moves to the provider, and login codes stand in it.",
+      "16 consumers: login codes are quick, but about 1,200 sale messages are still waiting when the run ends.",
+    ],
+    beyond: [
+      "Many providers sell separate lanes, or you can use a second provider just for login codes. Then a sale can't touch them at all.",
+      "Real systems also limit how many messages one person gets, and let people turn sale messages off.",
+      "A queue may deliver a message twice. Give each one an ID, so that nobody gets the same sale message two times.",
+      "A login code that arrives after five minutes is useless. Give it a time limit and drop it, rather than send it late.",
+    ],
+  },
+};
+
+const WICKET = [{ atMs: 10_000, rps: 1600 }, { atMs: 15_000, rps: 400 }];
+
+const liveScore: Problem = {
+  id: "live-score",
+  title: "Live cricket score",
+  difficulty: "medium",
+  brief:
+    "Fans keep checking the score of a few matches, and when a wicket falls four times as many check at once. A small job already writes each match's score to file storage as a tiny file. Fans accept a score that is up to 10 seconds old. They also post comments, which must be saved in a database.",
+  facts: [
+    ["Score checks", "400/s, and 1,600/s at a wicket"],
+    ["Comments", "40/s"],
+    ["Each score file", "5 KB"],
+    ["Budget", "$2,700 a month"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser: real matches draw far more. Prices are example prices based on AWS. Answer times, about 20 ms from a CDN and 100 ms from file storage, are example numbers.",
+  concepts: [{ key: "caching", label: "Caching" }],
+  requests: [
+    { id: "scores", label: "Score checks", rps: 400, op: "read", timeoutMs: 2000, keys: { count: 50, skew: 1 }, note: "fans checking 50 matches", files: true },
+    { id: "comments", label: "Comments", rps: 40, op: "write", timeoutMs: 2000, keys: { count: 100_000, skew: 0 }, note: "fans posting comments" },
+  ],
+  waitForSave: ["comments"],
+  machines: { appServer: { workers: 8, ms: 10 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
+  files: { gb: 1, fileKb: 5, what: "score", maxKeepMs: 10_000, optional: [] },
+  goals: { p99Ms: {}, meanMs: { scores: 40, comments: 100 }, maxFailed: 0.01, minAnswered: { scores: 0.99, comments: 0.99 }, maxRunCost: 2700 },
+  budget: {},
+  scenarios: [
+    { id: "normal", name: "A quiet over", hidden: false, what: "400 score checks and 40 comments a second." },
+    { id: "wicket", name: "A wicket falls", hidden: false, what: "Score checks jump from 400 to 1,600 a second from 10 s to 15 s.", traffic: { scores: { steps: WICKET } } },
+    { id: "both", name: "Everyone has an opinion", hidden: true, what: "At the wicket, comments jump from 40 to 240 a second too.", traffic: { scores: { steps: WICKET }, comments: { steps: [{ atMs: 10_000, rps: 240 }, { atMs: 15_000, rps: 40 }] } } },
+    { id: "slowdb", name: "The database slows down", hidden: true, what: "The database is 5× slower from 10 s to 15 s, while a wicket falls. Scores must not notice.", traffic: { scores: { steps: WICKET } }, faults: [{ kind: "slow", target: "db", which: "all", atMs: 10_000, untilMs: 15_000, factor: 5 }] },
+  ],
+  hints: [
+    "Every fan of a match gets the same score. How many times does the same answer need to be made?",
+    "Put a CDN in front of file storage and send score checks to it. Comments go to an app server and a database.",
+    "Click the CDN. How long may it keep a copy, if a score may be at most 10 seconds old?",
+  ],
+  reference: () => score(liveScore, { by: "cdn" }),
+  lesson:
+    "Ask how old an answer may be before you ask how to make it fast. Allowing 10 seconds means one copy can serve thousands of fans. And the more often something is asked for, the shorter you can keep a copy and still have it ready.",
+  editorial: {
+    approach:
+      "The score is the same for everyone, so it goes to a CDN that keeps each copy for 10 seconds. Only the first fan after that waits for file storage. Four times the fans then means almost no extra work behind the CDN. Comments are different: each one is new and must be saved, so they go through an app server to the database.",
+    numbers: [
+      ["Through your own servers", "Reading a file takes about 100 ms and the server's own work 10 ms, so each check holds a worker for about 110 ms. 1,600 a second would need about 176 workers: 22 servers."],
+      ["With the CDN", "50 matches × one fetch every 10 s is about 5 fetches a second from file storage at most, however many fans there are. The average check took about 23 ms in the simulator."],
+      ["10 seconds or 1 hour", "An hour gives about 21 ms instead of 23. That saves almost nothing here, and the score could be an hour old."],
+      ["The bill", "The run with the wicket averages about 600 checks a second. Kept up all month, that is about 1.6 billion. A CDN charges about $1 for a million requests ($1,580) and $0.085 for each GB ($670)."],
+    ],
+    design: [
+      "Score checks → a CDN that keeps copies for 10 seconds → file storage.",
+      "Comments → one app server → the database.",
+      "The two share nothing, so a busy or slow comment section can't stop the score.",
+    ],
+    scenarios: {
+      both: "Comments jump at the same moment as score checks. It tests that one doesn't take the other's workers.",
+      slowdb: "The database is 5× slower for 5 s during a wicket. Comments slow down a little; scores must not.",
+    },
+    mistakes: [
+      "Sending score checks through app servers: even four servers answered only about 1 in 20 in the simulator.",
+      "Sending them straight to file storage: nothing fails, and it's cheaper, but every check takes about 100 ms.",
+      "A CDN that keeps copies for an hour: 2 ms faster, and the score can be an hour old.",
+      "An ordinary cache in front of file storage: it keeps a copy until it needs the room, so the score might never change.",
+    ],
+    beyond: [
+      "When a copy runs out, many fans can ask for it in the same instant. Good CDNs send one request on and let the others wait for it (request collapsing).",
+      "Instead of fans asking again and again, a server can push each new score over an open connection. It is fresher, but every fan then holds a connection.",
+      "The app can hide the delay: show \"updated 6 seconds ago\", so that nobody thinks the page is broken.",
+      "A score for a bet is different. Ten seconds is far too old when money depends on it.",
+    ],
+  },
+};
+
+const PARTNERS = ["stock", "accounts", "delivery"];
+
+const webhooks: Problem = {
+  id: "webhook-delivery",
+  title: "Webhook delivery",
+  difficulty: "medium",
+  brief:
+    "Each time an order is placed, three partner companies must be told: Stock, Accounts and Delivery. You tell each one by calling their server (a webhook). You don't run those servers. One day Accounts becomes very slow. Buyers shouldn't notice, and Stock and Delivery must still hear about every order on time.",
+  facts: [
+    ["Orders", "80/s, and 300/s in a rush"],
+    ["Each partner", "40 calls at once, about 80 ms each"],
+    ["Messages lost", "none allowed"],
+    ["Budget", "$900 a month"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Partners' answer times are example numbers. Queues charge for each message, which isn't counted in this budget.",
+  concepts: [{ key: "loadBalancing", label: "Load balancing" }],
+  requests: [{ id: "orders", label: "Orders", rps: 80, op: "write", timeoutMs: 2000, keys: { count: 100_000, skew: 0 }, note: "people buying something" }],
+  outside: [
+    { id: "stock", label: "Stock partner", workers: 40, ms: 80, note: "keeps count of what is left" },
+    { id: "accounts", label: "Accounts partner", workers: 40, ms: 80, note: "keeps the books, and sometimes gets very slow" },
+    { id: "delivery", label: "Delivery partner", workers: 40, ms: 80, note: "sends out the parcel" },
+  ],
+  mustReach: { orders: PARTNERS },
+  waitForSave: ["orders"],
+  machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 16, ms: 5 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { orders: 200 }, maxFailed: 0.001, queue: { what: "Messages", maxLost: 0, maxWaitingAtEnd: 50 } },
+  budget: { monthly: 900 },
+  scenarios: [
+    { id: "normal", name: "A normal hour", hidden: false, what: "80 orders a second." },
+    { id: "slow", name: "Accounts slows down", hidden: false, what: "Accounts is 20× slower from 8 s to 14 s, then recovers. Every message must get through.", faults: [{ kind: "slow", target: "outside", node: "accounts", which: "all", atMs: 8000, untilMs: 14_000, factor: 20 }] },
+    { id: "stuck", name: "Accounts stays slow", hidden: true, what: "Accounts is 20× slower from 8 s until the end. Its messages may wait, but Stock and Delivery must hear about every order.", faults: [{ kind: "slow", target: "outside", node: "accounts", which: "all", atMs: 8000, untilMs: 30_000, factor: 20 }], goals: { queue: { what: "Messages", maxLost: 0, maxWaitingAtEnd: 5000 }, minDelivered: { stock: 0.98, delivery: 0.98 } } },
+    { id: "rush", name: "A rush of orders", hidden: true, what: "Orders jump to 300 a second from 8 s to 13 s.", traffic: { orders: { steps: [{ atMs: 8000, rps: 300 }, { atMs: 13_000, rps: 80 }] } } },
+  ],
+  hints: [
+    "The buyer doesn't need to wait for three other companies. What must be finished before you say “order placed”?",
+    "With one queue for everyone, a message is only finished when all three partners have answered. What happens to the rest when one of them is slow?",
+    "Give each partner its own queue. Then a slow partner fills only its own. Check that each has enough consumers to catch up, and enough room.",
+  ],
+  reference: () => hooks(webhooks, 2, 16),
+  lesson:
+    "Don't let one slow receiver decide how fast everyone else is served. A queue for each receiver keeps its trouble to itself: the others carry on, and the slow one's messages wait safely until it recovers.",
+  editorial: {
+    approach:
+      "The order is saved, then one message goes on each of three queues, and the buyer gets an answer. Each queue has its own consumers and calls one partner. When Accounts slows down, only the Accounts queue grows.",
+    numbers: [
+      ["Calling partners directly", "Three calls one after another add about 240 ms, and the slowest 1% of orders took about 700 ms in the simulator. The limit is 200 ms."],
+      ["Consumers needed", "80 orders a second × 80 ms = about 7 consumers busy for each partner. 16 can send about 200 a second."],
+      ["The slowdown", "At 1.6 s a call, 16 consumers send about 10 a second, so about 70 a second pile up: about 420 after 6 s. Afterwards the line shrinks by about 120 a second and is empty in about 4 s."],
+      ["Room in the queue", "If Accounts never recovers, about 1,450 messages were waiting at the end of the run. A queue for 1,000 would have been full, and orders would have failed."],
+    ],
+    design: [
+      "Users → a load balancer → two app servers.",
+      "Each app server saves the order in the database, then puts a message on each of the three queues.",
+      "Each queue has 16 consumers and room for 3,000 messages, and calls its own partner.",
+    ],
+    scenarios: {
+      stuck: "Accounts never recovers during the run. It tests that Stock and Delivery still hear about every order, and that the Accounts queue has room for what waits.",
+      rush: "Orders jump to 300 a second for 5 s. All three queues must catch up before the run ends.",
+    },
+    mistakes: [
+      "Calling the partners before answering the buyer: every order waits for three other companies, and when one is slow, orders fail.",
+      "One queue and one sender for all partners: when Accounts is slow, each message holds its place until Accounts answers, so Stock and Delivery hear late too.",
+      "The same, but with a time limit on each call: a message that Accounts didn't answer is sent again to all three, and after three tries it is lost.",
+      "8 consumers for each partner: fine on a normal day, but they can't catch up after a slowdown.",
+      "A queue with room for 1,000: it fills up while Accounts is slow, and then orders fail.",
+    ],
+    beyond: [
+      "Partners must expect the same message twice, because a reply can get lost. Send an ID with each one, so that they can ignore a repeat.",
+      "Messages can arrive out of order after a retry. Send the time of the event too, or let the partner ask you for the latest state.",
+      "Sign each message, so that the partner can check it really came from you.",
+      "Don't try forever. Wait longer between tries, and after a day or so stop, tell the partner, and let them ask for what they missed.",
+      "With thousands of partners you can't give each its own queue by hand. Real systems share queues and move a slow partner to a separate one.",
+    ],
+  },
+};
+
+const REGIONS = [["north", "North"], ["south", "South"]] as const;
+
+const driverLocations: Problem = {
+  id: "driver-locations",
+  title: "Driver locations",
+  difficulty: "hard",
+  brief:
+    "Every driver's phone sends its location again and again, and riders search for drivers near them. A search must use the latest locations, because a car that was here a minute ago is no use. In the evening that is too much work for one database. The city has two halves, North and South, and a rider only needs drivers from their own half.",
+  facts: [
+    ["Locations", "500/s in each half"],
+    ["Searches", "150/s in each half"],
+    ["One database", "about 1,070 requests a second"],
+    ["Budget", "$1,300 a month"],
+  ],
+  scaleNote: "Scaled down so the simulator runs in your browser. Real apps have far more drivers and split a map into many more parts, for the same reason.",
+  concepts: [
+    { key: "consistentHashing", label: "Consistent hashing" },
+    { key: "loadBalancing", label: "Load balancing" },
+  ],
+  requests: REGIONS.flatMap(([id, name]): Problem["requests"] => [
+    { id: `${id}Loc`, label: `${name} locations`, rps: 500, op: "write", timeoutMs: 2000, keys: { count: 5000, skew: 0 }, note: "drivers' phones saying where they are" },
+    { id: `${id}Near`, label: `${name} searches`, rps: 150, op: "read", timeoutMs: 2000, keys: { count: 5000, skew: 0 }, note: "riders looking for a driver" },
+  ]),
+  regions: { northLoc: "North", northNear: "North", southLoc: "South", southNear: "South" },
+  waitForSave: ["northLoc", "southLoc"],
+  writesClearCache: true,
+  lbDefault: "roundRobin",
+  machines: { appServer: { workers: 16, ms: 5 }, database: { workers: 16, ms: 15 }, cache: { capacity: 1000 } },
+  goals: { p99Ms: { northLoc: 200, northNear: 150, southLoc: 200, southNear: 150 }, maxFailed: 0.001 },
+  budget: { monthly: 1300 },
+  scenarios: [
+    { id: "normal", name: "A quiet afternoon", hidden: false, what: "Half the evening's traffic: 250 locations and 75 searches a second in each half.", traffic: { northLoc: { rps: 250 }, northNear: { rps: 75 }, southLoc: { rps: 250 }, southNear: { rps: 75 } } },
+    { id: "evening", name: "The evening rush", hidden: false, what: "500 locations and 150 searches a second in each half." },
+    { id: "stadium", name: "A match ends in the North", hidden: true, what: "Searches in the North jump from 150 to 400 a second from 10 s to 15 s.", traffic: { northNear: { steps: [{ atMs: 10_000, rps: 400 }, { atMs: 15_000, rps: 150 }] } } },
+    { id: "crash", name: "An app server crashes", hidden: true, what: "One app server is down from 10 s to 20 s. Health checks take 3 s to notice.", faults: [{ kind: "crash", target: "app", which: "one", atMs: 10_000, untilMs: 20_000 }], goals: { maxFailed: 0.02 } },
+  ],
+  hints: [
+    "Run the evening rush. Add up every location and search in both halves. Can one database do that?",
+    "A second database can't just share the work: a search must read the one the driver's location was saved in. How could you decide which driver goes where?",
+    "Give each half of the city its own load balancer, app servers and database. Then plan for a crashed app server: how many does each half need, and what should a phone do when a request fails?",
+  ],
+  reference: () => cells(driverLocations, 2, 1),
+  lesson:
+    "When there is too much writing for one database, split the data so that each part has its own. Choose a split that keeps together what is asked for together: here, a rider and the drivers near them. A bonus is that trouble in one half stays in that half.",
+  editorial: {
+    approach:
+      "Locations are nearly all writes, and every search needs the newest ones, so neither a cache nor a read copy helps much. Instead the city is split. North has its own app servers and database, and so does South. Each database sees half the work, and a search still finds every driver in its half, up to date.",
+    numbers: [
+      ["One database", "16 requests at once ÷ 15 ms = about 1,070 a second. The evening needs 2 × (500 + 150) = 1,300. In the simulator about 3 in 4 requests failed."],
+      ["One half", "650 a second is about 61% of a database. When the match ends it is 900 a second, about 84%."],
+      ["App servers", "Each request holds a worker for about 20 ms, so one server with 16 handles about 780 a second. That is enough for a normal evening, but not for the 900 when a match ends. So each half needs two."],
+      ["The crash", "Until the health check notices, half of North's requests fail at first. With one retry, about 3% of North's failed over the whole run, and none of South's."],
+    ],
+    design: [
+      "North's locations and searches → North's load balancer → two app servers → North's database.",
+      "The same again for South. Nothing is shared.",
+      "Every phone tries once more when a request fails, and the load balancers take turns, so that the second try lands on the other server.",
+    ],
+    scenarios: {
+      stadium: "Searches in the North more than double for 5 s. It tests that each half has some room to spare.",
+      crash: "One app server is down for 10 s. It tests a second server in each half, and a retry.",
+    },
+    mistakes: [
+      "One database for the whole city: fine in the afternoon, and overwhelmed every evening.",
+      "Two databases behind one load balancer: each location is saved in one or the other, so a search finds only about half the drivers.",
+      "A cache for searches that locations don't pass through: riders see cars where they used to be.",
+      "A queue in front of the database for locations: the line hides the problem for a while, and riders see old locations while it waits.",
+      "One app server in each half: when a match ends, or a server crashes, that half is in trouble.",
+    ],
+    beyond: [
+      "Real systems use many small areas, not two halves, and look up which database holds each one. Uber, for example, has published H3, which divides the map into hexagons.",
+      "A rider near the border needs drivers from both sides, so a real search asks the neighbouring areas too.",
+      "Areas aren't equally busy. A stadium may need a database of its own for one evening, so parts must be easy to move.",
+      "The latest location is often kept only in memory. If it is lost, the driver's phone sends a new one a few seconds later. The history can be saved separately, and more slowly.",
+      "Here each half also has its own app servers. In many real systems the app servers are shared, and pick the right database for each request.",
+    ],
+  },
+};
+
+export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch, supportChatbot, photoSharing, notifications, liveScore, webhooks, driverLocations];
 
 export const problemById = (id: string | null | undefined): Problem | undefined => PROBLEMS.find((p) => p.id === id);

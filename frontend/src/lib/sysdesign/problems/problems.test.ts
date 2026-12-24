@@ -5,7 +5,7 @@ import type { CallSpec, Design, DesignNode, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
 import type { CanvasDesign } from "../canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemCost, problemLocks, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
-import { appsOf, build, cacheOf, cdnOf, dbOf, filesOf, layered, lbOf, llmOf, outsideOf, PROBLEMS, problemById, queueOf, SUGGEST, usersOf, vectorOf } from "./problems";
+import { appsOf, build, cacheOf, cdnOf, cells, dbOf, filesOf, hooks, layered, lbOf, llmOf, notify, oneHook, outsideOf, PROBLEMS, problemById, queueOf, score, SUGGEST, usersOf, vectorOf } from "./problems";
 import { TRADEOFFS } from "./tradeoffs";
 import type { Problem } from "./types";
 
@@ -161,6 +161,46 @@ TRAPS["support-chatbot"] = [
   { name: "chats put in a queue", design: (p) => build([...usersOf(p, "q"), queueOf("q", "Queue", "app1", 64, 1000), ...appsOf(p, 1, [{ to: "docs" }, { to: "llm1" }]), vectorOf(p, "docs", "Document search"), llmOf(p, "llm1", "LLM API", "large")], apps(1)), fails: [], structure: "Some chats wait in Queue" },
 ];
 
+TRAPS["notifications"] = [
+  { name: "both kinds sent directly", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "sms" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["normal", "sale", "logins"] },
+  { name: "both kinds on one queue", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "q" }]), dbOf(p, "db1", "Database"), queueOf("q", "Queue", "sms", 40, 5000), ...outsideOf(p)], apps(2, { db1: "db" })), fails: [], structure: "Some login codes wait in Queue" },
+  { name: "200 consumers", design: (p) => notify(p, 2, 200), fails: ["sale", "logins"] },
+  { name: "16 consumers", design: (p) => notify(p, 2, 16), fails: ["sale"] },
+  { name: "one app server", design: (p) => notify(p, 1, 28), fails: ["logins"] },
+];
+
+TRAPS["live-score"] = [
+  { name: "scores through four app servers", design: (p) => score(p, { by: "app", apps: 4 }), fails: ["normal", "wicket"] },
+  { name: "scores straight from file storage", design: (p) => score(p, { by: "store" }), fails: ["normal", "wicket"] },
+  { name: "copies kept for an hour", design: (p) => score(p, { by: "cdn", keepMs: 3_600_000 }), fails: [], structure: "a changed score could look old" },
+  { name: "a cache that never lets go", design: (p) => score(p, { by: "cache" }), fails: [], structure: "a changed score could stay old" },
+];
+
+TRAPS["webhook-delivery"] = [
+  { name: "partners called before the answer", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, ...p.outside!.map((o) => ({ to: o.id }))]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(2, { db1: "db" })), fails: ["normal", "slow"] },
+  { name: "one queue, partners called in turn", design: (p) => oneHook(p, 2, 16), fails: ["slow", "stuck"] },
+  { name: "one queue, partners called together", design: (p) => oneHook(p, 2, 16, { parallel: true }), fails: ["slow", "stuck", "rush"] },
+  { name: "one queue with a big line of consumers", design: (p) => oneHook(p, 2, 64, { parallel: true }), fails: ["stuck"] },
+  { name: "one queue with a time limit on each call", design: (p) => oneHook(p, 2, 16, { parallel: true, call: { timeoutMs: 300 } }), fails: ["stuck"] },
+  { name: "8 consumers for each partner", design: (p) => hooks(p, 2, 8), fails: ["slow", "rush"] },
+  { name: "queues with room for 1,000", design: (p) => hooks(p, 2, 16, 1000), fails: ["stuck"] },
+  { name: "Accounts left out", design: (p) => build([...front(p, 2), ...appsOf(p, 2, [{ to: "db1" }, { to: "q1" }, { to: "q3" }]), dbOf(p, "db1", "Database"), queueOf("q1", "Q1", "stock", 16, 3000), queueOf("q3", "Q3", "delivery", 16, 3000), ...outsideOf(p)], apps(2, { db1: "db" })), fails: [], structure: "never reach Accounts partner" },
+];
+
+const cityWide = (p: Problem, n: number, dbs: number, calls: CallSpec[], rest: DesignNode[] = []) =>
+  build([...usersOf(p, "lb", { retries: 1 }), lbOf("lb", "Load balancer", ids("app", n), "roundRobin"), ...appsOf(p, n, calls), ...ids("db", dbs).map((id, i) => dbOf(p, id, `Database ${i + 1}`)), ...rest], apps(n, Object.fromEntries(ids("db", dbs).map((id) => [id, "db" as const]))));
+const dbBalancer = lbOf("dblb", "Database balancer", ["db1", "db2"]);
+
+TRAPS["driver-locations"] = [
+  { name: "one database for the city", design: (p) => cityWide(p, 4, 1, [{ to: "db1" }]), fails: ["evening", "stadium"] },
+  { name: "two databases sharing all the work", design: (p) => cityWide(p, 4, 2, [{ to: "dblb" }], [dbBalancer]), fails: [], structure: "each has only some of the drivers" },
+  { name: "searches on a database without the locations", design: (p) => cityWide(p, 4, 2, [{ to: "db1", on: "write" }, { to: "db2", on: "read" }]), fails: [], structure: "Search where the locations are saved" },
+  { name: "a search cache that locations skip", design: (p) => cells(p, 2, 1, (id, db) => ({ calls: [{ to: `${id}Cache`, on: "read" }, { to: db, on: "write" }], nodes: [cacheOf(p, `${id}Cache`, `${id} cache`, db)] })), fails: [], structure: "keeps serving old copies" },
+  { name: "locations through a queue", design: (p) => cells(p, 2, 1, (id, db) => ({ calls: [{ to: db, on: "read" }, { to: `${id}Q`, on: "write" }], nodes: [queueOf(`${id}Q`, `${id} queue`, db, 16, 5000)] })), fails: [], structure: "locations wait in north queue" },
+  { name: "one app server in each half", design: (p) => cells(p, 1, 1), fails: ["stadium", "crash"] },
+  { name: "no retry", design: (p) => cells(p, 2, 0), fails: ["crash"] },
+];
+
 /** Other designs a worked solution says pass: each must be accepted too. */
 const ALSO_ACCEPTED: Record<string, { name: string; design: (p: Problem) => CanvasDesign }[]> = {
   "photo-sharing": [
@@ -171,6 +211,9 @@ const ALSO_ACCEPTED: Record<string, { name: string; design: (p: Problem) => Canv
   "support-chatbot": [
     { name: "calls split evenly between the models, with three retries", design: (p) => chat(p, "c", [answers(p, "mlb"), lbOf("mlb", "Model balancer", ["llm1", "llm2"], "roundRobin"), llmOf(p, "llm1", "LLM API", "large"), llmOf(p, "llm2", "Small LLM", "small")], 1, { retry: { max: 3, baseMs: 50, capMs: 1000, jitter: true } }) },
   ],
+  notifications: [{ name: "24 consumers", design: (p) => notify(p, 2, 24) }, { name: "32 consumers", design: (p) => notify(p, 2, 32) }],
+  "webhook-delivery": [{ name: "32 consumers for each partner", design: (p) => hooks(p, 2, 32) }],
+  "driver-locations": [{ name: "search caches that every location clears", design: (p) => cells(p, 2, 1, (id, db) => ({ calls: [{ to: `${id}Cache` }], nodes: [cacheOf(p, `${id}Cache`, `${id} cache`, db)] })) }],
   "tatkal-booking": [{ name: "a limit of 50", design: (p) => tatkal(p, 3, 50) }],
 };
 
@@ -428,12 +471,12 @@ describe("money budgets", () => {
   }, 60_000);
 
   it("leave room for every design that fitted the old machine limits", () => {
-    // [problem, app servers, databases, caches, load balancers]: the dearest mix that passed before.
+    // [problem, app servers, databases, caches, load balancers]: the dearest mix that passed before. Problems made since never had machine limits.
     const old: [string, number, number, number, number][] = [
       ["url-shortener", 4, 1, 1, 1], ["product-catalogue", 5, 1, 1, 1], ["signup-emails", 3, 1, 0, 1], ["login-sessions", 2, 2, 2, 3], ["search-autocomplete", 4, 1, 1, 1],
       ["product-page", 4, 1, 1, 1], ["flash-sale-orders", 2, 1, 0, 1], ["food-delivery", 3, 1, 0, 2], ["tatkal-booking", 3, 1, 0, 1], ["payment-switch", 3, 1, 0, 1],
     ];
-    expect(old.map((o) => o[0])).toEqual(PROBLEMS.filter((x) => x.budget.monthly).map((x) => x.id));
+    expect(old.map((o) => o[0])).toEqual(PROBLEMS.slice(0, 10).map((x) => x.id));
     for (const [id, a, d, c, l] of old) {
       const q = problemById(id)!;
       const nodes = [...appsOf(q, a, []), ...ids("db", d).map((x) => dbOf(q, x, x)), ...ids("c", c).map((x) => cacheOf(q, x, x, "db1")), ...ids("lb", l).map((x) => lbOf(x, x, ["app1"]))];
