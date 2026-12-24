@@ -57,8 +57,9 @@ import { buildWalkSteps } from "../sysdesign/caching";
 import { buildLbWalk, POLICY_ORDER } from "../sysdesign/loadBalancing";
 import { buildUpiWalk, SCENARIOS } from "../sysdesign/upi";
 import { buildChWalk } from "../sysdesign/consistentHashing";
-import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor, whatsappGuide, whatsappGuideStepFor, youtubeGuide, youtubeGuideStepFor } from "./systemDesignGuides";
+import { cachingGuide, cachingGuideStepFor, consistentHashingGuide, consistentHashingGuideStepFor, loadBalancingGuide, loadBalancingGuideStepFor, upiGuide, upiGuideStepFor, whatsappGuide, whatsappGuideStepFor, googleDocsGuide, googleDocsGuideStepFor, youtubeGuide, youtubeGuideStepFor } from "./systemDesignGuides";
 import { buildChatWalk, SCENARIOS as CHAT_SCENARIOS } from "../sysdesign/whatsapp";
+import { buildDocsWalk, SCENARIOS as DOCS_SCENARIOS } from "../sysdesign/googleDocs";
 import { buildVideoWalk, SCENARIOS as VIDEO_SCENARIOS } from "../sysdesign/youtube";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
@@ -333,6 +334,15 @@ const cases: [string, GuideCase][] = [
       // The fourteen-hop walk, and each failure: the first hop, then what happens.
       runs: [run(buildVideoWalk(), youtubeGuideStepFor), ...VIDEO_SCENARIOS.map((s) => run([...buildVideoWalk().slice(0, 1), ...s.handling], youtubeGuideStepFor))],
       finalStages: ["stream", "store", "publish", "count"],
+    },
+  ],
+  [
+    "google docs",
+    {
+      guide: googleDocsGuide,
+      // The seven-step example, moved and not, and each failure: the first step, then what happens.
+      runs: [run(buildDocsWalk(), googleDocsGuideStepFor), run(buildDocsWalk(false), googleDocsGuideStepFor), ...DOCS_SCENARIOS.map((s) => run([...buildDocsWalk().slice(0, 1), ...s.handling], googleDocsGuideStepFor))],
+      finalStages: ["receive", "reply", "order"],
     },
   ],
   [

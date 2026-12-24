@@ -642,6 +642,59 @@ check("resuming sends every byte exactly once", ok_sent)
 check("every piece of every version is encoded, though machines die", ok_jobs)
 check("the video is published only when every job is done", ok_publish)
 
+print("\nshared document editing")
+ot = load("doc_ot")
+orng = random.Random(2468)  # its own stream, so later checks see the same random inputs
+
+
+def random_change(text):
+    at = orng.randint(0, len(text))
+    cut = orng.randint(0, min(3, len(text) - at))
+    parts = [at, "".join(orng.choice("abc") for _ in range(orng.randint(0, 3))), -cut, len(text) - at - cut]
+    return [x for x in parts if x]
+
+
+ok_pair = ok_same = ok_once = ok_list = True
+for _ in range(3000):
+    text = random_word(max_len=8)
+    a, b = random_change(text), random_change(text)
+    a2, b2 = ot.transform(a, b)
+    ok_pair &= ot.apply(ot.apply(text, a), b2) == ot.apply(ot.apply(text, b), a2)
+for _ in range(400):
+    server = ot.Server()
+    people = [ot.Browser(name) for name in ("a", "b", "c")[: orng.randint(2, 3)]]
+    made = 0
+    for turn in range(400):
+        person = orng.choice(people)
+        action = orng.random()
+        if turn < 40 and action < 0.4:
+            person.edit(random_change(person.text))
+            made += 1
+        elif action < 0.7:
+            message = person.next_to_send()
+            if message:
+                for _ in range(orng.randint(0, 2)):  # lost, sent once, or sent twice
+                    server.receive(*message)
+        elif person.seen < len(server.changes):
+            person.hear(server)
+    while any(p.sent or p.waiting or p.seen < len(server.changes) for p in people):
+        for person in people:
+            message = person.next_to_send()
+            if message:
+                server.receive(*message)
+            while person.seen < len(server.changes):
+                person.hear(server)
+    ok_same &= all(p.text == server.text for p in people)
+    ok_once &= len(server.changes) == made
+    replay = ""
+    for change in server.changes:
+        replay = ot.apply(replay, change)
+    ok_list &= replay == server.text
+check("3,000 random pairs of changes: either order gives the same text", ok_pair)
+check("400 random sessions of two or three people end with equal copies", ok_same)
+check("lost and repeated messages never save a change twice or lose one", ok_once)
+check("playing the list of changes gives the document", ok_list)
+
 print("\ntiny neural network")
 mlp = load("tiny_mlp")
 data = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randint(0, 1)) for _ in range(12)]

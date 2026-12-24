@@ -176,6 +176,15 @@ const CASE_ART: Record<string, React.FC> = {
       <Box className="border-viz-found">ISP cache ▶</Box>
     </div>
   ),
+  googleDocs: () => (
+    <div aria-hidden="true" className="flex items-center justify-between gap-2 rounded-xl bg-well/30 px-4 py-7">
+      <Box className="border-viz-pointer">Meera</Box>
+      <Arrow />
+      <Box className="border-primary">One order</Box>
+      <Arrow flip />
+      <Box className="border-viz-compare">Arjun</Box>
+    </div>
+  ),
 };
 
 const PipelineArt: React.FC = () => (

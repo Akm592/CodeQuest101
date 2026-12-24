@@ -476,6 +476,13 @@
   "description": "Follow one video from Priya's phone to Kabir's: a resumable upload, encoding into every size, and caches inside internet providers. Then break it, drive the player through a tunnel, and see real scale and an interview plan."
  },
  {
+  "key": "googleDocs",
+  "title": "Case Study: Design Google Docs",
+  "seoTitle": "Google Docs System Design: How Two People Edit One Document",
+  "path": "/visualize/googleDocs",
+  "description": "Watch two people type in the same document at the same moment, step by step, then type it yourself: take one person offline and see the text merge. With lost replies, a server crash, four ways to merge and an interview plan."
+ },
+ {
   "key": "playground",
   "title": "System Design Playground",
   "seoTitle": "System Design Playground: Build, Load-Test and Fix a Design",
