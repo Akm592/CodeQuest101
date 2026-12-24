@@ -100,6 +100,7 @@ const YoutubeVisualizer = lazy(() => import("./components/systemDesign/YoutubeVi
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const DesignProblemsVisualizer = lazy(() => import("./components/systemDesign/DesignProblemsVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
+const MixtureOfExpertsVisualizer = lazy(() => import("./components/ml/MixtureOfExpertsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
 const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
 const GraphTraversalVisualizer = lazy(() => import("./components/GraphTraversalVisualizer"));
@@ -173,6 +174,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   tokenization: { kind: "page", title: "Tokenization", Component: TokenizationVisualizer },
   embeddings: { kind: "page", title: "Embeddings", Component: EmbeddingsVisualizer },
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },
+  mixtureOfExperts: { kind: "page", title: "Mixture of Experts", Component: MixtureOfExpertsVisualizer },
   mcp: { kind: "page", title: "MCP: Model Context Protocol", Component: McpVisualizer },
   graph: { kind: "page", title: "Graph Algorithms", Component: GraphTraversalVisualizer },
   heap: { kind: "page", title: "Heap Data Structure", Component: HeapDataStructure },

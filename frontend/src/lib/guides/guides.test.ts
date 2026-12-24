@@ -63,6 +63,7 @@ import { buildDocsWalk, SCENARIOS as DOCS_SCENARIOS } from "../sysdesign/googleD
 import { buildVideoWalk, SCENARIOS as VIDEO_SCENARIOS } from "../sysdesign/youtube";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
+import { routeSteps, WORDS as MOE_WORDS } from "../ml/moe";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
 import { ragGuide, ragGuideStepFor } from "./ragGuide";
 import {
@@ -103,6 +104,8 @@ import {
   tokenizationGuideStepFor,
   transformerGuide,
   transformerGuideStepFor,
+  mixtureOfExpertsGuide,
+  mixtureOfExpertsGuideStepFor,
   evaluationMetricsGuideStepFor,
   naiveBayesGuide,
   naiveBayesGuideStepFor,
@@ -413,6 +416,14 @@ const cases: [string, GuideCase][] = [
       guide: transformerGuide,
       runs: [false, true].flatMap((causal) => [false, true].map((positions) => run(buildLayerSteps(["the", "cat", "sat", "on", "the", "mat"], makeWeights(), { causal, positions }), transformerGuideStepFor))),
       finalStages: ["addnorm2"],
+    },
+  ],
+  [
+    "mixture of experts",
+    {
+      guide: mixtureOfExpertsGuide,
+      runs: MOE_WORDS.map((w) => run(routeSteps(w), mixtureOfExpertsGuideStepFor)),
+      finalStages: ["mix"],
     },
   ],
   [

@@ -72,6 +72,7 @@ import {
   FileText,
   MonitorPlay,
   Server,
+  Users,
 } from "lucide-react";
 import * as React from "react";
 
@@ -220,6 +221,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Embeddings", seoTitle: "Embeddings Explained: Word Vectors and Cosine Similarity, Visualized", description: "See how words become vectors and why similar meanings sit close together. Explore nearest-neighbour search, cosine similarity, word arithmetic and real MiniLM embeddings on a map.", icon: <ChartScatter />, key: "embeddings", group: "deep", level: "Easy" },
     { title: "Self-Attention", seoTitle: "Self-Attention Visualizer: Query, Key and Value", description: "Explore transformer self-attention with interactive query, key and value matrices. Follow attention scores and see how tokens combine information.", icon: <ScanEye />, key: "attention", group: "deep", level: "Medium" },
     { title: "The Transformer", seoTitle: "Transformer Visualizer: Attention Is All You Need, Step by Step", description: "Follow one sentence through a real Transformer layer: embeddings, positional encoding, multi-head attention, Add & Norm and feed-forward. Explore masking, the full encoder–decoder and the 2017 paper's numbers.", icon: <Blocks />, key: "transformer", group: "deep", level: "Hard" },
+    { title: "Mixture of Experts", seoTitle: "Mixture of Experts (MoE) Explained: Router, Experts and Load Balancing", description: "See how a mixture of experts makes a huge language model cheap to run. Follow a word through the router, train a tiny model live, fill an expert past its limit, and read the key papers from 1991 to DeepSeek-V3.", icon: <Users />, key: "mixtureOfExperts", group: "deep", level: "Medium" },
     { title: "Next-Token Sampling", seoTitle: "LLM Sampling Visualizer: Temperature, Top-K and Top-P", description: "Explore LLM token sampling with interactive temperature, top-k and top-p controls. Follow logits, softmax probabilities, filtering and the final token draw.", icon: <MessageSquareText />, key: "sampling", group: "deep", level: "Medium" },
     { title: "Decoding: Greedy vs Beam Search", seoTitle: "Beam Search Visualizer: Greedy vs Beam Search Decoding in LLMs", description: "Step through greedy and beam search on a tree of next-word probabilities. See why greedy misses the best sentence, why beams favour short outputs, and how a repetition penalty breaks loops.", icon: <GitFork />, key: "decoding", group: "deep", level: "Medium" },
     { title: "Vector Search", seoTitle: "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH", description: "How vector databases find nearest neighbours without checking everything. Step through HNSW, escape an NSW dead end, probe IVF cells, compress with PQ and compare recall against cost.", icon: <Radar />, key: "vectorSearch", group: "apps", level: "Hard" },
@@ -254,7 +256,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "rag" | "advancedRag" | "aiAgents" | "mcp"
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "mixtureOfExperts" | "rag" | "advancedRag" | "aiAgents" | "mcp"
   | "caching"
   | "loadBalancing"
   | "consistentHashing"

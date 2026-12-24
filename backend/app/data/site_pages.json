@@ -385,6 +385,13 @@
   "description": "Follow one sentence through a real Transformer layer: embeddings, positional encoding, multi-head attention, Add & Norm and feed-forward. Explore masking, the full encoder–decoder and the 2017 paper's numbers."
  },
  {
+  "key": "mixtureOfExperts",
+  "title": "Mixture of Experts",
+  "seoTitle": "Mixture of Experts (MoE) Explained: Router, Experts and Load Balancing",
+  "path": "/visualize/mixtureOfExperts",
+  "description": "See how a mixture of experts makes a huge language model cheap to run. Follow a word through the router, train a tiny model live, fill an expert past its limit, and read the key papers from 1991 to DeepSeek-V3."
+ },
+ {
   "key": "sampling",
   "title": "Next-Token Sampling",
   "seoTitle": "LLM Sampling Visualizer: Temperature, Top-K and Top-P",
