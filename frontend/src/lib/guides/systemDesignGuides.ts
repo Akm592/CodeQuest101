@@ -5,12 +5,14 @@
 
 import type { WalkStep } from "../sysdesign/caching";
 import type { ChWalkStep } from "../sysdesign/consistentHashing";
+import type { DocsHandling } from "../sysdesign/googleDocs";
 import type { LbWalkStep } from "../sysdesign/loadBalancing";
 import type { HandlingStep } from "../sysdesign/upi";
 import type { HandlingStep as ChatHandlingStep } from "../sysdesign/whatsapp";
 import type { HandlingStep as VideoHandlingStep } from "../sysdesign/youtube";
 import chatDeliveryPy from "./python/chat_delivery.py?raw";
 import consistentHashPy from "./python/consistent_hash.py?raw";
+import docOtPy from "./python/doc_ot.py?raw";
 import loadBalancerPy from "./python/load_balancer.py?raw";
 import lruCachePy from "./python/lru_cache.py?raw";
 import upiSagaPy from "./python/upi_saga.py?raw";
@@ -316,3 +318,53 @@ export const youtubeGuide: AlgorithmGuide = {
 };
 
 export const youtubeGuideStepFor = (s: VideoHandlingStep) => s.phase;
+
+export const googleDocsGuide: AlgorithmGuide = {
+  title: "editing one document together",
+  whenToUseHeading: "Where you'll meet it",
+  idea: [
+    "The document is saved as a list of changes, such as “add Hello at 1”. The text you see is that list, played from the start.",
+    "Two people can type at the same moment, each on a copy that hasn't heard about the other's change. One server puts all changes in one order. A change that arrives late is moved past the ones saved before it, so it lands next to the letters its writer meant. This is operational transformation, or OT.",
+    "Each browser shows your typing at once and sends one change at a time. While it waits for the reply, it moves your unsaved changes past everything that arrives. Browser and server follow the same rule, so every copy ends up the same.",
+  ],
+  whenToUse: [
+    "Shared documents, spreadsheets and code editors.",
+    "Any app where people keep working offline and join their changes later.",
+    "Interview questions: “design Google Docs”, “design a collaborative editor”, “how would you merge two people's edits?”.",
+  ],
+  stages: [
+    { id: "type", title: "Show the typing at once", detail: "The change goes on the writer's own screen, and waits to be sent.", pseudo: "text = apply(text, change); waiting.append(change)" },
+    { id: "send", title: "Send one change at a time", detail: "With its own ID, and the number of the last change this browser has seen.", pseudo: "if not sent: sent = (id, seen, waiting.pop(0))" },
+    { id: "order", title: "Move it past newer changes", detail: "The server moves it past every change its writer hadn't seen.", pseudo: "for saved in changes[seen:]: change = move(change, past=saved)" },
+    { id: "save", title: "Save it in the list", detail: "Before anyone gets a reply, so a crash can't lose it.", pseudo: "changes.append(change)" },
+    { id: "reply", title: "Reply to the writer", detail: "A change with an ID the server already has isn't saved again; the reply is repeated.", pseudo: "if id in ids: return ids[id]" },
+    { id: "receive", title: "Take in other people's changes", detail: "Each browser moves the change past its own unsaved ones, and moves those past the change.", pseudo: "change, mine = transform(change, mine)" },
+    { id: "load", title: "Open the document", detail: "Load the last full copy, then play the changes saved after it.", pseudo: "text = play(full_copy, changes[full_copy.number:])" },
+  ],
+  legend: [
+    { tone: "compare", label: "Moved to a new place" },
+    { tone: "current", label: "The server" },
+    { tone: "found", label: "All copies the same" },
+  ],
+  complexity: {
+    time: "One step for each change the writer hadn't seen: usually a few, many after a long time offline",
+    space: "Every change ever made, plus any full copies",
+    why: "A change is only moved past the ones its writer hadn't seen. The list never shrinks, so full copies are saved now and then to keep opening a document quick.",
+  },
+  pitfalls: [
+    "Saving the whole text. The last person to save wipes out everyone else.",
+    "Using a position exactly as it was sent. It points at the wrong letters as soon as someone types in front.",
+    "Using clocks to decide the order. Two laptops' clocks don't agree.",
+    "Sending a change again without an ID after a lost reply. The words can appear twice.",
+    "Replying before saving. After a crash, a change people think is safe is gone.",
+  ],
+  tryThis: [
+    "Step through the example, then choose “Don't move them” and find the first step where a change lands in the wrong place.",
+    "In Type it yourself, take Arjun offline, type in both boxes, and bring him back.",
+    "In Break it yourself, lose the reply and send the change again as a new one.",
+    "Open a document with 200,000 changes, with and without full copies.",
+  ],
+  python: docOtPy,
+};
+
+export const googleDocsGuideStepFor = (s: DocsHandling) => s.phase;

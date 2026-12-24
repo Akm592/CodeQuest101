@@ -69,6 +69,7 @@ import {
   Gamepad2,
   ClipboardList,
   MessageCircle,
+  FileText,
   MonitorPlay,
   Server,
 } from "lucide-react";
@@ -234,6 +235,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Case Study: Design UPI", seoTitle: "UPI System Design: How India's Payment System Works, Step by Step", description: "Follow one UPI payment through ten messages and two banks, then break it: pick a failure, decide what to do and see whether money appears or vanishes. With real volumes, settlement, retry storms and an interview plan.", icon: <IndianRupee />, key: "upi", group: "cases", level: "Medium" },
     { title: "Case Study: Design WhatsApp", seoTitle: "WhatsApp System Design: How a Message Is Delivered, Step by Step", description: "Follow one message from Asha's phone to Ravi's phone and laptop, tick by tick, then break it: offline phones, lost replies and crashed servers. With group fan-out, the reconnect storm, real scale and an interview plan.", icon: <MessageCircle />, key: "whatsapp", group: "cases", level: "Medium" },
     { title: "Case Study: Design YouTube", seoTitle: "YouTube System Design: How a Video Is Uploaded, Encoded and Streamed", description: "Follow one video from Priya's phone to Kabir's: a resumable upload, encoding into every size, and caches inside internet providers. Then break it, drive the player through a tunnel, and see real scale and an interview plan.", icon: <MonitorPlay />, key: "youtube", group: "cases", level: "Medium" },
+    { title: "Case Study: Design Google Docs", seoTitle: "Google Docs System Design: How Two People Edit One Document", description: "Watch two people type in the same document at the same moment, step by step, then type it yourself: take one person offline and see the text merge. With lost replies, a server crash, four ways to merge and an interview plan.", icon: <FileText />, key: "googleDocs", group: "cases", level: "Hard" },
     { title: "System Design Playground", seoTitle: "System Design Playground: Build, Load-Test and Fix a Design", description: "Build a web service from users, a load balancer, app servers, a cache and a database, send simulated traffic through it and beat challenges: scale out, fix a database bottleneck, survive a crash and a traffic spike.", icon: <Gamepad2 />, key: "playground", group: "lab", level: "Medium" },
     { title: "Design Problems", seoTitle: "System Design Practice Problems: Design It, Then Load-Test It", description: "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a budget.", icon: <ClipboardList />, key: "designProblems", group: "lab", level: "Medium" },
   ],
@@ -260,7 +262,8 @@ export type VisualizationKey =
   | "designProblems"
   | "upi"
   | "whatsapp"
-  | "youtube";
+  | "youtube"
+  | "googleDocs";
 
 export const allVisualizations: Visualization[] = [
   ...visualizations.algorithms,

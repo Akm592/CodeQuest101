@@ -95,6 +95,7 @@ const LoadBalancingVisualizer = lazy(() => import("./components/systemDesign/Loa
 const ConsistentHashingVisualizer = lazy(() => import("./components/systemDesign/ConsistentHashingVisualizer"));
 const UpiVisualizer = lazy(() => import("./components/systemDesign/UpiVisualizer"));
 const WhatsappVisualizer = lazy(() => import("./components/systemDesign/WhatsappVisualizer"));
+const GoogleDocsVisualizer = lazy(() => import("./components/systemDesign/GoogleDocsVisualizer"));
 const YoutubeVisualizer = lazy(() => import("./components/systemDesign/YoutubeVisualizer"));
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const DesignProblemsVisualizer = lazy(() => import("./components/systemDesign/DesignProblemsVisualizer"));
@@ -148,6 +149,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   consistentHashing: { kind: "page", title: "Consistent Hashing", Component: ConsistentHashingVisualizer },
   upi: { kind: "page", title: "Design UPI: Two Banks, One Payment", Component: UpiVisualizer },
   whatsapp: { kind: "page", title: "Design WhatsApp: One Message, Every Device", Component: WhatsappVisualizer },
+  googleDocs: { kind: "page", title: "Design Google Docs: Two People, One Document", Component: GoogleDocsVisualizer },
   youtube: { kind: "page", title: "Design YouTube: One Video, Upload to Play", Component: YoutubeVisualizer },
   playground: { kind: "page", title: "System Design Playground", Component: PlaygroundVisualizer },
   designProblems: { kind: "page", title: "Design Problems", Component: DesignProblemsVisualizer },
