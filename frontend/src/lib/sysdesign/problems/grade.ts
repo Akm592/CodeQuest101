@@ -9,7 +9,7 @@ import type { SimResult } from "../engine/engine";
 import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { COL_GAP, machineCount, makeNode, type CanvasDesign, type Preset } from "../canvas/model";
+import { withoutScaling, COL_GAP, machineCount, makeNode, SCALING_PRESETS, type CanvasDesign, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
 import { ms, pct, type GoalCheck } from "../playground/evaluate";
@@ -42,7 +42,7 @@ export function problemStart(p: Problem): CanvasDesign {
 
 export function problemLocks(p: Problem): CanvasLocks {
   const users = new Set(p.requests.map((r) => r.id));
-  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users"]) };
+  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS]) };
 }
 
 /** Machines the learner pays for: outside services are someone else's. */
@@ -63,7 +63,8 @@ export function makeProblemNode(preset: Preset, cd: CanvasDesign, p: Problem): {
 }
 
 /** Hold what the problem fixes (traffic, patience, machine specs, outside services), whatever the canvas or a share link says. */
-export function enforceProblem(cd: CanvasDesign, p: Problem): CanvasDesign {
+export function enforceProblem(design: CanvasDesign, p: Problem): CanvasDesign {
+  const cd = withoutScaling(design);
   const roles = { ...(cd.roles ?? {}) };
   const outside = new Map((p.outside ?? []).map((o) => [o.id, o]));
   for (const id of outside.keys()) delete roles[id];
@@ -112,7 +113,7 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   const nextOf = (id: string, op: "read" | "write"): string[] => {
     const n = byId.get(id);
     if (!n) return [];
-    const next = n.kind === "client" || n.kind === "cache" || n.kind === "queue" ? (n.call.to ? [n.call.to] : []) : n.kind === "loadBalancer" ? n.to : (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op).map((c) => c.to);
+    const next = n.kind === "client" || n.kind === "cache" || n.kind === "queue" || n.kind === "rateLimiter" ? (n.call.to ? [n.call.to] : []) : n.kind === "loadBalancer" ? n.to : (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op).map((c) => c.to);
     return next.filter((t) => byId.has(t));
   };
   const out: string[] = [];

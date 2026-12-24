@@ -38,6 +38,12 @@ _KIND = {
     "queue": "queue",
 }
 
+_VARIANT = {
+    "autoScaling": "auto-scaling group",
+    "serverless": "serverless function",
+    "rateLimiter": "rate limiter",
+}
+
 
 def _call(b: CanvasBlock) -> str:
     patience = f"give up after {_ms(b.timeout_ms)}" if b.timeout_ms else "never give up"
@@ -48,8 +54,26 @@ def _call(b: CanvasBlock) -> str:
 def _block_design(b: CanvasBlock, names: dict) -> str:
     """One block's settings, in words."""
     parts: List[str] = []
-    if b.kind == "client":
+    if b.variant == "rateLimiter":
+        parts.append(
+            f"lets {b.limit_rps} requests a second through, plus a saved-up burst of {b.burst or 0};"
+            " the rest get a quick 'too many requests' answer"
+        )
+    elif b.variant == "autoScaling":
+        parts.append(
+            f"{b.min_servers} to {b.max_servers} servers, each with {b.workers} worker(s) and {b.ms} ms of its own"
+            f" work per request; aims for {_pct(b.target_util or 0, 0)} busy; a new server takes"
+            f" {_ms(b.start_ms or 0)} to start"
+        )
+    elif b.variant == "serverless":
+        parts.append(
+            f"runs up to {b.workers} calls at once and turns the rest away, {b.ms} ms of its own work per call;"
+            f" a call that needs a new copy waits {_ms(b.cold_ms or 0)} more"
+        )
+    elif b.kind == "client":
         parts.append(f"{b.rps} requests a second, {b.write_pct or 0}% writes; {_call(b)}")
+        if b.jump_rps:
+            parts.append(f"traffic jumps to {b.jump_rps} requests a second part-way through, then falls back")
     elif b.kind == "loadBalancer":
         parts.append(f"policy {_POLICY.get(b.lb_policy or '', b.lb_policy or 'unknown')}")
     elif b.kind == "service":
@@ -67,7 +91,7 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
         parts.append("runs 3x slower from 10 s to 20 s")
     targets = ", ".join(_flat(names.get(t, t)) for t in b.sends_to)
     parts.append(f"sends to {targets}" if targets else "sends nowhere (the end of the line)")
-    return f"- {_flat(b.label)} [{_KIND[b.kind]}]: " + "; ".join(parts) + "."
+    return f"- {_flat(b.label)} [{_VARIANT.get(b.variant or '', _KIND[b.kind])}]: " + "; ".join(parts) + "."
 
 
 def _block_measured(b: CanvasBlock) -> str:
@@ -78,6 +102,12 @@ def _block_measured(b: CanvasBlock) -> str:
         bits.append(f"up to {round(b.max_queue)} requests waiting")
     if b.hit_rate is not None:
         bits.append(f"{_pct(b.hit_rate, 0)} of lookups hit")
+    if b.avg_servers is not None:
+        bits.append(f"{b.avg_servers:g} servers running on average")
+    if b.cold_starts:
+        bits.append(f"{b.cold_starts} calls waited for a new copy to start")
+    if b.throttled:
+        bits.append(f"{b.throttled} requests through it were throttled by a rate limiter, on purpose")
     if b.failed:
         bits.append(f"{b.failed} requests through it failed (here or in a block further on)")
     return f"- {_flat(b.label)}: " + (", ".join(bits) if bits else "nothing notable") + "."
@@ -123,6 +153,11 @@ def fact_sheet(req: ReviewRequest) -> str:
         f"- p99 latency (the slowest 1% of successful requests): {_ms(r.p99_ms) if r.p99_ms > 0 else none}.",
         f"- Failed: {_pct(r.error_rate)} of requests ({r.timeouts} timed out,"
         f" {r.errors} got an error, {r.rejected} turned away).",
+        *(
+            [f"- Throttled on purpose by a rate limiter, not counted as failed: {_pct(r.throttled_rate)} of requests."]
+            if r.throttled_rate
+            else []
+        ),
         f"- Successful requests a second: {round(r.goodput_rps)}.",
         f"- Retries: {_pct(r.retry_share, 0)} extra requests on top of the users' own.",
     ]

@@ -71,6 +71,21 @@ export interface LoadBalancerNode extends Base {
   healthCheckMs?: number;
 }
 
+/**
+ * An auto-scaling group: copies of one server behind a single block, sharing
+ * one waiting line. Once a second it sizes itself so that the requests it has
+ * in hand (being worked on or waiting) would keep its servers `targetUtil`
+ * busy. New servers take `startMs` to start; it lets one go at a time, after
+ * three quiet seconds in a row.
+ */
+export interface Scaling {
+  min: number;
+  max: number;
+  /** 0..1 */
+  targetUtil: number;
+  startMs: number;
+}
+
 /** App server, database, anything that does work: `workers` slots, then a queue. */
 export interface ServiceNode extends Base {
   kind: "service";
@@ -84,6 +99,14 @@ export interface ServiceNode extends Base {
   parallel?: boolean;
   /** Skip requests whose caller has already given up, instead of doing wasted work. */
   dropAbandoned?: boolean;
+  /** An auto-scaling group: `workers` is then what each server runs. */
+  scale?: Scaling;
+  /**
+   * A serverless function: `workers` is the most calls it runs at once, and
+   * calls beyond that are turned away. A call that finds no idle copy starts a
+   * new one, which first takes `coldMs`. Copies stay ready for the whole run.
+   */
+  serverless?: { coldMs: number };
 }
 
 /** Look-aside cache: hits answer at once; misses go to `call.to` and are then stored. Writes delete the key. */
@@ -108,7 +131,15 @@ export interface QueueNode extends Base {
   maxAttempts?: number;
 }
 
-export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode;
+/** Token bucket: lets `rps` requests a second through, plus a saved-up `burst`, and turns the rest away at once. */
+export interface RateLimiterNode extends Base {
+  kind: "rateLimiter";
+  rps: number;
+  burst: number;
+  call: CallSpec;
+}
+
+export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode | RateLimiterNode;
 export type NodeKind = DesignNode["kind"];
 
 export interface Fault {
@@ -142,6 +173,7 @@ export function targetsOf(n: DesignNode): string[] {
     case "client":
     case "cache":
     case "queue":
+    case "rateLimiter":
       return [n.call.to];
     case "loadBalancer":
       return n.to;
@@ -167,6 +199,8 @@ export function validateDesign(design: Design, scenario?: Scenario): string[] {
     }
     if (n.kind === "client" && !(n.rps >= 0)) errors.push(`${name(n)} needs a traffic rate of 0 or more.`);
     if (n.kind === "service" && !(n.workers >= 1)) errors.push(`${name(n)} needs at least one worker.`);
+    if (n.kind === "service" && n.scale && !(n.scale.min >= 1 && n.scale.max >= n.scale.min && n.scale.targetUtil > 0)) errors.push(`${name(n)} needs at least one server, and a most that isn't below its fewest.`);
+    if (n.kind === "rateLimiter" && !(n.rps > 0 && n.burst >= 0)) errors.push(`${name(n)} needs a limit above 0.`);
     if (n.kind === "service" && !(n.service.meanMs >= 0)) errors.push(`${name(n)} needs a time per request of 0 or more.`);
     if (n.kind === "loadBalancer" && !n.to.length) errors.push(`${name(n)} has nothing to send to.`);
     if (n.kind === "queue" && !(n.consumers >= 1)) errors.push(`${name(n)} needs at least one consumer.`);

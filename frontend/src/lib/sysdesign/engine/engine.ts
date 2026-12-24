@@ -10,6 +10,8 @@
 //   on (unless the callee drops abandoned work). That wasted work is what
 //   turns retries into a storm.
 // - Retries wait with exponential backoff, optionally with jitter and a budget.
+// - A request turned away by a rate limiter is "throttled": refused on purpose,
+//   so it is counted apart from failures, all the way back to the user.
 // - "Goodput" counts only requests that succeeded in time; throughput counts
 //   everything a component finished, useful or not.
 // - Each source of randomness has its own seeded stream, so changing one part
@@ -30,12 +32,16 @@ import {
   type LoadBalancerNode,
   type NodeKind,
   type QueueNode,
+  type RateLimiterNode,
+  type Scaling,
   type Scenario,
   type ServiceNode,
 } from "./types";
 
-export type Outcome = "ok" | "rejected" | "error";
+export type Outcome = "ok" | "rejected" | "error" | "throttled";
+/** Why a request failed. Throttled ones are counted apart. */
 export type FailReason = "timeout" | "rejected" | "error";
+type EndReason = FailReason | "throttled";
 
 export interface LatencySummary {
   count: number;
@@ -84,6 +90,12 @@ export interface NodeResult {
   /** Services: share of worker time busy over the run (0..1). */
   utilisation: number;
   maxQueue: number;
+  /** Turned away by a rate limiter here or further on. Left out when there were none. */
+  throttled?: number;
+  /** Auto-scaling groups: servers running on average per time bucket, the most at once, and the average paid for (starting ones too). */
+  servers?: { series: number[]; max: number; paid: number };
+  /** Serverless functions: calls that had to wait for a new copy to start. */
+  coldStarts?: number;
   /** Time from arriving here to answering, for requests after the warm-up. Queues: time a message waited to be handled. */
   latency: LatencySummary;
 }
@@ -99,6 +111,9 @@ export interface ClientResult {
   goodputRps: number;
   /** End-to-end time of successful requests, retries included. */
   latency: LatencySummary;
+  /** Requests turned away by a rate limiter, and per time bucket. Left out when there were none. */
+  throttled?: number;
+  throttledSeries?: number[];
   series: { sent: number[]; ok: number[]; failed: number[]; p50: number[]; p99: number[] };
 }
 
@@ -201,6 +216,10 @@ class TimeAverage {
 /** How long a run keeps going after its window, so requests already sent can finish. */
 const DRAIN_MS = 60_000;
 
+/** Auto-scaling groups look at their load this often, and need this many quiet looks in a row before letting a server go. */
+const SCALE_CHECK_MS = 1000;
+const SCALE_IN_CHECKS = 3;
+
 function summarise(h: LogHistogram): LatencySummary {
   return { count: h.count, mean: h.mean, p50: h.quantile(0.5), p90: h.quantile(0.9), p99: h.quantile(0.99), p999: h.quantile(0.999), max: h.count ? h.max : 0 };
 }
@@ -227,6 +246,12 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     queue = new TimeAverage(nb, B);
     busy = new TimeAverage(nb, B);
     maxQueue = 0;
+    throttled = 0;
+    coldStarts = 0;
+    /** Auto-scaling groups: servers running, and servers paid for. */
+    servers = new TimeAverage(nb, B);
+    paid = new TimeAverage(nb, B);
+    maxServers = 0;
     latency = new LogHistogram();
 
     /** Count an arrival and return a reply that counts how it ended. */
@@ -237,6 +262,10 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       const at = sim.now;
       return (o) => {
         this.totals.inFlight--;
+        if (o === "throttled") {
+          this.throttled++;
+          return reply(o);
+        }
         const field = o === "ok" ? "completed" : o === "rejected" ? "rejected" : "failed";
         this.series[field][bucket()]++;
         this.totals[field]++;
@@ -260,7 +289,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
    * A function that sends a request along `spec` and calls back once with
    * success or the reason it finally failed, after any retries.
    */
-  function caller(from: string, spec: CallSpec): (req: Req, done: (ok: boolean, why: FailReason) => void) => void {
+  function caller(from: string, spec: CallSpec): (req: Req, done: (ok: boolean, why: EndReason) => void) => void {
     const rng = stream(seed, `retry:${from}->${spec.to}`);
     const retry = spec.retry;
     const st = stats.get(from)!;
@@ -270,7 +299,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       const attempt = () => {
         const att: Attempt = { abandoned: false };
         let settled = false;
-        const settle = (ok: boolean, why: FailReason) => {
+        const settle = (ok: boolean, why: EndReason) => {
           if (settled) return;
           settled = true;
           if (ok) {
@@ -286,7 +315,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
           } else done(false, why);
         };
         sim.schedule(hop, () =>
-          runtimes.get(spec.to)!.arrive(req, att, (o) => sim.schedule(hop, () => settle(o === "ok", o === "rejected" ? "rejected" : "error"))),
+          runtimes.get(spec.to)!.arrive(req, att, (o) => sim.schedule(hop, () => settle(o === "ok", o === "rejected" || o === "throttled" ? o : "error"))),
         );
         if (spec.timeoutMs !== undefined && Number.isFinite(spec.timeoutMs)) {
           sim.schedule(spec.timeoutMs, () => {
@@ -310,6 +339,16 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     private crashed = false;
     private slow = 1;
     private epoch = 0;
+    /** Auto-scaling groups: servers running, servers starting, and quiet seconds in a row. */
+    private servers = 0;
+    private starting = 0;
+    private quiet = 0;
+    /** Work in progress summed over time since the last check. */
+    private heldArea = 0;
+    private heldAt = 0;
+    private checkedAt = 0;
+    /** Serverless: copies started, idle or busy. */
+    private copies = 0;
     private readonly rng: Rng;
     /** The calls a read makes, and the calls a write makes. */
     private readonly readCalls: ReturnType<typeof caller>[];
@@ -323,6 +362,53 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       const all = (n.calls ?? []).map((c) => ({ on: c.on ?? "all", send: caller(n.id, c) }));
       this.readCalls = all.filter((c) => c.on !== "write").map((c) => c.send);
       this.writeCalls = all.filter((c) => c.on !== "read").map((c) => c.send);
+      if (n.scale) {
+        this.servers = n.scale.min;
+        this.countServers();
+        sim.schedule(SCALE_CHECK_MS, () => this.resize(n.scale!));
+      }
+    }
+
+    /** Requests it can work on at once now. */
+    private get limit() {
+      return this.n.scale ? this.n.workers * this.servers : this.n.workers;
+    }
+
+    private countServers() {
+      this.st.servers.set(sim.now, this.servers);
+      this.st.paid.set(sim.now, this.servers + this.starting);
+      this.st.maxServers = Math.max(this.st.maxServers, this.servers);
+    }
+
+    /** Call before the work in hand changes, so the average since the last check is exact. */
+    private measure() {
+      if (!this.n.scale) return;
+      this.heldArea += (this.busy + this.waiting) * (sim.now - this.heldAt);
+      this.heldAt = sim.now;
+    }
+
+    private resize(s: Scaling) {
+      this.measure();
+      const held = this.heldArea / Math.max(1, sim.now - this.checkedAt);
+      this.heldArea = 0;
+      this.checkedAt = sim.now;
+      const want = Math.min(s.max, Math.max(s.min, Math.ceil(held / (this.n.workers * s.targetUtil))));
+      const have = this.servers + this.starting;
+      if (want > have) {
+        const add = want - have;
+        this.starting += add;
+        sim.schedule(s.startMs, () => {
+          this.starting -= add;
+          this.servers += add;
+          this.countServers();
+          this.pump();
+        });
+      }
+      this.quiet = want < have ? this.quiet + 1 : 0;
+      // Servers it lets go finish what they are doing: no new work starts until there is room again.
+      if (this.quiet >= SCALE_IN_CHECKS && this.servers > s.min) this.servers--;
+      this.countServers();
+      if (sim.now + SCALE_CHECK_MS < durationMs) sim.schedule(SCALE_CHECK_MS, () => this.resize(s));
     }
 
     private get waiting() {
@@ -333,7 +419,9 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       const answer = this.st.arrive(req, reply);
       if (this.crashed) return answer("error");
       const job = { req, att, reply: answer, epoch: this.epoch };
-      if (this.busy < this.n.workers) this.start(job);
+      this.measure();
+      if (this.busy < this.limit) this.start(job);
+      else if (this.n.serverless) answer("rejected");
       else if (this.waiting < (this.n.queueCap ?? Infinity)) {
         this.queue.push(job);
         this.st.queueLength(this.waiting);
@@ -349,8 +437,14 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       }
       this.busy++;
       this.st.busy.set(sim.now, this.busy);
-      sim.schedule(sample(this.n.service, this.rng) * this.slow, () => {
-        const end = (ok: boolean) => this.end(job, ok);
+      let cold = 0;
+      if (this.n.serverless && this.busy > this.copies) {
+        this.copies++;
+        this.st.coldStarts++;
+        cold = this.n.serverless.coldMs;
+      }
+      sim.schedule(cold + sample(this.n.service, this.rng) * this.slow, () => {
+        const end = (ok: boolean, why?: EndReason) => this.end(job, ok, why);
         // A crash while the job was running lost it: it calls nothing further on.
         if (job.epoch !== this.epoch) return end(false);
         const calls = job.req.write ? this.writeCalls : this.readCalls;
@@ -358,29 +452,33 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         if (this.n.parallel) {
           let left = calls.length;
           let allOk = true;
+          let cause: EndReason | undefined;
           for (const c of calls)
-            c(job.req, (ok) => {
+            c(job.req, (ok, why) => {
               allOk &&= ok;
-              if (--left === 0) end(allOk);
+              if (!ok) cause ??= why;
+              if (--left === 0) end(allOk, cause);
             });
         } else {
           let i = 0;
-          const next = (): void => (i === calls.length ? end(true) : calls[i++](job.req, (ok) => (ok ? next() : end(false))));
+          const next = (): void => (i === calls.length ? end(true) : calls[i++](job.req, (ok, why) => (ok ? next() : end(false, why))));
           next();
         }
       });
     }
 
-    private end(job: { reply: Reply; epoch: number }, ok: boolean) {
+    private end(job: { reply: Reply; epoch: number }, ok: boolean, why?: EndReason) {
+      this.measure();
       this.busy--;
       this.st.busy.set(sim.now, this.busy);
       // A crash while the job was running loses it.
-      job.reply(ok && job.epoch === this.epoch ? "ok" : "error");
+      const kept = job.epoch === this.epoch;
+      job.reply(kept && ok ? "ok" : kept && why === "throttled" ? "throttled" : "error");
       this.pump();
     }
 
     private pump() {
-      while (this.busy < this.n.workers && this.waiting > 0) {
+      while (this.busy < this.limit && this.waiting > 0) {
         const job = this.queue[this.head++];
         this.st.queueLength(this.waiting);
         if (this.head > 1024 && this.head * 2 > this.queue.length) {
@@ -413,6 +511,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     finish() {
       this.st.busy.advance(sim.now);
       this.st.queue.advance(sim.now);
+      this.st.servers.advance(sim.now);
+      this.st.paid.advance(sim.now);
     }
   }
 
@@ -516,9 +616,9 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         // Write first, then delete the cached copy. Deleting first would leave
         // a gap in which a read misses, fetches the old value and caches it
         // again. Delete even if the write failed: it may have gone through.
-        return this.send(req, (ok) => {
+        return this.send(req, (ok, why) => {
           if (hasKey) this.cache.delete(req.key);
-          done(ok ? "ok" : "error");
+          done(ok ? "ok" : why === "throttled" ? why : "error");
         });
       }
       if (!this.crashed && hasKey && this.cache.get(req.key, sim.now).hit) {
@@ -527,9 +627,9 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       }
       this.st.count("misses");
       sim.schedule(this.n.hitMs * this.slow, () =>
-        this.send(req, (ok) => {
+        this.send(req, (ok, why) => {
           if (ok && hasKey && !this.crashed) this.cache.set(req.key, true, sim.now);
-          done(ok ? "ok" : "error");
+          done(ok ? "ok" : why === "throttled" ? why : "error");
         }),
       );
     }
@@ -627,6 +727,44 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     }
   }
 
+  class RateLimiterRuntime implements Runtime {
+    private tokens: number;
+    private filledAt = 0;
+    private inFlight = 0;
+    private readonly size: number;
+    private readonly send: ReturnType<typeof caller>;
+
+    constructor(
+      private readonly n: RateLimiterNode,
+      private readonly st: NodeStats,
+    ) {
+      // The bucket must hold one whole token, or nothing would ever get through.
+      this.size = Math.max(1, n.burst);
+      this.tokens = this.size;
+      this.send = caller(n.id, n.call);
+    }
+
+    arrive(req: Req, _att: Attempt, reply: Reply) {
+      const answer = this.st.arrive(req, reply);
+      this.tokens = Math.min(this.size, this.tokens + ((sim.now - this.filledAt) * this.n.rps) / 1000);
+      this.filledAt = sim.now;
+      if (this.tokens < 1) return answer("throttled");
+      this.tokens--;
+      this.st.busy.set(sim.now, ++this.inFlight);
+      this.send(req, (ok, why) => {
+        this.st.busy.set(sim.now, --this.inFlight);
+        answer(ok ? "ok" : why === "timeout" ? "error" : why);
+      });
+    }
+
+    crash() {}
+    recover() {}
+    setSlow() {}
+    finish() {
+      this.st.busy.advance(sim.now);
+    }
+  }
+
   // ---- Clients ----
 
   interface ClientState {
@@ -634,6 +772,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     sent: number;
     ok: number;
     failed: Record<FailReason, number>;
+    throttled: number;
+    throttledSeries: number[];
     /** Counted requests sent but not yet answered. */
     pending: number;
     latency: LogHistogram;
@@ -653,6 +793,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       sent: 0,
       ok: 0,
       failed: { timeout: 0, rejected: 0, error: 0 },
+      throttled: 0,
+      throttledSeries: zeros(),
       pending: 0,
       latency: new LogHistogram(),
       perBucket: Array.from({ length: nb }, () => new LogHistogram(0.02)),
@@ -681,6 +823,10 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
             cs.ok++;
             cs.latency.add(sim.now - req.startedAt);
           }
+        } else if (why === "throttled") {
+          cs.throttledSeries[b]++;
+          st.throttled++;
+          if (req.counted) cs.throttled++;
         } else {
           cs.series.failed[b]++;
           st.series.failed[b]++;
@@ -721,6 +867,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     else if (n.kind === "loadBalancer") runtimes.set(n.id, new LoadBalancerRuntime(n, st));
     else if (n.kind === "cache") runtimes.set(n.id, new CacheRuntime(n, st));
     else if (n.kind === "queue") runtimes.set(n.id, new QueueRuntime(n, st));
+    else if (n.kind === "rateLimiter") runtimes.set(n.id, new RateLimiterRuntime(n, st));
   }
   for (const n of design.nodes) if (n.kind === "client") startClient(n, stats.get(n.id)!);
 
@@ -752,20 +899,25 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
   // ---- Results ----
 
   // Charts and block stats describe the window itself, so take them now.
-  const clientSeries = new Map(clients.map((cs) => [cs, { sent: [...cs.series.sent], ok: [...cs.series.ok], failed: [...cs.series.failed], p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) }]));
+  const clientSeries = new Map(clients.map((cs) => [cs, { sent: [...cs.series.sent], ok: [...cs.series.ok], failed: [...cs.series.failed], throttled: [...cs.throttledSeries], p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) }]));
   const nodes: Record<string, NodeResult> = {};
   for (const n of design.nodes) {
     const st = stats.get(n.id)!;
     const busy = st.busy.averages();
     const workers = n.kind === "service" ? n.workers : n.kind === "queue" ? n.consumers : 0;
+    const servers = n.kind === "service" && n.scale ? st.servers.averages() : null;
+    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
     nodes[n.id] = {
       id: n.id,
       kind: n.kind,
       label: n.label ?? n.id,
       series: { arrivals: [...st.series.arrivals], completed: [...st.series.completed], rejected: [...st.series.rejected], failed: [...st.series.failed], hits: [...st.series.hits], misses: [...st.series.misses], queue: st.queue.averages(), busy },
       totals: { ...st.totals },
-      utilisation: workers ? busy.reduce((a, b) => a + b, 0) / (busy.length * workers) : 0,
+      utilisation: workers ? sum(busy) / ((servers ? sum(servers) : busy.length) * workers) : 0,
       maxQueue: st.maxQueue,
+      ...(st.throttled ? { throttled: st.throttled } : {}),
+      ...(servers ? { servers: { series: servers, max: st.maxServers, paid: sum(st.paid.averages()) / nb } } : {}),
+      ...(n.kind === "service" && n.serverless ? { coldStarts: st.coldStarts } : {}),
       latency: summarise(st.latency),
     };
   }
@@ -785,6 +937,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
   const measured = Math.max(1, durationMs - warmup) / 1000;
   const clientResults: Record<string, ClientResult> = {};
   for (const cs of clients) {
+    const { throttled: throttledSeries, ...series } = clientSeries.get(cs)!;
     clientResults[cs.n.id] = {
       id: cs.n.id,
       label: cs.n.label ?? cs.n.id,
@@ -793,7 +946,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       failed: cs.failed,
       goodputRps: cs.ok / measured,
       latency: summarise(cs.latency),
-      series: clientSeries.get(cs)!,
+      ...(cs.throttled || throttledSeries.some(Boolean) ? { throttled: cs.throttled, throttledSeries } : {}),
+      series,
     };
   }
 

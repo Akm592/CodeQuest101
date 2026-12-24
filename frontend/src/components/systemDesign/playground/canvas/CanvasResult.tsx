@@ -9,10 +9,10 @@ import { checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canv
 import { machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
 import { designCost, usd } from "../../../../lib/sysdesign/cost";
 import type { CanvasRun } from "../../../../lib/sysdesign/canvas/run";
-import type { Challenge } from "../../../../lib/sysdesign/playground/challenges";
+import type { AnyChallenge } from "../../../../lib/sysdesign/canvas/canvasChallenges";
 import { FAULT_FROM, FAULT_UNTIL, SLOW_DB_FACTOR, WARMUP_MS } from "../../../../lib/sysdesign/playground/config";
 import { cn } from "../../../../lib/utils";
-import { C } from "../../../ml/colors";
+import { C, CLUSTER } from "../../../ml/colors";
 import { Stat } from "../../../ml/shared";
 import { TimeChart } from "../../TimeChart";
 import { msLabel, pct } from "./labels";
@@ -27,12 +27,15 @@ const niceTop = (v: number) => {
 export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "runs">; notes?: string[] }> = ({ cd, run, notes: given }) => {
   const tl = run.runs[0].series;
   const n = tl.t.length;
-  const top = niceTop(Math.max(10, ...tl.ok.map((v, i) => v + tl.failed[i])));
+  const top = niceTop(Math.max(10, ...tl.ok.map((v, i) => v + tl.failed[i] + tl.throttled[i])));
   const ticks = [0, top / 2, top].map((v) => ({ v, label: Math.round(v).toLocaleString() }));
   // No p99 for a second where nothing succeeded: leave a gap rather than draw it as fast.
   const p99 = tl.p99.map((v, i) => (tl.ok[i] > 0 && v > 0 ? Math.max(1, v) : NaN));
   const users = cd.design.nodes.find((x) => x.kind === "client");
   const timeout = users?.kind === "client" ? users.call.timeoutMs : undefined;
+  const throttled = tl.throttled.some(Boolean);
+  const groups = cd.design.nodes.filter((x) => run.runs[0].blocks[x.id]?.servers);
+  const mostServers = Math.max(1, ...groups.map((g) => run.runs[0].blocks[g.id].servers!.max));
   const name = (id: string) => cd.design.nodes.find((x) => x.id === id)?.label || id;
   const notes = given ?? [
     ...Object.entries(cd.faults).map(([id, f]) => (f === "crash" ? `${name(id)} is down from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s` : `${name(id)} is ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s`)),
@@ -44,10 +47,11 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">Requests a second</p>
           <TimeChart
-            label="Succeeded and failed requests a second"
+            label={throttled ? "Succeeded, failed and throttled requests a second" : "Succeeded and failed requests a second"}
             series={[
               { name: "succeeded", values: tl.ok, color: C.green },
               { name: "failed", values: tl.failed, color: C.red },
+              ...(throttled ? [{ name: "throttled", values: tl.throttled, color: C.amber }] : []),
             ]}
             upto={n - 1}
             step={1}
@@ -68,7 +72,21 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
             reference={timeout !== undefined ? { v: timeout, label: "users give up", color: C.muted } : undefined}
           />
         </div>
+        {groups.length > 0 && (
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Servers running</p>
+            <TimeChart
+              label="Servers running over time"
+              series={groups.map((g, i) => ({ name: name(g.id), values: run.runs[0].blocks[g.id].servers!.series, color: CLUSTER[(i + 1) % CLUSTER.length] }))}
+              upto={n - 1}
+              step={1}
+              yDomain={[0, mostServers + 1]}
+              yTicks={[...new Set([0, Math.round(mostServers / 2), mostServers])].map((v) => ({ v, label: String(v) }))}
+            />
+          </div>
+        )}
       </div>
+      {groups.length > 0 && <p className="text-xs text-muted-foreground">Scaling is sped up to fit a 30-second run. In real life, new servers take minutes.</p>}
       <p className="text-xs text-muted-foreground">
         One of the runs, second by second. The first {WARMUP_MS / 1000} s are a warm-up and don't count towards the totals.
         {p99.some((v) => Number.isNaN(v)) ? " Gaps in the p99 line are seconds where no request succeeded." : ""}
@@ -81,12 +99,14 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
 export const CanvasResult: React.FC<{
   cd: CanvasDesign;
   run: CanvasRun;
-  challenge?: Challenge;
+  challenge?: AnyChallenge;
   stale: boolean;
 }> = ({ cd, run, challenge, stale }) => {
   const s = run.summary;
   const verdict = challenge ? checkCanvasGoals(s, cd, challenge.goals) : null;
   const notes = diagnoseCanvas(cd, s);
+  const limited = cd.design.nodes.some((n) => n.kind === "rateLimiter");
+  const groups = cd.design.nodes.flatMap((n) => s.blocks[n.id]?.servers ?? []);
   const cost = designCost(cd.design, cd.roles, s.blocks);
   return (
     <div className={cn("space-y-4 transition-opacity", stale && "opacity-60")} aria-live="polite">
@@ -121,6 +141,8 @@ export const CanvasResult: React.FC<{
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Requests sent" value={s.sent.toLocaleString()} />
         <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
+        {limited && <Stat label="Throttled on purpose" value={pct(s.throttledRate)} />}
+        {groups.length > 0 && <Stat label="Servers on average" value={groups.reduce((a, g) => a + g.series.reduce((x, y) => x + y, 0) / g.series.length, 0).toFixed(1)} />}
         <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
         <Stat label="Slowest 1% (p99)" value={s.p99 > 0 ? msLabel(s.p99) : "–"} />
         <Stat label="Answered a second" value={Math.round(s.goodputRps).toLocaleString()} />

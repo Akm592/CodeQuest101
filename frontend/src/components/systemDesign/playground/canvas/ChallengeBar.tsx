@@ -5,7 +5,7 @@
 import { CheckCircle2, Lightbulb } from "lucide-react";
 import * as React from "react";
 
-import { CHALLENGES, type Challenge } from "../../../../lib/sysdesign/playground/challenges";
+import { ALL_CHALLENGES, type AnyChallenge, type CanvasGoals } from "../../../../lib/sysdesign/canvas/canvasChallenges";
 import { usd } from "../../../../lib/sysdesign/cost";
 import { cn } from "../../../../lib/utils";
 import { C } from "../../../ml/colors";
@@ -16,7 +16,7 @@ export const SANDBOX = "sandbox";
 
 export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) => void; passed: Set<string> }> = ({ mode, onChoose, passed }) => (
   <div role="group" aria-label="Pick a challenge, or build freely" className="flex flex-wrap gap-2">
-    {[{ id: SANDBOX, title: "Free sandbox" }, ...CHALLENGES.map((c, i) => ({ id: c.id, title: `${i + 1}. ${c.title}` }))].map((o) => (
+    {[{ id: SANDBOX, title: "Free sandbox" }, ...ALL_CHALLENGES.map((c, i) => ({ id: c.id, title: `${i + 1}. ${c.title}` }))].map((o) => (
       <button
         key={o.id}
         type="button"
@@ -34,13 +34,15 @@ export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) =>
   </div>
 );
 
-export const ChallengeCard: React.FC<{ challenge: Challenge; machines: number; cost: number; hints: number; onHint: () => void; onLoadSolution: () => void }> = ({ challenge, machines, cost, hints, onHint, onLoadSolution }) => {
-  const g = challenge.goals;
+export const ChallengeCard: React.FC<{ challenge: AnyChallenge; machines: number; cost: number; hints: number; onHint: () => void; onLoadSolution: () => void }> = ({ challenge, machines, cost, hints, onHint, onLoadSolution }) => {
+  const g: CanvasGoals = challenge.goals;
   const goals = [
+    ...(g.answered ?? []).map((a) => `${a.label ?? "Requests answered"}: at least ${pct(a.share, 0)}`),
     g.p99Ms !== undefined && `p99 under ${msLabel(g.p99Ms)}`,
     g.maxErrorRate !== undefined && `at most ${pct(g.maxErrorRate, g.maxErrorRate < 0.01 ? 1 : 0)} failed`,
     g.maxServers !== undefined && `at most ${g.maxServers} machines (now ${machines})`,
     g.maxMonthly !== undefined && `at most ${usd(g.maxMonthly)} a month before usage (now ${usd(cost)})`,
+    g.maxRunCost !== undefined && `at most ${usd(g.maxRunCost)} a month with usage, for the servers that really ran`,
   ].filter(Boolean) as string[];
   return (
     <Surface variant="card" radius="2xl" className="space-y-3 p-4 sm:p-5">

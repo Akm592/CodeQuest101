@@ -6,7 +6,7 @@
 import type { Policy } from "../cache";
 import type { CallSpec, DesignNode, LbPolicy } from "../engine/types";
 import { LIMITS } from "../playground/config";
-import type { BlockFault, CanvasDesign, XY } from "./model";
+import { jumpPeak, jumpSteps, jumpTimes, type BlockFault, type CanvasDesign, type XY } from "./model";
 
 export const MAX_BLOCKS = 40;
 
@@ -20,6 +20,13 @@ export const CANVAS_LIMITS = {
   hitMs: [0, 20, 1],
   queueCap: [0, 1000, 10],
   retryBudget: [0.05, 1, 0.05],
+  groupServers: [1, 20, 1],
+  targetUtil: [0.4, 0.9, 0.05],
+  startMs: [1000, 10_000, 1000],
+  functionCalls: [10, 1000, 10],
+  coldMs: [100, 2000, 100],
+  limitRps: [10, 5000, 10],
+  burst: [0, 1000, 10],
 } as const;
 
 const toB64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -56,26 +63,38 @@ function block(v: unknown): DesignNode | null {
   const base = { id: v.id, ...(str(v.label) ? { label: str(v.label) } : {}) };
   const L = CANVAS_LIMITS;
   switch (v.kind) {
-    case "client":
-      return { ...base, kind: "client", rps: num(v.rps, L.rps, 200), writeShare: num(v.writeShare, [0, 0.5, 0], 0.1), keys: { count: 10_000, skew: 1 }, call: call(v.call) };
+    case "client": {
+      const rps = num(v.rps, L.rps, 200);
+      // Only the traffic jump the settings offer; any other change over time is a challenge's own.
+      const steps = Array.isArray(v.steps) && v.steps.every((s) => isObj(s) && Number.isFinite(s.atMs) && Number.isFinite(s.rps)) ? (v.steps as { atMs: number; rps: number }[]) : undefined;
+      const jump = jumpPeak(steps) === null ? undefined : jumpSteps(rps, jumpTimes(rps, steps));
+      return { ...base, kind: "client", rps, ...(jump ? { steps: jump } : {}), writeShare: num(v.writeShare, [0, 0.5, 0], 0.1), keys: { count: 10_000, skew: 1 }, call: call(v.call) };
+    }
     case "loadBalancer":
       return { ...base, kind: "loadBalancer", policy: LB_POLICIES.includes(v.policy as LbPolicy) ? (v.policy as LbPolicy) : "leastOutstanding", to: Array.isArray(v.to) ? v.to.filter((t): t is string => typeof t === "string" && ID.test(t)) : [], healthCheckMs: 3000 };
     case "service": {
       const ms = isObj(v.service) ? num(v.service.meanMs, L.serviceMs, 20) : 20;
+      const fn = isObj(v.serverless) ? { serverless: { coldMs: num(v.serverless.coldMs, L.coldMs, 400) } } : null;
+      const min = isObj(v.scale) ? Math.round(num(v.scale.min, L.groupServers, 2)) : 1;
+      const group =
+        !fn && isObj(v.scale) ? { scale: { min, max: Math.max(min, Math.round(num(v.scale.max, L.groupServers, 6))), targetUtil: num(v.scale.targetUtil, L.targetUtil, 0.7), startMs: num(v.scale.startMs, L.startMs, 4000) } } : null;
       return {
         ...base,
         kind: "service",
-        workers: Math.round(num(v.workers, L.workers, 4)),
+        workers: Math.round(fn ? num(v.workers, L.functionCalls, 100) : num(v.workers, L.workers, 4)),
         service: { kind: "exp", meanMs: ms },
         calls: Array.isArray(v.calls) ? v.calls.slice(0, 8).map(call) : [],
         ...(v.parallel === true ? { parallel: true } : {}),
         ...(v.queueCap !== undefined ? { queueCap: Math.round(num(v.queueCap, L.queueCap, 100)) } : {}),
+        ...(fn ?? group ?? {}),
       };
     }
     case "cache":
       return { ...base, kind: "cache", capacity: Math.round(num(v.capacity, L.cacheSize, 1000)), policy: CACHE_POLICIES.includes(v.policy as Policy) ? (v.policy as Policy) : "lru", hitMs: num(v.hitMs, L.hitMs, 1), call: call(v.call) };
     case "queue":
       return { ...base, kind: "queue", capacity: Math.round(num(v.capacity, L.queueCapacity, 1000)), consumers: Math.round(num(v.consumers, L.consumers, 4)), call: call(v.call) };
+    case "rateLimiter":
+      return { ...base, kind: "rateLimiter", rps: Math.round(num(v.rps, L.limitRps, 500)), burst: Math.round(num(v.burst, L.burst, 200)), call: call(v.call) };
     default:
       return null;
   }

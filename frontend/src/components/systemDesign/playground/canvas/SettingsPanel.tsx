@@ -10,15 +10,17 @@ import { POLICY_LABEL, type Policy } from "../../../../lib/sysdesign/cache";
 import type { CallSpec, DesignNode, LbPolicy } from "../../../../lib/sysdesign/engine/types";
 import { FAULT_FROM, FAULT_UNTIL, LIMITS, SLOW_DB_FACTOR } from "../../../../lib/sysdesign/playground/config";
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
-import { connect, connectionProblem, linksOf, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
+import { connect, connectionProblem, JUMP_FROM, JUMP_UNTIL, JUMPS, jumpSteps, jumpTimes, linksOf, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
 import { CANVAS_LIMITS } from "../../../../lib/sysdesign/canvas/share";
-import { fixedCost, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd } from "../../../../lib/sysdesign/cost";
+import { FUNCTION_GB, FUNCTION_PER_MILLION, fixedCost, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd } from "../../../../lib/sysdesign/cost";
 import { Slider } from "../../../ui/slider";
 import { cn } from "../../../../lib/utils";
 import { Segmented } from "../../../ml/shared";
 import { LB_LABEL, msLabel } from "./labels";
 
 type Apply = (next: CanvasDesign, key?: string) => void;
+
+const usd2 = (v: number) => `$${v.toFixed(2)}`;
 
 const LB_OPTIONS = (Object.keys(LB_LABEL) as LbPolicy[]).map((p) => ({ value: p, label: LB_LABEL[p] }));
 const CACHE_OPTIONS = (Object.keys(POLICY_LABEL) as Policy[]).map((p) => ({ value: p, label: POLICY_LABEL[p] }));
@@ -32,6 +34,7 @@ const BUDGET_OPTIONS = [
   { value: "0.1", label: "10%" },
   { value: "0.2", label: "20%" },
 ];
+const JUMP_OPTIONS = JUMPS.map((t) => ({ value: String(t), label: t === 1 ? "None" : `${t}× traffic` }));
 const ON_OPTIONS: { value: NonNullable<CallSpec["on"]>; label: string }[] = [
   { value: "all", label: "Everything" },
   { value: "read", label: "Reads" },
@@ -128,7 +131,7 @@ function SizePicker({ cd, node, onPick, disabled }: { cd: CanvasDesign; node: De
       })}
       {now.count > 1 && (
         <p className="text-xs text-muted-foreground">
-          Bigger than Large, so it is priced as {now.count} Large ones: {usd(fixedCost(node, cd.roles))} a month.
+          Bigger than Large, so it is priced as {now.count} Large ones: {usd(monthly(now.size.hourly) * now.count)} a month.
         </p>
       )}
     </div>
@@ -139,7 +142,7 @@ function SizePicker({ cd, node, onPick, disabled }: { cd: CanvasDesign; node: De
 function ConnectTo({ cd, node, apply }: { cd: CanvasDesign; node: DesignNode; apply: Apply }) {
   const linked = new Set(linksOf(cd.design).filter((l) => l.source === node.id).map((l) => l.target));
   // Users, caches and queues send to one block: connecting again would quietly move that connection.
-  if ((node.kind === "client" || node.kind === "cache" || node.kind === "queue") && linked.size) return null;
+  if ((node.kind === "client" || node.kind === "cache" || node.kind === "queue" || node.kind === "rateLimiter") && linked.size) return null;
   const options = cd.design.nodes.filter((n) => n.id !== node.id && !linked.has(n.id) && !connectionProblem(cd.design, node.id, n.id));
   if (!options.length) return null;
   return (
@@ -192,7 +195,10 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
 
       {node.kind === "client" && (
         <>
-          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.rps} onChange={(v) => set({ rps: v }, "rps")} disabled={isUsers} />
+          <Knob id={`${id}-rps`} label="Requests a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.rps} onChange={(v) => set({ rps: v, ...(node.steps ? { steps: jumpSteps(v, jumpTimes(node.rps, node.steps)) } : {}) }, "rps")} disabled={isUsers} />
+          {!locks && (
+            <Segmented label={`Traffic jump (${JUMP_FROM / 1000}–${JUMP_UNTIL / 1000} s)`} value={String(jumpTimes(node.rps, node.steps))} options={JUMP_OPTIONS} onChange={(v) => set({ steps: jumpSteps(node.rps, Number(v)) }, "jump")} />
+          )}
           <Knob id={`${id}-writes`} label="Writes" shown={`${Math.round((node.writeShare ?? 0) * 100)}%`} value={Math.round((node.writeShare ?? 0) * 100)} range={L.writePct} onChange={(v) => set({ writeShare: v / 100 }, "writes")} disabled={isUsers} />
           <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} lockTimeout={isUsers} />
         </>
@@ -201,13 +207,42 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
       {node.kind === "loadBalancer" && <Segmented label="Policy" value={node.policy} options={LB_OPTIONS} onChange={(v) => set({ policy: v }, "policy")} />}
       {priced && node.kind === "loadBalancer" && <p className="text-xs text-muted-foreground">It costs about {usd(fixedCost(node))} a month, plus usage: more requests cost more. Every request is counted as a new connection.</p>}
 
-      {node.kind === "service" && (
+      {node.kind === "rateLimiter" && (
+        <>
+          <Knob id={`${id}-limit`} label="Let through a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.limitRps} onChange={(v) => set({ rps: v }, "limit")} />
+          <Knob id={`${id}-burst`} label="Extra allowed in a burst" shown={node.burst.toLocaleString()} value={node.burst} range={L.burst} onChange={(v) => set({ burst: v }, "burst")} />
+          <p className="text-xs text-muted-foreground">Requests over the limit get a quick “too many requests” answer. They count as throttled, not failed.{priced ? " It is counted as part of the load balancer, so it has no price of its own." : ""}</p>
+        </>
+      )}
+
+      {node.kind === "service" && node.serverless && (
+        <>
+          <Knob id={`${id}-calls`} label="Most calls at once" shown={node.workers.toLocaleString()} value={node.workers} range={L.functionCalls} onChange={(v) => set({ workers: v }, "calls")} />
+          <Knob id={`${id}-cold`} label="Slow first start" shown={msLabel(node.serverless.coldMs)} value={node.serverless.coldMs} range={L.coldMs} onChange={(v) => set({ serverless: { coldMs: v } }, "cold")} />
+          <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} disabled={!!locks} />
+          <p className="text-xs text-muted-foreground">
+            A call that needs a new copy waits for the slow first start. Calls over the limit are turned away.{priced ? ` You pay for each call and how long it runs, and nothing when idle: ${usd2(FUNCTION_PER_MILLION)} a million calls, plus time at ${FUNCTION_GB * 1024} MB of memory.` : ""}
+          </p>
+        </>
+      )}
+
+      {node.kind === "service" && node.scale && (
+        <>
+          <Knob id={`${id}-min`} label="Fewest servers" shown={String(node.scale.min)} value={node.scale.min} range={L.groupServers} onChange={(v) => set({ scale: { ...node.scale!, min: v, max: Math.max(v, node.scale!.max) } }, "min")} />
+          <Knob id={`${id}-max`} label="Most servers" shown={String(node.scale.max)} value={node.scale.max} range={L.groupServers} onChange={(v) => set({ scale: { ...node.scale!, max: v, min: Math.min(v, node.scale!.min) } }, "max")} />
+          <Knob id={`${id}-target`} label="Add servers above" shown={`${Math.round(node.scale.targetUtil * 100)}% busy`} value={node.scale.targetUtil} range={L.targetUtil} onChange={(v) => set({ scale: { ...node.scale!, targetUtil: Math.round(v * 100) / 100 } }, "target")} />
+          <Knob id={`${id}-start`} label="A new server is ready after" shown={msLabel(node.scale.startMs)} value={node.scale.startMs} range={L.startMs} onChange={(v) => set({ scale: { ...node.scale!, startMs: v } }, "start")} disabled={locks?.startMs} />
+          <p className="text-xs text-muted-foreground">{priced ? "You pay only for the servers that are running. " : ""}Scaling is sped up to fit a 30-second run. In real life, new servers take minutes.</p>
+        </>
+      )}
+
+      {node.kind === "service" && !node.serverless && (
         <>
           {priced && <SizePicker cd={cd} node={node} onPick={(v) => set({ workers: v }, "size-pick")} disabled={lockWorkers} />}
           <Knob id={`${id}-workers`} label="Requests it works on at once" shown={String(node.workers)} value={node.workers} range={L.workers} onChange={(v) => set({ workers: v }, "workers")} disabled={lockWorkers} />
           <Knob id={`${id}-ms`} label="Own work per request" shown={`${node.service.meanMs} ms`} value={node.service.meanMs} range={L.serviceMs} onChange={(v) => set({ service: { ...node.service, meanMs: v } }, "ms")} disabled={!!locks} />
           <p className="text-xs text-muted-foreground">
-            On its own it handles about {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. It waits for its calls before taking the next one.
+            {node.scale ? "On its own each server handles about" : "On its own it handles about"} {Math.round((node.workers * 1000) / Math.max(1, node.service.meanMs)).toLocaleString()} requests a second. It waits for its calls before taking the next one.
           </p>
           {(node.calls?.length ?? 0) > 1 && (
             <Segmented
@@ -257,7 +292,7 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
       )}
 
       {/* A problem's failures come from its scenarios, so there is nothing to set here. */}
-      {node.kind !== "client" && node.kind !== "loadBalancer" && locks?.by !== "problem" && (
+      {node.kind !== "client" && node.kind !== "loadBalancer" && node.kind !== "rateLimiter" && locks?.by !== "problem" && (
         <Segmented
           label={`What goes wrong (${FAULT_FROM / 1000}–${FAULT_UNTIL / 1000} s)`}
           value={fault}
@@ -300,7 +335,7 @@ function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link
         </p>
       )}
       {link.spec && source?.kind === "service" && <Segmented label="Sends" value={link.spec.on ?? "all"} options={ON_OPTIONS} onChange={(v) => patch({ on: v === "all" ? undefined : v }, "on")} />}
-      {link.spec && source?.kind !== "cache" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} />}
+      {link.spec && source?.kind !== "cache" && source?.kind !== "rateLimiter" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} />}
       {lockTimeout && locks && <LockNote by={locks.by} />}
       <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
         <Trash2 className="h-4 w-4" /> Remove connection

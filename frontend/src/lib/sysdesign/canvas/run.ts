@@ -17,11 +17,31 @@ export interface BlockStats {
   hitRate: number | null;
   /** Requests that passed through here and failed, here or in a block further on, or were turned away here. */
   failed: number;
+  /** Turned away by a rate limiter, here or further on. */
+  throttled: number;
+  /** Work in progress on average: busy workers, or copies of a function. */
+  busy: number;
+  /** Auto-scaling groups: servers over the run, one number a second. */
+  servers?: { series: number[]; max: number; paid: number };
+  /** Serverless functions: calls that waited for a new copy to start. */
+  coldStarts?: number;
+  /** Refused here because the block was full. */
+  turnedAway: number;
+}
+
+export interface ClientSummary {
+  sent: number;
+  ok: number;
+  throttled: number;
 }
 
 export interface CanvasSummary {
   sent: number;
   ok: number;
+  /** Turned away on purpose by a rate limiter, as a share of requests. Not failures. */
+  throttledRate: number;
+  /** Each group of users on its own. */
+  clients: Record<string, ClientSummary>;
   /** Share of requests that failed (timed out, turned away or errored). Requests still in flight when the run ends are not failures. */
   errorRate: number;
   p50: number;
@@ -35,7 +55,7 @@ export interface CanvasSummary {
   retryShare: number;
   blocks: Record<string, BlockStats>;
   /** Per second over the run, summed over every group of users (p99: the worst group's). */
-  series: { t: number[]; ok: number[]; failed: number[]; p99: number[] };
+  series: { t: number[]; ok: number[]; failed: number[]; throttled: number[]; p99: number[] };
 }
 
 export function summariseCanvas(r: SimResult): CanvasSummary {
@@ -57,11 +77,18 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
       rps: n.totals.arrivals / (r.durationMs / 1000),
       hitRate: n.kind === "cache" && lookups ? n.totals.hits / lookups : null,
       failed: n.totals.rejected + n.totals.failed,
+      turnedAway: n.totals.rejected,
+      throttled: n.throttled ?? 0,
+      busy: n.series.busy.reduce((a, b) => a + b, 0) / Math.max(1, n.series.busy.length),
+      ...(n.servers ? { servers: n.servers } : {}),
+      ...(n.coldStarts !== undefined ? { coldStarts: n.coldStarts } : {}),
     };
   }
   return {
     sent,
     ok,
+    throttledRate: sent ? sum((c) => c.throttled ?? 0) / sent : 0,
+    clients: Object.fromEntries(clients.map((c) => [c.id, { sent: c.sent, ok: c.ok, throttled: c.throttled ?? 0 }])),
     errorRate: sent ? sum((c) => c.failed.timeout + c.failed.error + c.failed.rejected) / sent : 0,
     p50,
     p99,
@@ -75,6 +102,7 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
       t: r.times.map((t) => t / 1000),
       ok: perBucket((c) => c.series.ok),
       failed: perBucket((c) => c.series.failed),
+      throttled: perBucket((c) => c.throttledSeries ?? []),
       p99: r.times.map((_, i) => Math.max(0, ...clients.map((c) => c.series.p99[i] ?? 0))),
     },
   };
@@ -106,7 +134,9 @@ export async function runCanvas(
   return {
     summary: {
       ...first,
+      clients: Object.fromEntries(Object.keys(first.clients).map((id) => [id, { sent: median(runs.map((r) => r.clients[id].sent)), ok: median(runs.map((r) => r.clients[id].ok)), throttled: median(runs.map((r) => r.clients[id].throttled)) }])),
       errorRate: median(runs.map((r) => r.errorRate)),
+      throttledRate: median(runs.map((r) => r.throttledRate)),
       p50: median(runs.map((r) => r.p50)),
       p99: median(runs.map((r) => r.p99)),
       goodputRps: median(runs.map((r) => r.goodputRps)),

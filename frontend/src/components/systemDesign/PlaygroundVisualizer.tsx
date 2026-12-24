@@ -578,7 +578,7 @@ const GuidedPlayground: React.FC<{ active: boolean }> = ({ active }) => {
               <li>Network bandwidth, CPU versus disk, and memory limits: each machine is just a number of workers and a time per request.</li>
               <li>Replication lag and stale reads: replicas are always up to date here.</li>
               <li>Writes don't update or invalidate the cache.</li>
-              <li>Autoscaling, rate limiting, circuit breakers and queues between services.</li>
+              <li>Circuit breakers. Auto-scaling, serverless functions, rate limiting and queues are only on the canvas.</li>
             </ul>
             <p>Numbers like 20 ms per request are typical, not measured from a real system. Use the results to compare designs, not to promise a real p99.</p>
           </Surface>
