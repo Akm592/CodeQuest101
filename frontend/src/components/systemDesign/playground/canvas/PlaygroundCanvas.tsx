@@ -16,14 +16,14 @@ import { useNavigate } from "react-router-dom";
 
 import { canGoBack, directoryFor } from "../../../../lib/navigation";
 import { useAccountId } from "../../../../lib/progress/account";
-import { designCost, usd } from "../../../../lib/sysdesign/cost";
+import { designCost, usd, type CostItem } from "../../../../lib/sysdesign/cost";
 import { cancelRuns } from "../../../../lib/sysdesign/engine/background";
 import { autoLayout, emptyCanvas, machineCount, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
 import { useBudget } from "../../../../lib/sysdesign/canvas/budget";
-import { bottleneckOf, canvasLocks, challengeCanvas, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge } from "../../../../lib/sysdesign/canvas/challenge";
+import { bottleneckOf, canvasLocks, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge, solutionOf, startOf } from "../../../../lib/sysdesign/canvas/challenge";
 import { canvasReviewPayload } from "../../../../lib/sysdesign/canvas/review";
 import { runCanvas, type CanvasRun } from "../../../../lib/sysdesign/canvas/run";
-import { CHALLENGES, challengeById } from "../../../../lib/sysdesign/playground/challenges";
+import { ALL_CHALLENGES, anyChallengeById, type CanvasGoals } from "../../../../lib/sysdesign/canvas/canvasChallenges";
 import { keepLastCanvas, lastCanvas, type CanvasDoc, type SavedDesign } from "../../../../lib/sysdesign/canvas/saved";
 import { decodeCanvas, encodeCanvas } from "../../../../lib/sysdesign/canvas/share";
 import { RUN_MS } from "../../../../lib/sysdesign/playground/config";
@@ -73,7 +73,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
   const navigate = useNavigate();
   // Sandbox, or the id of the guided builder's challenge being played here.
   const [mode, setMode] = React.useState<string>(SANDBOX);
-  const challenge = challengeById(mode);
+  const challenge = anyChallengeById(mode);
   const enforce = React.useMemo(() => (challenge ? (cd: CanvasDesign) => enforceCanvasLocks(cd, challenge) : undefined), [challenge]);
   const [start] = React.useState(() => initial(account));
   const history = useCanvasHistory(() => start.cd, enforce);
@@ -179,9 +179,9 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
     setError(null);
     setHints(0);
     setBrief(true);
-    const ch = challengeById(id);
+    const ch = anyChallengeById(id);
     if (ch) {
-      history.start(challengeCanvas(ch.start));
+      history.start(startOf(ch));
       setSelected(null);
       setIssues([]);
     } else {
@@ -191,6 +191,17 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
       setDoc(next);
     }
   };
+
+  // A link to one of the canvas's own challenges: ?mode=canvas&challenge=<id>.
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("challenge");
+    if (id === null) return;
+    if (!start.fromLink && anyChallengeById(id)) choose(id);
+    url.searchParams.delete("challenge");
+    window.history.replaceState(window.history.state, "", url.toString());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const run = async () => {
     const found = [...(challenge ? missingForChallenge(cd, challenge).map((message) => ({ message })) : []), ...validateCanvas(cd)];
@@ -243,16 +254,22 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
 
   const machines = machineCount(cd.design);
   const cost = React.useMemo(() => designCost(cd.design, cd.roles, stats), [cd.design, cd.roles, stats]);
-  const costs = React.useMemo(() => Object.fromEntries(cost.items.map((i) => [i.id, { text: i.monthly === null ? "Pay per message" : cost.top === i.id ? usd(i.monthly) : `${usd(i.monthly)} a month`, top: cost.top === i.id }])), [cost]);
+  const costs = React.useMemo(() => {
+    const text = (i: CostItem) => (i.monthly === null ? i.perUse! : `${i.from ? "From " : ""}${usd(i.monthly)}${cost.top === i.id ? "" : " a month"}`);
+    const limiters = cd.design.nodes.filter((n) => n.kind === "rateLimiter").map((n) => [n.id, { text: "No extra price", top: false }]);
+    return Object.fromEntries([...cost.items.map((i) => [i.id, { text: text(i), top: cost.top === i.id }]), ...limiters]);
+  }, [cost, cd.design.nodes]);
   const [ownBudget, setOwnBudget] = useBudget(account);
   // A challenge's budget is for the price before usage, which is known before a run; the learner's own is for everything shown.
-  const budget = challenge ? (challenge.goals.maxMonthly ?? null) : ownBudget;
-  const spent = challenge ? cost.fixed : cost.total;
+  const goals: CanvasGoals | undefined = challenge?.goals;
+  const runBudget = goals?.maxRunCost;
+  const budget = goals ? (runBudget ?? goals.maxMonthly ?? null) : ownBudget;
+  const spent = goals && runBudget === undefined ? cost.fixed : cost.total;
   const over = budget !== null && spent > budget;
-  const number = challenge ? CHALLENGES.findIndex((c) => c.id === challenge.id) + 1 : 0;
+  const number = challenge ? ALL_CHALLENGES.findIndex((c) => c.id === challenge.id) + 1 : 0;
   const unsaved = encoded !== doc.base && !!cd.design.nodes.length;
   const summary = result?.run.summary;
-  const shown = result ? challengeById(result.mode) : undefined;
+  const shown = result ? anyChallengeById(result.mode) : undefined;
   const verdict = result && shown ? checkCanvasGoals(result.run.summary, result.cd, shown.goals).passed : null;
   const round = "grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/5 hover:text-foreground";
   return (
@@ -295,7 +312,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
             </span>
           }
         >
-          <CostPanel cost={cost} budget={budget} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
+          <CostPanel cost={cost} budget={budget} withUsage={runBudget !== undefined} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
         </Popover>
         {!challenge && (
           <Popover
@@ -325,7 +342,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {challenge && brief && (
           <aside aria-label="Challenge" className="max-h-[35%] shrink-0 overflow-y-auto border-b border-border p-3 lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r">
-            <ChallengeCard challenge={challenge} machines={machines} cost={cost.fixed} hints={hints} onHint={() => setHints((h) => h + 1)} onLoadSolution={() => reset(challengeCanvas(challenge.solution))} />
+            <ChallengeCard challenge={challenge} machines={machines} cost={cost.fixed} hints={hints} onHint={() => setHints((h) => h + 1)} onLoadSolution={() => reset(solutionOf(challenge))} />
           </aside>
         )}
 
@@ -347,7 +364,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
               active={active}
               toolbar={
                 challenge ? (
-                  <button type="button" className={toolBtn} title="Reset challenge" onClick={() => reset(challengeCanvas(challenge.start))}>
+                  <button type="button" className={toolBtn} title="Reset challenge" onClick={() => reset(startOf(challenge))}>
                     <RotateCcw className="h-4 w-4" /> <span className="max-sm:sr-only">Reset challenge</span>
                   </button>
                 ) : (
@@ -387,6 +404,11 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
                   <span>
                     <span className="font-semibold text-foreground">{pct(summary.errorRate)}</span> failed
                   </span>
+                  {summary.throttledRate > 0 && (
+                    <span>
+                      <span className="font-semibold text-foreground">{pct(summary.throttledRate)}</span> throttled on purpose
+                    </span>
+                  )}
                   <span>
                     slowest 1%: <span className="font-semibold text-foreground">{summary.p99 > 0 ? msLabel(summary.p99) : "–"}</span>
                   </span>

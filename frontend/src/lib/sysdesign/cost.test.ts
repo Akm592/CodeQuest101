@@ -44,10 +44,10 @@ describe("prices", () => {
   it("adds usage for load balancers and queues only", () => {
     const lb = makeNode("loadBalancer", empty);
     const queue = makeNode("queue", empty);
-    expect(usageCost(lb, 200)).toBeCloseTo(8 * 0.008 * 730, 6);
+    expect(usageCost(lb, { rps: 200 })).toBeCloseTo(8 * 0.008 * 730, 6);
     // 100 messages a second for 730 hours: 262.8 million, three requests each.
-    expect(usageCost(queue, 100)).toBeCloseTo(262.8 * 3 * 0.4, 6);
-    expect(usageCost(server(4), 200)).toBe(0);
+    expect(usageCost(queue, { rps: 100 })).toBeCloseTo(262.8 * 3 * 0.4, 6);
+    expect(usageCost(server(4), { rps: 200 })).toBe(0);
     expect(fixedCost(queue)).toBe(0);
     expect(designCost({ nodes: [queue] }).items[0].monthly).toBeNull();
   });
@@ -73,7 +73,7 @@ describe("prices", () => {
     expect(summary.blocks.users.rps).toBeGreaterThan(180);
     expect(summary.blocks.users.rps).toBeLessThan(220);
     const c = designCost(cd.design, cd.roles, summary.blocks);
-    expect(c.total).toBeCloseTo(c.fixed + usageCost(cd.design.nodes.find((n) => n.id === "lb")!, summary.blocks.lb.rps), 6);
+    expect(c.total).toBeCloseTo(c.fixed + usageCost(cd.design.nodes.find((n) => n.id === "lb")!, summary.blocks.lb), 6);
     expect(c.perMillion).toBeCloseTo(c.total / ((summary.blocks.users.rps * 730 * 3600) / 1e6), 6);
   });
 

@@ -79,12 +79,23 @@ class CanvasBlock(BaseModel):
     id: str = Field(max_length=60)
     label: str = Field(max_length=60)
     kind: BlockKind
+    # Newer blocks arrive as the closest older kind, with this saying what they really are.
+    variant: Optional[Literal["autoScaling", "serverless", "rateLimiter"]] = None
+    min_servers: Optional[int] = Field(default=None, ge=1, le=100)
+    max_servers: Optional[int] = Field(default=None, ge=1, le=100)
+    target_util: Optional[float] = Field(default=None, ge=0, le=1)
+    start_ms: Optional[int] = Field(default=None, ge=0, le=60_000)
+    cold_ms: Optional[int] = Field(default=None, ge=0, le=60_000)
+    limit_rps: Optional[int] = Field(default=None, ge=1, le=100_000)
+    burst: Optional[int] = Field(default=None, ge=0, le=100_000)
     # Challenges say which services play the app servers and which the database.
     role: Optional[Literal["app", "db"]] = None
     sends_to: List[str] = Field(default_factory=list, max_length=40)
     # Users.
     rps: Optional[int] = Field(default=None, ge=1, le=100_000)
     write_pct: Optional[int] = Field(default=None, ge=0, le=100)
+    # The rate during a jump in traffic.
+    jump_rps: Optional[int] = Field(default=None, ge=1, le=100_000)
     # Users, caches and queues make one call; None means the caller never gives up.
     timeout_ms: Optional[int] = Field(default=None, ge=1, le=60_000)
     retries: Optional[int] = Field(default=None, ge=0, le=10)
@@ -102,6 +113,9 @@ class CanvasBlock(BaseModel):
     max_queue: Optional[float] = Field(default=None, ge=0, le=1e9)
     hit_rate: Optional[float] = Field(default=None, ge=0, le=1)
     failed: Optional[int] = Field(default=None, ge=0, le=10**9)
+    throttled: Optional[int] = Field(default=None, ge=0, le=10**9)
+    avg_servers: Optional[float] = Field(default=None, ge=0, le=100)
+    cold_starts: Optional[int] = Field(default=None, ge=0, le=10**9)
 
     @field_validator("sends_to")
     @classmethod
@@ -129,6 +143,8 @@ class Results(BaseModel):
     p50_ms: float = Field(ge=0, le=1e7)
     p99_ms: float = Field(ge=0, le=1e7)
     error_rate: float = Field(ge=0, le=1)
+    # Turned away on purpose by a rate limiter; not part of error_rate.
+    throttled_rate: Optional[float] = Field(default=None, ge=0, le=1)
     timeouts: int = Field(ge=0, le=10**9)
     errors: int = Field(ge=0, le=10**9)
     rejected: int = Field(ge=0, le=10**9)

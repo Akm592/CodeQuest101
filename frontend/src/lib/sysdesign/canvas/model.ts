@@ -26,7 +26,7 @@ export interface CanvasDesign {
 // Blocks the learner can add. Several presets share one engine kind: a
 // database is a service with more workers and a shorter time per request.
 
-export type Preset = "users" | "loadBalancer" | "appServer" | "database" | "cache" | "queue";
+export type Preset = "users" | "loadBalancer" | "appServer" | "database" | "cache" | "queue" | "autoScaling" | "serverless" | "rateLimiter";
 
 export interface PresetInfo {
   preset: Preset;
@@ -42,7 +42,13 @@ export const PRESETS: PresetInfo[] = [
   { preset: "database", kind: "service", label: "Database" },
   { preset: "cache", kind: "cache", label: "Cache" },
   { preset: "queue", kind: "queue", label: "Queue" },
+  { preset: "autoScaling", kind: "service", label: "Auto-scaling group" },
+  { preset: "serverless", kind: "service", label: "Serverless function" },
+  { preset: "rateLimiter", kind: "rateLimiter", label: "Rate limiter" },
 ];
+
+/** Blocks that scale by themselves or turn requests away. Challenges and problems made before them don't offer them. */
+export const SCALING_PRESETS: Preset[] = ["autoScaling", "serverless", "rateLimiter"];
 
 export const presetInfo = (p: Preset): PresetInfo => PRESETS.find((x) => x.preset === p)!;
 
@@ -69,7 +75,38 @@ export function makeNode(preset: Preset, design: Design): DesignNode {
       return { id, label, kind: "cache", capacity: DEFAULT_CONFIG.cache.size, policy: DEFAULT_CONFIG.cache.policy, hitMs: 1, call: { to: "" } };
     case "queue":
       return { id, label, kind: "queue", capacity: 1000, consumers: 4, call: { to: "" } };
+    case "autoScaling":
+      return { id, label, kind: "service", workers: DEFAULT_CONFIG.app.workers, service: { kind: "exp", meanMs: DEFAULT_CONFIG.app.ms }, calls: [], scale: { min: 2, max: 6, targetUtil: 0.7, startMs: 4000 } };
+    case "serverless":
+      return { id, label, kind: "service", workers: 100, service: { kind: "exp", meanMs: 100 }, calls: [], serverless: { coldMs: 400 } };
+    case "rateLimiter":
+      return { id, label, kind: "rateLimiter", rps: 500, burst: 200, call: { to: "" } };
   }
+}
+
+// ---------------------------------------------------------------------------
+// A jump in traffic: a Users block sends 2 or 4 times its normal rate for the
+// middle of the run, then goes back.
+
+export const JUMP_FROM = 10_000;
+export const JUMP_UNTIL = 20_000;
+export const JUMPS = [1, 2, 4] as const;
+/** The most requests a second a jump can reach, so a run stays quick. */
+export const JUMP_CAP = 5000;
+
+export const jumpSteps = (rps: number, times: number) => (times > 1 ? [{ atMs: JUMP_FROM, rps: Math.min(JUMP_CAP, rps * times) }, { atMs: JUMP_UNTIL, rps }] : undefined);
+
+/** The rate during the jump, or null when these steps aren't one. */
+export function jumpPeak(steps?: { atMs: number; rps: number }[]): number | null {
+  return steps?.length === 2 && steps[0].atMs === JUMP_FROM && steps[1].atMs === JUMP_UNTIL ? steps[0].rps : null;
+}
+
+/** How many times the normal rate this block jumps to: 1, 2 or 4. */
+export function jumpTimes(rps: number, steps?: { atMs: number; rps: number }[]): number {
+  const peak = jumpPeak(steps);
+  if (peak === null) return 1;
+  // Near the cap, 4 times can come out lower: the nearest choice that gives this peak.
+  return JUMPS.find((t) => t > 1 && Math.min(JUMP_CAP, rps * t) >= peak) ?? 4;
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +131,7 @@ export function linksOf(design: Design): Link[] {
       case "client":
       case "cache":
       case "queue":
+      case "rateLimiter":
         if (n.call.to) out.push({ id: `${n.id}>${n.call.to}#0`, source: n.id, target: n.call.to, index: 0, spec: n.call });
         break;
       case "loadBalancer":
@@ -139,6 +177,7 @@ export function connect(design: Design, source: string, target: string): Design 
       case "client":
       case "cache":
       case "queue":
+      case "rateLimiter":
         return { ...n, call: { ...n.call, to: target } };
       case "loadBalancer":
         return { ...n, to: [...n.to, target] };
@@ -154,6 +193,7 @@ export function disconnect(design: Design, link: Pick<Link, "source" | "index">)
       case "client":
       case "cache":
       case "queue":
+      case "rateLimiter":
         return { ...n, call: { ...n.call, to: "" } };
       case "loadBalancer":
         return { ...n, to: n.to.filter((_, i) => i !== link.index) };
@@ -170,6 +210,7 @@ export function updateCall(design: Design, link: Pick<Link, "source" | "index">,
       case "client":
       case "cache":
       case "queue":
+      case "rateLimiter":
         return { ...n, call: { ...n.call, ...patch } };
       case "service":
         return { ...n, calls: (n.calls ?? []).map((c, i) => (i === link.index ? { ...c, ...patch } : c)) };
@@ -188,6 +229,7 @@ export function removeNode(cd: CanvasDesign, id: string): CanvasDesign {
         case "client":
         case "cache":
         case "queue":
+        case "rateLimiter":
           return n.call.to === id ? { ...n, call: { ...n.call, to: "" } } : n;
         case "loadBalancer":
           return { ...n, to: n.to.filter((t) => t !== id) };
@@ -198,6 +240,23 @@ export function removeNode(cd: CanvasDesign, id: string): CanvasDesign {
   const { [id]: _p, ...positions } = cd.positions;
   const { [id]: _f, ...faults } = cd.faults;
   return { ...cd, design: { nodes }, positions, faults };
+}
+
+/**
+ * The design with no block that scales by itself or turns requests away: groups
+ * and functions become one plain server, and rate limiters go. For challenges
+ * and problems that don't offer them, whatever a link says.
+ */
+export function withoutScaling(cd: CanvasDesign): CanvasDesign {
+  const plain = (n: DesignNode) => n.kind !== "rateLimiter" && !(n.kind === "service" && (n.scale || n.serverless));
+  if (cd.design.nodes.every(plain)) return cd;
+  const kept = cd.design.nodes.filter((n) => n.kind === "rateLimiter").reduce((d, n) => removeNode(d, n.id), cd);
+  const nodes = kept.design.nodes.map((n): DesignNode => {
+    if (n.kind !== "service") return n;
+    const { scale: _s, serverless: _f, ...rest } = n;
+    return rest;
+  });
+  return { ...kept, design: { nodes } };
 }
 
 export function updateNode(design: Design, id: string, patch: Partial<DesignNode>): Design {
@@ -220,8 +279,8 @@ export function validateCanvas(cd: CanvasDesign): Issue[] {
   const name = (n: DesignNode) => n.label ?? n.id;
   if (!design.nodes.some((n) => n.kind === "client")) issues.push({ message: "Add Users: without them, no requests are sent." });
   for (const n of design.nodes) {
-    if ((n.kind === "client" || n.kind === "cache" || n.kind === "queue") && !n.call.to) {
-      const what = n.kind === "client" ? "where to send its requests" : n.kind === "cache" ? "where to look on a miss" : "who handles its messages";
+    if ((n.kind === "client" || n.kind === "cache" || n.kind === "queue" || n.kind === "rateLimiter") && !n.call.to) {
+      const what = n.kind === "client" ? "where to send its requests" : n.kind === "cache" ? "where to look on a miss" : n.kind === "rateLimiter" ? "where to send the requests it lets through" : "who handles its messages";
       issues.push({ node: n.id, message: `${name(n)} needs a connection: ${what}.` });
     }
     if (n.kind === "loadBalancer" && !n.to.length) issues.push({ node: n.id, message: `${name(n)} needs at least one block to send to.` });
@@ -245,8 +304,12 @@ export function unreachable(design: Design): string[] {
   return design.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id);
 }
 
-/** Machines the design uses: every block that does work or holds data. Users and load balancers are free, as in v1. */
-export const machineCount = (design: Design): number => design.nodes.filter((n) => n.kind === "service" || n.kind === "cache" || n.kind === "queue").length;
+/**
+ * Machines the design uses: every block that does work or holds data. Users,
+ * load balancers and rate limiters are free, a function has no machine of its
+ * own, and an auto-scaling group counts the fewest servers it keeps.
+ */
+export const machineCount = (design: Design): number => design.nodes.reduce((a, n) => a + (n.kind === "cache" || n.kind === "queue" ? 1 : n.kind === "service" && !n.serverless ? (n.scale?.min ?? 1) : 0), 0);
 
 // ---------------------------------------------------------------------------
 // Running it.

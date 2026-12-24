@@ -298,3 +298,25 @@ async def test_review_errors_name_the_review_not_a_visualization(monkeypatch):
     monkeypatch.setattr(gemini_integration, "_each_model", no_models)
     with pytest.raises(gemini_integration.GenerationError, match="The review service is unavailable"):
         await gemini_integration.review_design(ReviewRequest.model_validate(BODY))
+
+
+def test_scaling_and_throttling_blocks_read_well():
+    """The page sends newer blocks as the closest older kind plus a variant."""
+    body = _canvas_fixture()
+    body["canvas"]["blocks"][0]["jump_rps"] = 1600
+    body["canvas"]["blocks"] += [
+        {"id": "lim", "label": "Limiter", "kind": "loadBalancer", "variant": "rateLimiter", "sends_to": ["lb"],
+         "limit_rps": 500, "burst": 200, "throttled": 900},
+        {"id": "grp", "label": "Group", "kind": "service", "variant": "autoScaling", "workers": 4, "ms": 20,
+         "min_servers": 2, "max_servers": 6, "target_util": 0.7, "start_ms": 4000, "avg_servers": 3.4},
+        {"id": "fn", "label": "Resize", "kind": "service", "variant": "serverless", "workers": 100, "ms": 200,
+         "cold_ms": 400, "cold_starts": 12},
+    ]
+    body["results"]["throttled_rate"] = 0.23
+    text = fact_sheet(ReviewRequest.model_validate(body))
+    assert "traffic jumps to 1600 requests a second" in text
+    assert "- Limiter [rate limiter]: lets 500 requests a second through" in text
+    assert "- Group [auto-scaling group]: 2 to 6 servers, each with 4 worker(s)" in text
+    assert "- Resize [serverless function]: runs up to 100 calls at once" in text
+    assert "Throttled on purpose by a rate limiter, not counted as failed: 23.0% of requests" in text
+    assert "3.4 servers running on average" in text and "12 calls waited for a new copy to start" in text

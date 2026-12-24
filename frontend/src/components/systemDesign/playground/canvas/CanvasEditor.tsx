@@ -19,12 +19,12 @@ import {
   type FinalConnectionState,
   type NodeChange,
 } from "@xyflow/react";
-import { Database, Inbox, LayoutGrid, Maximize, Network, Redo2, Server, Undo2, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { CloudLightning, Database, Filter, Inbox, Layers, LayoutGrid, Maximize, Network, Redo2, Server, Undo2, Users, X, Zap, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import "@xyflow/react/dist/style.css";
 
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
-import { autoLayout, connect, connectionProblem, COL_GAP, disconnect, linksOf, makeNode, openSpot, PRESETS, presetInfo, removeNode, unreachable, type CanvasDesign, type Issue, type Preset, type XY } from "../../../../lib/sysdesign/canvas/model";
+import { autoLayout, connect, connectionProblem, COL_GAP, disconnect, linksOf, makeNode, openSpot, PRESETS, presetInfo, removeNode, SCALING_PRESETS, unreachable, type CanvasDesign, type Issue, type Preset, type XY } from "../../../../lib/sysdesign/canvas/model";
 import type { BlockStats } from "../../../../lib/sysdesign/canvas/run";
 import { MAX_BLOCKS } from "../../../../lib/sysdesign/canvas/share";
 import type { DesignNode } from "../../../../lib/sysdesign/engine/types";
@@ -43,8 +43,8 @@ const nodeTypes = { block: BlockNode };
 const edgeTypes = { flow: FlowEdge };
 const DELETE_KEYS = ["Backspace", "Delete"];
 
-const PALETTE_ICON: Record<Preset, LucideIcon> = { users: Users, loadBalancer: Network, appServer: Server, database: Database, cache: Zap, queue: Inbox };
-const PALETTE_TONE: Record<Preset, string> = { users: C.sky, loadBalancer: C.teal, appServer: C.violet, database: C.violet, cache: C.amber, queue: C.green };
+const PALETTE_ICON: Record<Preset, LucideIcon> = { users: Users, loadBalancer: Network, appServer: Server, database: Database, cache: Zap, queue: Inbox, autoScaling: Layers, serverless: CloudLightning, rateLimiter: Filter };
+const PALETTE_TONE: Record<Preset, string> = { users: C.sky, loadBalancer: C.teal, appServer: C.violet, database: C.violet, cache: C.amber, queue: C.green, autoScaling: C.violet, serverless: C.violet, rateLimiter: C.amber };
 
 /** Edge colours as hex: React Flow builds marker ids from the colour string, so `var(...)` won't do (see AGENTS.md). */
 const EDGE = {
@@ -60,7 +60,8 @@ const INSET = {
 };
 const PANEL_W = 344;
 const MENU_W = 208;
-const MENU_H = 300;
+/** The menu's height with this many blocks in it. */
+const menuHeight = (n: number) => 44 + n * 44;
 
 const PHONE = "(max-width: 639px)";
 const onPhoneChange = (fn: () => void) => {
@@ -130,6 +131,8 @@ export interface CanvasEditorProps {
 }
 
 export function CanvasEditor({ history, locks, make, selected, onSelect, stats, bottleneck, costs, issues, onEdited, running, active, toolbar, status, emptyText, layout = "page" }: CanvasEditorProps) {
+  // Rules set before the scaling blocks existed leave them out altogether, rather than showing them greyed out.
+  const offered = React.useMemo(() => PRESETS.filter((p) => !(SCALING_PRESETS.includes(p.preset) && locks?.noAdd.has(p.preset))), [locks]);
   const theme = useTheme();
   const flow = useReactFlow();
   const { cd } = history;
@@ -305,7 +308,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   const tellConnected = (before: CanvasDesign["design"], source: string, target: string, added = "") => {
     const old = linksOf(before).find((l) => l.source === source)?.target;
     const kind = before.nodes.find((n) => n.id === source)?.kind;
-    const moved = old && old !== target && (kind === "client" || kind === "cache" || kind === "queue");
+    const moved = old && old !== target && (kind === "client" || kind === "cache" || kind === "queue" || kind === "rateLimiter");
     tell(moved ? `${added}${nameOf(source)} can send to only one block, so it no longer sends to ${nameOf(old)}.` : added ? `${added}${nameOf(source)} now sends to it.` : `${nameOf(source)} now sends to ${nameOf(target)}.`);
   };
 
@@ -329,7 +332,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
     ignoreClick.current = true;
     onSelect(null);
     setNoticeState(null);
-    setMenu({ from, spot, x: Math.max(8, Math.min(at.x - box.left, box.width - MENU_W - 8)), y: Math.max(8, Math.min(at.y - box.top, box.height - MENU_H - 8)) });
+    setMenu({ from, spot, x: Math.max(8, Math.min(at.x - box.left, box.width - MENU_W - 8)), y: Math.max(8, Math.min(at.y - box.top, box.height - menuHeight(offered.length - 1) - 8)) });
   };
 
   const onConnectEnd = (e: MouseEvent | TouchEvent, s: FinalConnectionState) => {
@@ -418,7 +421,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   }, [active]);
 
   const idleBlock = cd.design.nodes.find((n) => idle.has(n.id));
-  const paletteButtons = PRESETS.map((p) => {
+  const paletteButtons = offered.map((p) => {
     const Icon = PALETTE_ICON[p.preset];
     const blocked = !!locks?.noAdd.has(p.preset);
     return (
@@ -517,11 +520,11 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
           role="group"
           aria-label={`Add a block after ${nameOf(menu.from)}`}
           onKeyDown={(e) => e.key === "Escape" && setMenu(null)}
-          className="absolute z-20 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-xl"
-          style={{ left: menu.x, top: menu.y, width: MENU_W }}
+          className="absolute z-20 overflow-y-auto rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-xl"
+          style={{ left: menu.x, top: menu.y, width: MENU_W, maxHeight: "calc(100% - 1rem)" }}
         >
           <p className="px-2.5 pb-1 pt-1.5 text-xs text-muted-foreground">Add and connect</p>
-          {PRESETS.filter((p) => p.preset !== "users" && !locks?.noAdd.has(p.preset)).map((p, i) => {
+          {offered.filter((p) => p.preset !== "users" && !locks?.noAdd.has(p.preset)).map((p, i) => {
             const Icon = PALETTE_ICON[p.preset];
             return (
               <button key={p.preset} type="button" autoFocus={i === 0} onClick={() => add(p.preset, { near: menu.spot, from: menu.from })} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-medium hover:bg-ink/[0.06]">
@@ -580,7 +583,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
         {/* A rail over the canvas on wide screens, a bar under it on phones. */}
         <div
           aria-label="Blocks you can add"
-          className="z-10 grid shrink-0 grid-cols-6 border-t border-border bg-card p-1 sm:absolute sm:left-3 sm:top-3 sm:max-h-[calc(100%-5.5rem)] sm:w-24 sm:grid-cols-1 sm:overflow-y-auto sm:rounded-2xl sm:border sm:bg-card/95 sm:shadow-lg"
+          className={cn("z-10 grid shrink-0 border-t border-border bg-card p-1 sm:absolute sm:left-3 sm:top-3 sm:max-h-[calc(100%-5.5rem)] sm:w-24 sm:grid-cols-1 sm:overflow-y-auto sm:rounded-2xl sm:border sm:bg-card/95 sm:shadow-lg", offered.length > 6 ? "max-sm:auto-cols-[4.75rem] max-sm:grid-flow-col max-sm:overflow-x-auto" : "grid-cols-6")}
         >
           {paletteButtons}
         </div>

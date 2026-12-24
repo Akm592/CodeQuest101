@@ -12,11 +12,13 @@ interface Props {
   budget: number | null;
   /** The part of the cost the budget is for. */
   spent: number;
+  /** The challenge's budget covers usage too. */
+  withUsage?: boolean;
   /** Lets the learner set the budget; absent in a challenge, which has its own. */
   onBudget?: (v: number | null) => void;
 }
 
-export const CostPanel: React.FC<Props> = ({ cost, budget, spent, onBudget }) => {
+export const CostPanel: React.FC<Props> = ({ cost, budget, spent, withUsage, onBudget }) => {
   const id = React.useId();
   const most = Math.max(1, ...cost.items.map((i) => i.monthly ?? 0));
   const over = budget !== null && spent > budget;
@@ -29,7 +31,7 @@ export const CostPanel: React.FC<Props> = ({ cost, budget, spent, onBudget }) =>
             <li key={i.id}>
               <span className="flex justify-between gap-3 text-foreground">
                 <span className="truncate">{i.label}</span>
-                <span className="shrink-0 font-semibold tabular-nums">{i.monthly === null ? "Pay per message" : usd(i.monthly)}</span>
+                <span className="shrink-0 font-semibold tabular-nums">{i.monthly === null ? i.perUse : `${i.from ? "From " : ""}${usd(i.monthly)}`}</span>
               </span>
               <span aria-hidden="true" className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ink/[0.08]">
                 <span className="block h-full rounded-full" style={{ width: `${((i.monthly ?? 0) / most) * 100}%`, background: cost.top === i.id ? C.amber : C.muted }} />
@@ -66,7 +68,7 @@ export const CostPanel: React.FC<Props> = ({ cost, budget, spent, onBudget }) =>
       ) : (
         budget !== null && (
           <p className="flex justify-between gap-3 text-muted-foreground">
-            <span>This challenge's budget, before usage</span>
+            <span>This challenge's budget, {withUsage ? "with usage" : "before usage"}</span>
             <span className="font-semibold tabular-nums text-foreground">{usd(budget)}</span>
           </p>
         )

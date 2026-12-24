@@ -15,7 +15,7 @@ import { Link } from "react-router-dom";
 
 import { cn } from "../../lib/utils";
 import { DoneTick } from "../progress/DoneTick";
-import { CHALLENGES } from "../../lib/sysdesign/playground/challenges";
+import { ALL_CHALLENGES } from "../../lib/sysdesign/canvas/canvasChallenges";
 import { SD_CAP_ALL, SD_CAP_FULL, themesOf } from "../directory/directoryModel";
 import { SD_GROUPS, type SdGroupKey, type Visualization, visualizations } from "../homepage/catalog";
 
@@ -278,10 +278,10 @@ const Lab: React.FC<{ viz: Visualization }> = ({ viz }) => (
       <div className="flex min-w-0 flex-col gap-3">
         <PipelineArt />
         <ol className="grid gap-2">
-          {CHALLENGES.map((ch, i) => (
+          {ALL_CHALLENGES.map((ch, i) => (
             <li key={ch.id}>
               <Link
-                to={`/visualize/${viz.key}?challenge=${ch.id}`}
+                to={`/visualize/${viz.key}?${"design" in ch ? "mode=canvas&" : ""}challenge=${ch.id}`}
                 className="glass glass-hover flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium text-foreground"
               >
                 <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-secondary-bright/60 font-mono text-xs text-secondary-bright">{i + 1}</span>
@@ -318,7 +318,7 @@ const nounFor: Record<SdGroupKey, string> = { blocks: "building blocks", cases: 
 
 /** What each Practice entry point holds, shown under its name in the summary. */
 const PRACTICE_NOTE: Record<string, string> = {
-  playground: `${CHALLENGES.length} challenges and a free sandbox`,
+  playground: `${ALL_CHALLENGES.length} challenges and a free sandbox`,
   designProblems: "Problems with a brief and hidden scenarios",
 };
 

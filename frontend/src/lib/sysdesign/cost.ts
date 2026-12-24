@@ -9,6 +9,10 @@
 //   cache          ElastiCache for Valkey cache.m7g.large / xlarge / 2xlarge
 //   load balancer  Application Load Balancer, plus capacity units (LCUs)
 //   queue          SQS standard, first price tier, without the free million
+//   function       Lambda, x86, first price tier, at 512 MB
+//
+// An auto-scaling group pays for each server while it runs or starts. A rate
+// limiter has no price of its own: it is counted as part of the load balancer.
 //
 // Disks, backups and data transfer are left out. How many workers or keys a
 // size holds is this playground's own rule, not AWS's: each size does twice
@@ -55,13 +59,16 @@ const LCU_RPS = 25;
 export const QUEUE_PER_MILLION = 0.4;
 /** Each message is sent, received and deleted: three requests to the queue. */
 const QUEUE_CALLS = 3;
+export const FUNCTION_PER_MILLION = 0.2;
+export const FUNCTION_GB_SECOND = 0.0000166667;
+export const FUNCTION_GB = 0.5;
 
 type Roles = Record<string, "app" | "db"> | undefined;
 
 /** Which price list a block is on, or null for blocks without sizes. Goes by id, which a rename can't change. */
 export function sizedAs(n: DesignNode, roles?: Roles): Sized | null {
   if (n.kind === "cache") return "cache";
-  if (n.kind !== "service") return null;
+  if (n.kind !== "service" || n.serverless) return null;
   return roles?.[n.id] ?? (/^(database|primary|replica)/.test(n.id) ? "db" : "app");
 }
 
@@ -83,13 +90,25 @@ export const monthly = (hourly: number) => hourly * HOURS_A_MONTH;
 export function fixedCost(n: DesignNode, roles?: Roles): number {
   if (n.kind === "loadBalancer") return monthly(LB_HOURLY);
   const s = sizeOf(n, roles);
-  return s ? monthly(s.size.hourly) * s.count : 0;
+  return s ? monthly(s.size.hourly) * s.count * ((n.kind === "service" && n.scale?.min) || 1) : 0;
 }
 
-/** What `rps` requests a second, all month, add to the block's price. */
-export function usageCost(n: DesignNode, rps: number): number {
+/** What a run measured at a block, as far as its price goes. */
+export interface Usage {
+  /** Requests a second that arrived. */
+  rps: number;
+  /** Work in progress on average. */
+  busy?: number;
+  servers?: { paid: number };
+}
+
+/** What this use, kept up all month, adds to the block's fixed price. */
+export function usageCost(n: DesignNode, { rps, busy = 0, servers }: Usage): number {
   if (n.kind === "loadBalancer") return monthly((rps / LCU_RPS) * LCU_HOURLY);
   if (n.kind === "queue") return ((rps * SECONDS_A_MONTH) / 1e6) * QUEUE_CALLS * QUEUE_PER_MILLION;
+  // Every second a copy is busy is paid for, waiting on other blocks included.
+  if (n.kind === "service" && n.serverless) return ((rps * SECONDS_A_MONTH) / 1e6) * FUNCTION_PER_MILLION + busy * SECONDS_A_MONTH * FUNCTION_GB * FUNCTION_GB_SECOND;
+  if (n.kind === "service" && n.scale && servers) return (fixedCost(n) / n.scale.min) * Math.max(0, servers.paid - n.scale.min);
   return 0;
 }
 
@@ -98,6 +117,10 @@ export interface CostItem {
   label: string;
   /** Null for a block that only costs something once it is used, before a run. */
   monthly: number | null;
+  /** What to say instead of a price while `monthly` is null. */
+  perUse?: string;
+  /** An auto-scaling group before a run: the least it can cost. */
+  from?: boolean;
 }
 
 export interface DesignCost {
@@ -115,11 +138,12 @@ export interface DesignCost {
 }
 
 /** `blocks`: requests a second that reached each block in a run. Without it, only fixed prices count. */
-export function designCost(design: Design, roles?: Roles, blocks?: Record<string, { rps: number }>): DesignCost {
-  const paid = design.nodes.filter((n) => n.kind !== "client");
+export function designCost(design: Design, roles?: Roles, blocks?: Record<string, Usage>): DesignCost {
+  const paid = design.nodes.filter((n) => n.kind !== "client" && n.kind !== "rateLimiter");
+  const perUse = (n: DesignNode) => n.kind === "queue" || (n.kind === "service" && !!n.serverless);
   const fixed = paid.reduce((a, n) => a + fixedCost(n, roles), 0);
   const items = paid
-    .map((n): CostItem => ({ id: n.id, label: n.label || n.id, monthly: n.kind === "queue" && !blocks ? null : fixedCost(n, roles) + usageCost(n, blocks?.[n.id]?.rps ?? 0) }))
+    .map((n): CostItem => ({ id: n.id, label: n.label || n.id, monthly: perUse(n) && !blocks ? null : fixedCost(n, roles) + usageCost(n, blocks?.[n.id] ?? { rps: 0 }), ...(perUse(n) ? { perUse: n.kind === "queue" ? "Pay per message" : "Pay per use" } : {}), ...(n.kind === "service" && n.scale && !blocks ? { from: true } : {}) }))
     .sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0));
   const total = items.reduce((a, i) => a + (i.monthly ?? 0), 0);
   const [first, second] = items;

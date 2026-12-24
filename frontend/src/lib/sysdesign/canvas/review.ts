@@ -4,7 +4,7 @@
 // it into a fact sheet (backend/app/llm/playground_review.py).
 
 import type { CallSpec } from "../engine/types";
-import type { Challenge } from "../playground/challenges";
+import type { AnyChallenge } from "./canvasChallenges";
 import { MAX_QUESTION, type ReviewPayload } from "../playground/review";
 import { checkCanvasGoals, diagnoseCanvas } from "./challenge";
 import { linksOf, machineCount, type CanvasDesign } from "./model";
@@ -14,6 +14,23 @@ export interface CanvasBlockPayload {
   id: string;
   label: string;
   kind: "client" | "loadBalancer" | "service" | "cache" | "queue";
+  /**
+   * The newer blocks, sent as the closest older `kind` so that a backend
+   * without this field still accepts the request.
+   */
+  variant?: "autoScaling" | "serverless" | "rateLimiter";
+  min_servers?: number;
+  max_servers?: number;
+  target_util?: number;
+  start_ms?: number;
+  cold_ms?: number;
+  limit_rps?: number;
+  burst?: number;
+  /** Users: the rate during a jump in traffic. */
+  jump_rps?: number;
+  throttled?: number;
+  avg_servers?: number;
+  cold_starts?: number;
   role?: "app" | "db";
   sends_to: string[];
   rps?: number;
@@ -34,17 +51,17 @@ export interface CanvasBlockPayload {
 
 export interface CanvasReviewPayload extends Omit<ReviewPayload, "design" | "results"> {
   canvas: { blocks: CanvasBlockPayload[]; machines: number };
-  results: Omit<ReviewPayload["results"], "app" | "db">;
+  results: Omit<ReviewPayload["results"], "app" | "db"> & { throttled_rate?: number };
 }
 
 const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 const clip = (x: string, n = 60) => x.slice(0, n);
 
-export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challenge: Challenge | undefined, hintsSeen: number, question?: string): CanvasReviewPayload {
+export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challenge: AnyChallenge | undefined, hintsSeen: number, question?: string): CanvasReviewPayload {
   const links = linksOf(cd.design);
   const blocks = cd.design.nodes.map((n): CanvasBlockPayload => {
     const st = s.blocks[n.id];
-    const b: CanvasBlockPayload = { id: clip(n.id), label: clip(n.label || n.id), kind: n.kind, sends_to: links.filter((l) => l.source === n.id).map((l) => clip(l.target)) };
+    const b: CanvasBlockPayload = { id: clip(n.id), label: clip(n.label || n.id), kind: n.kind === "rateLimiter" ? "loadBalancer" : n.kind, sends_to: links.filter((l) => l.source === n.id).map((l) => clip(l.target)) };
     const role = cd.roles?.[n.id];
     if (role && n.kind === "service") b.role = role;
     const call = (c: CallSpec) => {
@@ -55,7 +72,13 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
       case "client":
         b.rps = Math.round(n.rps);
         b.write_pct = Math.round((n.writeShare ?? 0) * 100);
+        if (n.steps?.length) b.jump_rps = Math.round(Math.max(...n.steps.map((x) => x.rps)));
         call(n.call);
+        break;
+      case "rateLimiter":
+        b.variant = "rateLimiter";
+        b.limit_rps = n.rps;
+        b.burst = n.burst;
         break;
       case "loadBalancer":
         b.lb_policy = n.policy;
@@ -63,6 +86,8 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
       case "service":
         b.workers = n.workers;
         b.ms = Math.round(n.service.meanMs);
+        if (n.scale) Object.assign(b, { variant: "autoScaling", min_servers: n.scale.min, max_servers: n.scale.max, target_util: round(n.scale.targetUtil), start_ms: n.scale.startMs });
+        if (n.serverless) Object.assign(b, { variant: "serverless", cold_ms: n.serverless.coldMs });
         break;
       case "cache":
         b.capacity = n.capacity;
@@ -80,6 +105,9 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
       if (st.util != null) b.util = round(Math.min(st.util, 1.5));
       if (st.maxQueue) b.max_queue = Math.round(st.maxQueue);
       if (st.hitRate != null) b.hit_rate = round(st.hitRate);
+      if (st.throttled && n.kind !== "client") b.throttled = Math.round(st.throttled);
+      if (st.servers) b.avg_servers = round(st.servers.series.reduce((x, y) => x + y, 0) / st.servers.series.length, 1);
+      if (st.coldStarts !== undefined) b.cold_starts = st.coldStarts;
       // Users: the totals already say how many failed.
       if (st.failed && n.kind !== "client") b.failed = Math.round(st.failed);
     }
@@ -94,6 +122,7 @@ export function canvasReviewPayload(cd: CanvasDesign, s: CanvasSummary, challeng
       p50_ms: round(s.p50, 1),
       p99_ms: round(s.p99, 1),
       error_rate: round(s.errorRate, 4),
+      ...(s.throttledRate ? { throttled_rate: round(s.throttledRate, 4) } : {}),
       timeouts: Math.round(s.timeouts),
       errors: Math.round(s.errors),
       rejected: Math.round(s.rejected),

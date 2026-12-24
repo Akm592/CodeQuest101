@@ -7,12 +7,13 @@
 // others fade. Clicking the + offers a new block to add and connect.
 
 import { Handle, Position, useConnection, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, Database, Inbox, Lock, Network, Plus, Server, Users, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CloudLightning, Database, Filter, Inbox, Layers, Lock, Network, Plus, Server, Users, Zap, type LucideIcon } from "lucide-react";
 import * as React from "react";
 
 import { POLICY_LABEL } from "../../../../lib/sysdesign/cache";
 import type { DesignNode } from "../../../../lib/sysdesign/engine/types";
-import { connectionProblem, type BlockFault } from "../../../../lib/sysdesign/canvas/model";
+import { connectionProblem, jumpPeak, type BlockFault } from "../../../../lib/sysdesign/canvas/model";
+import { sizeOf } from "../../../../lib/sysdesign/cost";
 import type { BlockStats } from "../../../../lib/sysdesign/canvas/run";
 import { cn } from "../../../../lib/utils";
 import { C } from "../../../ml/colors";
@@ -39,24 +40,28 @@ export type BlockFlowNode = Node<BlockData, "block">;
 export const blockWidth = (vertical: boolean) => (vertical ? 140 : 220);
 export const BLOCK_H = 84;
 
-const ICON: Record<DesignNode["kind"], LucideIcon> = { client: Users, loadBalancer: Network, service: Server, cache: Zap, queue: Inbox };
-const TONE: Record<DesignNode["kind"], string> = { client: C.sky, loadBalancer: C.teal, service: C.violet, cache: C.amber, queue: C.green };
+const ICON: Record<DesignNode["kind"], LucideIcon> = { client: Users, loadBalancer: Network, service: Server, cache: Zap, queue: Inbox, rateLimiter: Filter };
+const TONE: Record<DesignNode["kind"], string> = { client: C.sky, loadBalancer: C.teal, service: C.violet, cache: C.amber, queue: C.green, rateLimiter: C.amber };
 
 /** Databases are services too; the icon follows the name so a learner's "Database" looks like one. */
-const iconFor = (n: DesignNode): LucideIcon => (n.kind === "service" && /data|db|replica|primary/i.test(n.label ?? n.id) ? Database : ICON[n.kind]);
+const iconFor = (n: DesignNode): LucideIcon => (n.kind === "service" && n.scale ? Layers : n.kind === "service" && n.serverless ? CloudLightning : n.kind === "service" && /data|db|replica|primary/i.test(n.label ?? n.id) ? Database : ICON[n.kind]);
 
 export function blockDetail(n: DesignNode): string {
   switch (n.kind) {
     case "client":
-      return `${n.rps.toLocaleString()} req/s · ${Math.round((n.writeShare ?? 0) * 100)}% writes`;
+      return `${n.rps.toLocaleString()}${jumpPeak(n.steps) ? `→${jumpPeak(n.steps)!.toLocaleString()}/s` : " req/s"} · ${Math.round((n.writeShare ?? 0) * 100)}% writes`;
     case "loadBalancer":
       return LB_LABEL[n.policy];
     case "service":
+      if (n.scale) return `${n.scale.min} to ${n.scale.max} ${sizeOf(n)?.size.name ?? ""} servers`;
+      if (n.serverless) return `${n.workers.toLocaleString()} at once · ${n.service.meanMs} ms`;
       return `${n.workers} workers · ${n.service.meanMs} ms`;
     case "cache":
       return `${n.capacity.toLocaleString()} keys · ${POLICY_LABEL[n.policy]}`;
     case "queue":
       return `${n.consumers} consumers · ${n.capacity.toLocaleString()} max`;
+    case "rateLimiter":
+      return `${n.rps.toLocaleString()}/s · burst ${n.burst.toLocaleString()}`;
   }
 }
 
@@ -129,6 +134,7 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
           </p>
         </div>
       )}
+      {node.kind === "rateLimiter" && !!stats?.throttled && <p className="mt-1 text-xs font-medium tabular-nums text-muted-foreground">{stats.throttled.toLocaleString()} throttled</p>}
       {stats?.hitRate != null && <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">{Math.round(stats.hitRate * 100)}% of lookups hit</p>}
       {!fixed?.has(node.id) && (
         // The span keeps a click on the + from also selecting the block.

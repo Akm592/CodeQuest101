@@ -14,14 +14,19 @@
 //   - per challenge, as in the guided builder: no extra app servers
 //     ("servers"), and the app servers' or database's workers.
 //
+// The two challenges of its own (canvasChallenges.ts) start from a drawn design
+// instead, and are the only ones that offer the blocks that scale by themselves
+// or turn requests away: the others were set, and budgeted, without them.
+//
 // Grading is the guided builder's: the same goals and seeds, the median run.
 
-import { CHALLENGE_SEEDS, type Challenge } from "../playground/challenges";
-import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
-import { designCost } from "../cost";
+import { CHALLENGE_SEEDS } from "../playground/challenges";
+import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, RUN_MS, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
+import { designCost, usd } from "../cost";
 import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
-import type { DesignNode } from "../engine/types";
-import { autoLayout, machineCount, makeNode, mergeReadWrite, type BlockFault, type CanvasDesign, type Preset } from "./model";
+import { targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
+import type { AnyChallenge, CanvasGoals } from "./canvasChallenges";
+import { autoLayout, machineCount, makeNode, mergeReadWrite, SCALING_PRESETS, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
 
 export { CHALLENGE_SEEDS };
@@ -39,6 +44,11 @@ export function challengeCanvas(c: PlaygroundConfig): CanvasDesign {
   return { design, positions: autoLayout(design), faults, roles };
 }
 
+/** A challenge's starting design, wherever it comes from. */
+export const startOf = (ch: AnyChallenge): CanvasDesign => ("design" in ch ? ch.design.start : challengeCanvas(ch.start));
+export const solutionOf = (ch: AnyChallenge): CanvasDesign => ("design" in ch ? ch.design.solution : challengeCanvas(ch.solution));
+const specOf = (ch: AnyChallenge, role: "app" | "db") => ("design" in ch ? ch.specs[role] : ch.start[role]);
+
 /** What the learner may not change in a challenge or a design problem. */
 export interface CanvasLocks {
   /** What sets the rules, for messages: "this challenge" or "this problem". */
@@ -53,6 +63,8 @@ export interface CanvasLocks {
   serviceMs: true;
   appWorkers: boolean;
   dbWorkers: boolean;
+  /** How long a group's new servers take to start is part of the problem. */
+  startMs?: boolean;
   /** Problems fix what one cache machine holds, as they fix a server's speed. */
   cacheSize?: number;
   /** Palette blocks that can't be added here. */
@@ -61,30 +73,35 @@ export interface CanvasLocks {
   fixed?: Set<string>;
 }
 
-export function canvasLocks(ch: Challenge): CanvasLocks {
-  const start = challengeCanvas(ch.start);
+export function canvasLocks(ch: AnyChallenge): CanvasLocks {
+  const start = startOf(ch);
+  const users = start.design.nodes.filter((n) => n.kind === "client").map((n) => n.id);
   const l = new Set(ch.locked);
-  const noAdd = new Set<Preset>(["users"]);
+  const noAdd = new Set<Preset>(["users", ...("design" in ch ? ch.noAdd : SCALING_PRESETS)]);
   if (l.has("servers")) noAdd.add("appServer");
   return {
     by: "challenge",
-    undeletable: new Set(["users", ...Object.keys(start.faults)]),
-    users: new Set(["users"]),
+    undeletable: new Set([...users, ...("design" in ch ? ["primary"] : []), ...Object.keys(start.faults)]),
+    users: new Set(users),
     faults: true,
     serviceMs: true,
     appWorkers: l.has("workers"),
     dbWorkers: l.has("dbWorkers"),
+    ...("design" in ch && ch.startMs !== undefined ? { startMs: true } : {}),
     noAdd,
   };
 }
 
+const withStart = (n: ServiceNode, ch: AnyChallenge): ServiceNode => (n.scale && "design" in ch && ch.startMs !== undefined ? { ...n, scale: { ...n.scale, startMs: ch.startMs } } : n);
+
 /** A new block in a challenge: servers start with the challenge's own numbers, so speed stays part of the problem. */
-export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: Challenge): { node: DesignNode; role?: "app" | "db" } {
+export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: AnyChallenge): { node: DesignNode; role?: "app" | "db" } {
   const node = makeNode(preset, cd.design);
   if (node.kind !== "service") return { node };
   const role = preset === "database" ? "db" : "app";
-  const spec = role === "app" ? ch.start.app : ch.start.db;
-  return { node: { ...node, workers: spec.workers, service: { ...node.service, meanMs: spec.ms } }, role };
+  const spec = specOf(ch, role);
+  // A function has no size: its limit is on calls, which is the learner's to set.
+  return { node: { ...withStart(node, ch), workers: node.serverless ? node.workers : spec.workers, service: { ...node.service, meanMs: spec.ms } }, role };
 }
 
 /**
@@ -93,21 +110,25 @@ export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: Challeng
  * (a share link, an undo across a challenge switch), a graded run is the
  * challenge's problem.
  */
-export function enforceCanvasLocks(cd: CanvasDesign, ch: Challenge): CanvasDesign {
-  const start = challengeCanvas(ch.start);
+export function enforceCanvasLocks(design: CanvasDesign, ch: AnyChallenge): CanvasDesign {
+  const cd = "design" in ch ? design : withoutScaling(design);
+  const start = startOf(ch);
   const locks = canvasLocks(ch);
-  const startUsers = start.design.nodes.find((n) => n.id === "users");
   const roles = cd.roles ?? {};
   const nodes = cd.design.nodes.map((n): DesignNode => {
-    if (n.kind === "client" && locks.users.has(n.id) && startUsers?.kind === "client") {
+    const startUsers = n.kind === "client" && locks.users.has(n.id) ? start.design.nodes.find((x) => x.id === n.id) : undefined;
+    if (n.kind === "client" && startUsers?.kind === "client") {
+      const { steps: _steps, ...rest } = n;
       const call = { ...n.call, timeoutMs: startUsers.call.timeoutMs };
-      return { ...n, rps: startUsers.rps, writeShare: startUsers.writeShare, ...(startUsers.steps ? { steps: startUsers.steps } : {}), call };
+      return { ...rest, rps: startUsers.rps, writeShare: startUsers.writeShare, ...(startUsers.steps ? { steps: startUsers.steps } : {}), call };
     }
     if (n.kind === "service") {
       const role = roles[n.id] ?? "app";
-      const spec = role === "app" ? ch.start.app : ch.start.db;
+      const spec = specOf(ch, role);
       const lockWorkers = role === "app" ? locks.appWorkers : locks.dbWorkers;
-      return { ...n, service: { ...n.service, meanMs: spec.ms }, ...(lockWorkers ? { workers: spec.workers } : {}) };
+      // The database is one server: it can't be turned into a group or a function.
+      const { scale: _scale, serverless: _serverless, ...one } = n;
+      return { ...(role === "db" ? one : withStart(n, ch)), service: { ...n.service, meanMs: spec.ms }, ...(lockWorkers ? { workers: spec.workers } : {}) };
     }
     return n;
   });
@@ -118,16 +139,35 @@ export function enforceCanvasLocks(cd: CanvasDesign, ch: Challenge): CanvasDesig
 }
 
 /** Why a design can't be graded for this challenge: a block the problem depends on is gone. */
-export function missingForChallenge(cd: CanvasDesign, ch: Challenge): string[] {
+export function missingForChallenge(cd: CanvasDesign, ch: AnyChallenge): string[] {
   const ids = new Set(cd.design.nodes.map((n) => n.id));
-  const start = challengeCanvas(ch.start);
+  const start = startOf(ch);
   const label = (id: string) => start.design.nodes.find((n) => n.id === id)?.label ?? id;
-  return [...canvasLocks(ch).undeletable].filter((id) => !ids.has(id)).map((id) => `This challenge needs ${label(id)}. Press Reset challenge to bring it back.`);
+  const gone = [...canvasLocks(ch).undeletable].filter((id) => !ids.has(id)).map((id) => `This challenge needs ${label(id)}. Press Reset challenge to bring it back.`);
+  if (gone.length || !("design" in ch)) return gone;
+  // Skipping the database would dodge the problem: every path from the users must end there.
+  const byId = new Map(cd.design.nodes.map((n) => [n.id, n]));
+  const ends = new Set<string>();
+  const seen = new Set<string>();
+  const walk = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const next = targetsOf(byId.get(id)!).filter((t) => byId.has(t));
+    if (!next.length) ends.add(id);
+    next.forEach(walk);
+  };
+  for (const n of cd.design.nodes) if (n.kind === "client" && n.call.to) walk(n.id);
+  return [...ends].filter((id) => id !== "primary" && byId.get(id)!.kind === "service").map((id) => `In this challenge every request must reach ${label("primary")}. Connect ${byId.get(id)!.label ?? id} to it.`);
 }
 
 /** The guided builder's goals, checked against a canvas run. */
-export function checkCanvasGoals(s: CanvasSummary, cd: CanvasDesign, g: Challenge["goals"]): { passed: boolean; checks: GoalCheck[] } {
+export function checkCanvasGoals(s: CanvasSummary, cd: CanvasDesign, g: CanvasGoals): { passed: boolean; checks: GoalCheck[] } {
   const checks: GoalCheck[] = [];
+  for (const a of g.answered ?? []) {
+    const c = a.users ? s.clients[a.users] : undefined;
+    const share = c ? c.ok / Math.max(1, c.sent) : a.users ? 0 : 1 - s.errorRate - s.throttledRate;
+    checks.push({ label: a.label ?? "Requests answered", ok: share >= a.share, actual: pct(share), target: `at least ${pct(a.share, 0)}` });
+  }
   if (g.p99Ms !== undefined) checks.push({ label: "p99 latency", ok: s.p99 > 0 && s.p99 < g.p99Ms, actual: s.p99 > 0 ? ms(s.p99) : "nothing succeeded", target: `under ${ms(g.p99Ms)}` });
   if (g.maxErrorRate !== undefined) checks.push({ label: "Failed requests", ok: s.errorRate <= g.maxErrorRate, actual: pct(s.errorRate), target: `at most ${pct(g.maxErrorRate, g.maxErrorRate < 0.01 ? 1 : 0)}` });
   if (g.maxServers !== undefined) {
@@ -135,6 +175,10 @@ export function checkCanvasGoals(s: CanvasSummary, cd: CanvasDesign, g: Challeng
     checks.push({ label: "Machines", ok: m <= g.maxServers, actual: String(m), target: `at most ${g.maxServers}` });
   }
   if (g.maxMonthly !== undefined) checks.push(costCheck(designCost(cd.design, cd.roles).fixed, g.maxMonthly));
+  if (g.maxRunCost !== undefined) {
+    const total = designCost(cd.design, cd.roles, s.blocks).total;
+    checks.push({ label: "Monthly cost, with usage", ok: total <= g.maxRunCost, actual: usd(total), target: `at most ${usd(g.maxRunCost)}` });
+  }
   return { passed: checks.every((k) => k.ok), checks };
 }
 
@@ -166,6 +210,25 @@ export function diagnoseCanvas(cd: CanvasDesign, s: CanvasSummary): string[] {
       s.rejected && `${s.rejected.toLocaleString()} were turned away`,
     ].filter(Boolean);
     out.push(`${pct(s.errorRate)} of requests failed${parts.length ? `: ${parts.join(", ")}` : ""}.`);
+  }
+
+  for (const n of cd.design.nodes) {
+    const st = s.blocks[n.id];
+    if (n.kind === "rateLimiter" && st?.throttled) out.push(`${name(n.id)} turned away ${pct(st.throttled / Math.max(1, st.rps * (RUN_MS / 1000)), 0)} of what reached it, quickly and on purpose, to stay at ${n.rps.toLocaleString()} requests a second.`);
+    if (n.kind === "service" && n.scale && st?.servers) {
+      const { max, series } = st.servers;
+      const mean = series.reduce((a, b) => a + b, 0) / series.length;
+      const full = max >= n.scale.max && st.maxQueue > 100;
+      out.push(
+        max > n.scale.min
+          ? `${name(n.id)} grew from ${n.scale.min} to ${max} servers and ran ${mean.toFixed(1)} on average.${full ? " It reached its most servers with requests still waiting: a higher limit would clear them sooner." : ""}`
+          : `${name(n.id)} stayed at ${n.scale.min} ${n.scale.min === 1 ? "server" : "servers"}.`,
+      );
+    }
+    if (n.kind === "service" && n.serverless && st) {
+      if (st.coldStarts) out.push(`${name(n.id)} started ${st.coldStarts.toLocaleString()} new ${st.coldStarts === 1 ? "copy" : "copies"}; the call that starts one waits ${ms(n.serverless.coldMs)} more.`);
+      if (st.turnedAway) out.push(`${name(n.id)} turned away ${st.turnedAway.toLocaleString()} calls: it was already running ${n.workers.toLocaleString()} at once, its limit.`);
+    }
   }
 
   const services = cd.design.nodes.filter((n) => n.kind === "service");

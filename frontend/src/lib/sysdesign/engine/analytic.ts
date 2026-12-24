@@ -118,6 +118,11 @@ export function estimate(design: Design, hopMs = 0.5): Estimate {
       case "queue":
         forward(n.call, r, w);
         break;
+      case "rateLimiter": {
+        const pass = r + w > n.rps ? n.rps / (r + w) : 1;
+        forward(n.call, r * pass, w * pass);
+        break;
+      }
     }
   }
 
@@ -143,11 +148,12 @@ export function estimate(design: Design, hopMs = 0.5): Estimate {
         const calls = (n.calls ?? []).map((c) => respond(c) * (c.on && c.on !== "all" ? share(c) : 1));
         const downstream = n.parallel ? Math.max(0, ...calls) : calls.reduce((a, b) => a + b, 0);
         const hold = n.service.meanMs + downstream;
-        const util = (lambda * hold) / n.workers;
+        const workers = n.workers * (n.scale?.max ?? 1);
+        const util = (lambda * hold) / workers;
         let mean = Infinity;
         if (util < 1) {
           // M/M/c wait, scaled by (1 + cs²)/2 for less or more variable work (Kingman / Allen-Cunneen).
-          const wait = mmcMeanResponse(n.workers, lambda, hold) - hold;
+          const wait = mmcMeanResponse(workers, lambda, hold) - hold;
           mean = wait * ((1 + scv(n.service)) / 2) + hold;
         }
         nodes[n.id] = { id: n.id, rps, utilisation: util, meanMs: mean };
@@ -159,6 +165,9 @@ export function estimate(design: Design, hopMs = 0.5): Estimate {
         nodes[n.id] = { id: n.id, rps, utilisation: null, meanMs: n.hitMs * (rps ? (r * h) / rps : 0) + missShare * (n.hitMs + respond(n.call)), hitRate: h };
         break;
       }
+      case "rateLimiter":
+        nodes[n.id] = { id: n.id, rps, utilisation: null, meanMs: respond(n.call) };
+        break;
       case "queue": {
         // Consumers work through messages; the sender only waits to enqueue.
         const util = (lambda * respond(n.call)) / n.consumers;
