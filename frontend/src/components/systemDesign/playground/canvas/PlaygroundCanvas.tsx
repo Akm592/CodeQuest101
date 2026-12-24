@@ -18,7 +18,7 @@ import { canGoBack, directoryFor } from "../../../../lib/navigation";
 import { useAccountId } from "../../../../lib/progress/account";
 import { costLabels, designCost, usd } from "../../../../lib/sysdesign/cost";
 import { cancelRuns } from "../../../../lib/sysdesign/engine/background";
-import { autoLayout, chatbotStarter, emptyCanvas, hasLlm, machineCount, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
+import { autoLayout, chatbotStarter, emptyCanvas, hasFiles, hasLlm, machineCount, photoStarter, starterCanvas, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../../lib/sysdesign/canvas/model";
 import { useBudget } from "../../../../lib/sysdesign/canvas/budget";
 import { bottleneckOf, canvasLocks, CHALLENGE_SEEDS, checkCanvasGoals, enforceCanvasLocks, makeChallengeNode, missingForChallenge, solutionOf, startOf } from "../../../../lib/sysdesign/canvas/challenge";
 import { canvasReviewPayload } from "../../../../lib/sysdesign/canvas/review";
@@ -194,7 +194,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
 
   const openStarter = (s: Starter) => {
     choose(SANDBOX);
-    startNew(s === "chatbot" ? chatbotStarter() : starterCanvas());
+    startNew(s === "chatbot" ? chatbotStarter() : s === "photos" ? photoStarter() : starterCanvas());
   };
 
   // A link to one of the canvas's own challenges: ?mode=canvas&challenge=<id>.
@@ -344,7 +344,7 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
             </span>
           }
         >
-          <CostPanel cost={cost} budget={budget} ai={hasLlm(cd.design)} withUsage={runBudget !== undefined} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
+          <CostPanel cost={cost} budget={budget} ai={hasLlm(cd.design)} files={hasFiles(cd.design)} withUsage={runBudget !== undefined} spent={spent} onBudget={challenge ? undefined : setOwnBudget} />
         </Popover>
         {!challenge && (
           <Popover
@@ -440,6 +440,11 @@ function Canvas({ active, account, onGuided }: { active: boolean; account: strin
                   {summary.throttledRate > 0 && (
                     <span>
                       <span className="font-semibold text-foreground">{pct(summary.throttledRate)}</span> throttled on purpose
+                    </span>
+                  )}
+                  {summary.partialRate > 0 && (
+                    <span>
+                      <span className="font-semibold text-foreground">{pct(summary.partialRate)}</span> with a part left out
                     </span>
                   )}
                   {hasLlm(result.cd.design) && summary.mean > 0 && (

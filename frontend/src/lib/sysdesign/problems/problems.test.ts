@@ -5,7 +5,7 @@ import type { CallSpec, Design, DesignNode, Scenario } from "../engine/types";
 import { validateCanvas } from "../canvas/model";
 import type { CanvasDesign } from "../canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemCost, problemLocks, problemStart, PROBLEM_SEEDS, runScenario, scenarioFor, structureProblems } from "./grade";
-import { appsOf, build, cacheOf, dbOf, layered, lbOf, llmOf, outsideOf, PROBLEMS, problemById, queueOf, usersOf, vectorOf } from "./problems";
+import { appsOf, build, cacheOf, cdnOf, dbOf, filesOf, layered, lbOf, llmOf, outsideOf, PROBLEMS, problemById, queueOf, SUGGEST, usersOf, vectorOf } from "./problems";
 import { TRADEOFFS } from "./tradeoffs";
 import type { Problem } from "./types";
 
@@ -44,7 +44,43 @@ const chat = (p: Problem, to: string, nodes: DesignNode[], n = 1, call: Partial<
   build([...(n > 1 ? front(p, n) : usersOf(p, "app1")), ...appsOf(p, n, [{ to: "docs" }, { to, ...call }]), vectorOf(p, "docs", "Document search"), ...nodes], apps(n));
 const answers = (p: Problem, to = "llm1") => cacheOf(p, "c", "Answer cache", to);
 
+/** The photo app with its photos sent by `by`, its photo path or its call to Suggestions changed. */
+const photoApp = (p: Problem, o: { n?: number; by?: "app" | "store" | "cdn" | "cache"; keepMs?: number; suggest?: CallSpec; db?: Partial<CallSpec>; pages?: string; extra?: DesignNode[] } = {}) => {
+  const n = o.n ?? 1;
+  const app = n > 1 ? "lb" : "app1";
+  const by = o.by ?? "cdn";
+  const viaApp = by === "app" || by === "cache";
+  return build(
+    [
+      ...usersOf(p, app, { route: { photos: viaApp ? app : by === "store" ? "files1" : "cdn1", pages: o.pages ?? app } }),
+      ...(n > 1 ? [lbOf("lb", "Load balancer", ids("app", n))] : []),
+      ...(by === "cdn" ? [cdnOf("cdn1", "CDN", "files1", o.keepMs)] : []),
+      ...(by === "cache" ? [cacheOf(p, "c", "Photo cache", "files1")] : []),
+      filesOf(p, "files1", "File storage"),
+      ...appsOf(p, n, [{ to: "db1", ...o.db }, o.suggest ?? SUGGEST, ...(viaApp ? [{ to: by === "cache" ? "c" : "files1" }] : [])]),
+      dbOf(p, "db1", "Database"),
+      ...(o.extra ?? []),
+      ...outsideOf(p),
+    ],
+    apps(n, { db1: "db" }),
+  );
+};
+const { breaker: _breaker, ...NO_BREAKER } = SUGGEST;
+const { fallback: _fallback, ...MUST_HAVE } = SUGGEST;
+
 const TRAPS: Record<string, Trap[]> = {
+  "photo-sharing": [
+    { name: "photos through one app server", design: (p) => photoApp(p, { by: "app" }), fails: ["viral", "both"] },
+    { name: "photos through three app servers", design: (p) => photoApp(p, { by: "app", n: 3 }), fails: ["normal", "viral"] },
+    { name: "photos straight from file storage", design: (p) => photoApp(p, { by: "store" }), fails: ["normal"] },
+    { name: "copies kept for 10 seconds", design: (p) => photoApp(p, { keepMs: 10_000 }), fails: ["normal"] },
+    { name: "copies kept for a day", design: (p) => photoApp(p, { keepMs: 86_400_000 }), fails: [], structure: "must show within 1 hour" },
+    { name: "a photo cache that never lets go", design: (p) => photoApp(p, { by: "cache" }), fails: ["normal"], structure: "a changed photo could stay old" },
+    { name: "no circuit breaker", design: (p) => photoApp(p, { suggest: NO_BREAKER }), fails: ["slow", "both"] },
+    { name: "a breaker, but pages that need Suggestions", design: (p) => photoApp(p, { suggest: MUST_HAVE }), fails: ["slow"] },
+    { name: "pages kept by the CDN", design: (p) => photoApp(p, { pages: "cdn2", extra: [cdnOf("cdn2", "Page CDN", "app1")] }), fails: [], structure: "each page is made for one person" },
+    { name: "pages that go out without the database", design: (p) => photoApp(p, { db: { fallback: true } }), fails: [], structure: "the answer can't do without it" },
+  ],
   "url-shortener": [
     { name: "no cache", design: (p) => layered(p, { apps: 4, cache: false, dbs: 1 }), fails: ["peak"] },
     { name: "no retries", design: (p) => layered(p, { apps: 4, cache: true, dbs: 1, policy: "roundRobin" }), fails: ["crash"] },
@@ -127,6 +163,10 @@ TRAPS["support-chatbot"] = [
 
 /** Other designs a worked solution says pass: each must be accepted too. */
 const ALSO_ACCEPTED: Record<string, { name: string; design: (p: Problem) => CanvasDesign }[]> = {
+  "photo-sharing": [
+    { name: "a 200 ms limit instead of a breaker", design: (p) => photoApp(p, { suggest: { ...NO_BREAKER, timeoutMs: 200 } }) },
+    { name: "a CDN that fetches through the app server", design: (p) => build([...usersOf(p, "app1", { route: { photos: "cdn1" } }), cdnOf("cdn1", "CDN", "app1"), filesOf(p, "files1", "File storage"), ...appsOf(p, 1, [{ to: "db1" }, SUGGEST, { to: "files1" }]), dbOf(p, "db1", "Database"), ...outsideOf(p)], apps(1, { db1: "db" })) },
+  ],
   "flash-sale-orders": [{ name: "24 consumers", design: (p) => flash(p, 2, 24) }],
   "support-chatbot": [
     { name: "calls split evenly between the models, with three retries", design: (p) => chat(p, "c", [answers(p, "mlb"), lbOf("mlb", "Model balancer", ["llm1", "llm2"], "roundRobin"), llmOf(p, "llm1", "LLM API", "large"), llmOf(p, "llm2", "Small LLM", "small")], 1, { retry: { max: 3, baseMs: 50, capMs: 1000, jitter: true } }) },
@@ -393,7 +433,7 @@ describe("money budgets", () => {
       ["url-shortener", 4, 1, 1, 1], ["product-catalogue", 5, 1, 1, 1], ["signup-emails", 3, 1, 0, 1], ["login-sessions", 2, 2, 2, 3], ["search-autocomplete", 4, 1, 1, 1],
       ["product-page", 4, 1, 1, 1], ["flash-sale-orders", 2, 1, 0, 1], ["food-delivery", 3, 1, 0, 2], ["tatkal-booking", 3, 1, 0, 1], ["payment-switch", 3, 1, 0, 1],
     ];
-    expect(old.map((o) => o[0])).toEqual(PROBLEMS.filter((x) => !x.ai).map((x) => x.id));
+    expect(old.map((o) => o[0])).toEqual(PROBLEMS.filter((x) => x.budget.monthly).map((x) => x.id));
     for (const [id, a, d, c, l] of old) {
       const q = problemById(id)!;
       const nodes = [...appsOf(q, a, []), ...ids("db", d).map((x) => dbOf(q, x, x)), ...ids("c", c).map((x) => cacheOf(q, x, x, "db1")), ...ids("lb", l).map((x) => lbOf(x, x, ["app1"]))];

@@ -27,6 +27,14 @@ export interface BlockStats {
   coldStarts?: number;
   /** LLM APIs: calls it answered, prompt tokens, and calls over its limit or while it was down. */
   llm?: { callsPerSec: number; inputPerSec: number; served: number; refused: number; whileDown: number; series: { served: number[]; refused: number[] } };
+  /** Sent files out to users from here, in KB a second. */
+  sentKb?: number;
+  /** File storage: files read and stored, a second. */
+  files?: { read: number; written: number };
+  /** Circuit breakers on this server's calls, by the block called. */
+  breakers?: Record<string, { opened: number; stopped: number }>;
+  /** Calls it gave up waiting for. */
+  timeouts?: number;
   /** Refused here because the block was full. */
   turnedAway: number;
 }
@@ -35,6 +43,10 @@ export interface ClientSummary {
   sent: number;
   ok: number;
   throttled: number;
+  /** Average time of the ones that succeeded. */
+  mean: number;
+  /** Answered with a part left out. */
+  partial: number;
 }
 
 export interface CanvasSummary {
@@ -42,6 +54,8 @@ export interface CanvasSummary {
   ok: number;
   /** Turned away on purpose by a rate limiter, as a share of requests. Not failures. */
   throttledRate: number;
+  /** Answered, but with a part left out, as a share of requests. */
+  partialRate: number;
   /** Each group of users on its own. */
   clients: Record<string, ClientSummary>;
   /** Share of requests that failed (timed out, turned away or errored). Requests still in flight when the run ends are not failures. */
@@ -59,7 +73,7 @@ export interface CanvasSummary {
   retryShare: number;
   blocks: Record<string, BlockStats>;
   /** Per second over the run, summed over every group of users (p99: the worst group's). */
-  series: { t: number[]; ok: number[]; failed: number[]; throttled: number[]; p99: number[] };
+  series: { t: number[]; ok: number[]; failed: number[]; throttled: number[]; p99: number[]; /** Answers with a part left out: some of `ok`. */ partial?: number[] };
 }
 
 export function summariseCanvas(r: SimResult): CanvasSummary {
@@ -79,12 +93,16 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
       util: n.kind === "service" ? n.utilisation : null,
       maxQueue: n.maxQueue,
       rps: n.totals.arrivals / (r.durationMs / 1000),
-      hitRate: n.kind === "cache" && lookups ? n.totals.hits / lookups : null,
+      hitRate: (n.kind === "cache" || n.kind === "cdn") && lookups ? n.totals.hits / lookups : null,
       failed: n.totals.rejected + n.totals.failed,
       turnedAway: n.totals.rejected,
+      ...(n.totals.timeouts ? { timeouts: n.totals.timeouts } : {}),
       throttled: n.throttled ?? 0,
       busy: n.series.busy.reduce((a, b) => a + b, 0) / Math.max(1, n.series.busy.length),
       ...(n.servers ? { servers: n.servers } : {}),
+      ...(n.sentKb ? { sentKb: n.sentKb / (r.durationMs / 1000) } : {}),
+      ...(n.kind === "fileStore" ? { files: { read: n.totals.hits / (r.durationMs / 1000), written: n.totals.misses / (r.durationMs / 1000) } } : {}),
+      ...(n.breakers ? { breakers: n.breakers } : {}),
       ...(n.coldStarts !== undefined ? { coldStarts: n.coldStarts } : {}),
       ...(n.llm ? { llm: { callsPerSec: n.llm.served / (r.durationMs / 1000), inputPerSec: n.llm.inputTokens / (r.durationMs / 1000), served: n.llm.served, refused: n.llm.refused, whileDown: n.llm.whileDown, series: n.llm.series } } : {}),
     };
@@ -93,7 +111,8 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
     sent,
     ok,
     throttledRate: sent ? sum((c) => c.throttled ?? 0) / sent : 0,
-    clients: Object.fromEntries(clients.map((c) => [c.id, { sent: c.sent, ok: c.ok, throttled: c.throttled ?? 0 }])),
+    partialRate: sent ? sum((c) => c.partial ?? 0) / sent : 0,
+    clients: Object.fromEntries(clients.map((c) => [c.id, { sent: c.sent, ok: c.ok, throttled: c.throttled ?? 0, mean: c.latency.mean, partial: c.partial ?? 0 }])),
     errorRate: sent ? sum((c) => c.failed.timeout + c.failed.error + c.failed.rejected) / sent : 0,
     mean: ok ? sum((c) => c.latency.mean * c.latency.count) / ok : 0,
     p50,
@@ -110,6 +129,7 @@ export function summariseCanvas(r: SimResult): CanvasSummary {
       failed: perBucket((c) => c.series.failed),
       throttled: perBucket((c) => c.throttledSeries ?? []),
       p99: r.times.map((_, i) => Math.max(0, ...clients.map((c) => c.series.p99[i] ?? 0))),
+      ...(clients.some((c) => c.partialSeries) ? { partial: perBucket((c) => c.partialSeries ?? []) } : {}),
     },
   };
 }
@@ -140,9 +160,10 @@ export async function runCanvas(
   return {
     summary: {
       ...first,
-      clients: Object.fromEntries(Object.keys(first.clients).map((id) => [id, { sent: median(runs.map((r) => r.clients[id].sent)), ok: median(runs.map((r) => r.clients[id].ok)), throttled: median(runs.map((r) => r.clients[id].throttled)) }])),
+      clients: Object.fromEntries(Object.keys(first.clients).map((id) => [id, { sent: median(runs.map((r) => r.clients[id].sent)), ok: median(runs.map((r) => r.clients[id].ok)), throttled: median(runs.map((r) => r.clients[id].throttled)), mean: median(runs.map((r) => r.clients[id].mean)), partial: median(runs.map((r) => r.clients[id].partial)) }])),
       errorRate: median(runs.map((r) => r.errorRate)),
       throttledRate: median(runs.map((r) => r.throttledRate)),
+      partialRate: median(runs.map((r) => r.partialRate)),
       mean: median(runs.map((r) => r.mean)),
       p50: median(runs.map((r) => r.p50)),
       p99: median(runs.map((r) => r.p99)),

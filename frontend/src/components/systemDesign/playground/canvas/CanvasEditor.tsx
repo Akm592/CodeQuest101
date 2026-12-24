@@ -19,12 +19,12 @@ import {
   type FinalConnectionState,
   type NodeChange,
 } from "@xyflow/react";
-import { BotMessageSquare, CloudLightning, Database, FileSearch, Filter, Inbox, Layers, LayoutGrid, Maximize, Network, Redo2, Server, Undo2, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { BotMessageSquare, CloudLightning, Database, FileSearch, Filter, FolderOpen, Globe, Inbox, Layers, LayoutGrid, Maximize, Network, Redo2, Server, Undo2, Users, X, Zap, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import "@xyflow/react/dist/style.css";
 
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
-import { AI_PRESETS, autoLayout, connect, connectionProblem, COL_GAP, disconnect, linksOf, makeNode, oneWayOut, openSpot, PRESETS, presetInfo, removeNode, SCALING_PRESETS, unreachable, type CanvasDesign, type Issue, type Preset, type XY } from "../../../../lib/sysdesign/canvas/model";
+import { AI_PRESETS, autoLayout, connect, connectionProblem, COL_GAP, DELIVERY_PRESETS, disconnect, linksOf, makeNode, oneWayOut, openSpot, PRESET_GROUPS, PRESETS, presetInfo, removeNode, SCALING_PRESETS, unreachable, type CanvasDesign, type Issue, type Preset, type XY } from "../../../../lib/sysdesign/canvas/model";
 import type { BlockStats } from "../../../../lib/sysdesign/canvas/run";
 import { MAX_BLOCKS } from "../../../../lib/sysdesign/canvas/share";
 import type { DesignNode } from "../../../../lib/sysdesign/engine/types";
@@ -43,8 +43,8 @@ const nodeTypes = { block: BlockNode };
 const edgeTypes = { flow: FlowEdge };
 const DELETE_KEYS = ["Backspace", "Delete"];
 
-const PALETTE_ICON: Record<Preset, LucideIcon> = { users: Users, loadBalancer: Network, appServer: Server, database: Database, cache: Zap, queue: Inbox, autoScaling: Layers, serverless: CloudLightning, rateLimiter: Filter, llm: BotMessageSquare, vectorDb: FileSearch };
-const PALETTE_TONE: Record<Preset, string> = { users: C.sky, loadBalancer: C.teal, appServer: C.violet, database: C.violet, cache: C.amber, queue: C.green, autoScaling: C.violet, serverless: C.violet, rateLimiter: C.amber, llm: C.teal, vectorDb: C.sky };
+const PALETTE_ICON: Record<Preset, LucideIcon> = { users: Users, loadBalancer: Network, appServer: Server, database: Database, cache: Zap, queue: Inbox, autoScaling: Layers, serverless: CloudLightning, rateLimiter: Filter, llm: BotMessageSquare, vectorDb: FileSearch, cdn: Globe, fileStore: FolderOpen };
+const PALETTE_TONE: Record<Preset, string> = { users: C.sky, loadBalancer: C.teal, appServer: C.violet, database: C.violet, cache: C.amber, queue: C.green, autoScaling: C.violet, serverless: C.violet, rateLimiter: C.amber, llm: C.teal, vectorDb: C.sky, cdn: C.teal, fileStore: C.sky };
 
 /** Edge colours as hex: React Flow builds marker ids from the colour string, so `var(...)` won't do (see AGENTS.md). */
 const EDGE = {
@@ -55,13 +55,13 @@ const EDGE = {
 /** Room kept clear when bringing the design into view: in the full layout, for the controls that float over the canvas. */
 const INSET = {
   page: { left: 24, right: 32, top: 24, bottom: 24 },
-  full: { left: 136, right: 40, top: 72, bottom: 84 },
+  full: { left: 212, right: 40, top: 72, bottom: 84 },
   phone: { left: 16, right: 16, top: 84, bottom: 76 },
 };
 const PANEL_W = 344;
 const MENU_W = 208;
 /** The menu's height with this many blocks in it. */
-const menuHeight = (n: number) => 44 + n * 44;
+const menuHeight = (n: number, groups: number) => 44 + n * 44 + groups * 24;
 
 const PHONE = "(max-width: 639px)";
 const onPhoneChange = (fn: () => void) => {
@@ -131,8 +131,8 @@ export interface CanvasEditorProps {
 }
 
 export function CanvasEditor({ history, locks, make, selected, onSelect, stats, bottleneck, costs, issues, onEdited, running, active, toolbar, status, emptyText, layout = "page" }: CanvasEditorProps) {
-  // Rules set before the scaling and AI blocks existed leave them out altogether, rather than showing them greyed out.
-  const offered = React.useMemo(() => PRESETS.filter((p) => !([...SCALING_PRESETS, ...AI_PRESETS].includes(p.preset) && locks?.noAdd.has(p.preset))), [locks]);
+  // Rules set before the scaling, AI and file blocks existed leave them out altogether, rather than showing them greyed out.
+  const offered = React.useMemo(() => PRESETS.filter((p) => !([...SCALING_PRESETS, ...AI_PRESETS, ...DELIVERY_PRESETS].includes(p.preset) && locks?.noAdd.has(p.preset))), [locks]);
   const theme = useTheme();
   const flow = useReactFlow();
   const { cd } = history;
@@ -175,7 +175,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   // --- Bringing the design into view -------------------------------------------
 
   const fit = React.useCallback(
-    (duration = 300) => {
+    (duration = 300, coveredRight = 0) => {
       const el = pane.current;
       const all = Object.values(historyRef.current.cd.positions).map((p) => toView(p, vertical));
       if (!el || !el.clientWidth || !all.length) return;
@@ -184,7 +184,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
       const y0 = Math.min(...all.map((p) => p.y));
       const w = Math.max(...all.map((p) => p.x)) + blockW - x0;
       const h = Math.max(...all.map((p) => p.y)) + BLOCK_H + (vertical ? 56 : 32) - y0; // a block grows a little after a run
-      const roomX = el.clientWidth - inset.left - inset.right;
+      const roomX = el.clientWidth - inset.left - inset.right - coveredRight;
       const roomY = el.clientHeight - inset.top - inset.bottom;
       const zoom = Math.max(0.25, Math.min(full ? 1.25 : 1, roomX / w, roomY / h));
       void flow.setViewport({ x: inset.left + (roomX - w * zoom) / 2 - x0 * zoom, y: inset.top + (roomY - h * zoom) / 2 - y0 * zoom, zoom }, { duration });
@@ -229,8 +229,12 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
     if (!el || !p || !window.matchMedia("(min-width: 1024px)").matches) return;
     const v = flow.getViewport();
     const over = v.x + (p.x + blockW + 30) * v.zoom - (el.clientWidth - PANEL_W);
-    if (over > 0) void flow.setViewport({ ...v, x: v.x - over }, { duration: 200 });
-  }, [selectedNode, flow, blockW]);
+    if (over <= 0) return;
+    // Sliding aside must not push the first blocks under the block list: shrink the whole design to fit instead.
+    const first = Math.min(...Object.values(historyRef.current.cd.positions).map((p) => toView(p, vertical).x));
+    if (full && first * v.zoom + v.x - over < INSET.full.left) fitRef.current(200, PANEL_W);
+    else void flow.setViewport({ ...v, x: v.x - over }, { duration: 200 });
+  }, [selectedNode, flow, blockW, full, vertical]);
 
   const nodes: BlockFlowNode[] = cd.design.nodes.map((n) => ({
     id: n.id,
@@ -250,7 +254,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
     const near = isSel || (selected?.type === "node" && (selected.id === l.source || selected.id === l.target));
     const color = near ? colors.selected : colors.line;
     const backup = cd.design.nodes.find((n) => n.id === l.source)?.kind === "llm";
-    const bits = [backup ? "backup" : "", l.spec?.on === "read" ? "reads" : l.spec?.on === "write" ? "writes" : "", l.spec?.timeoutMs !== undefined ? `≤ ${msLabel(l.spec.timeoutMs)}` : "", l.spec?.retry ? `${l.spec.retry.max}× retry` : ""].filter(Boolean);
+    const bits = [backup ? "backup" : "", l.spec?.on === "read" ? "reads" : l.spec?.on === "write" ? "writes" : "", l.spec?.timeoutMs !== undefined ? `≤ ${msLabel(l.spec.timeoutMs)}` : "", l.spec?.retry ? `${l.spec.retry.max}× retry` : "", l.spec?.breaker ? "breaker" : l.spec?.fallback ? "optional" : ""].filter(Boolean);
     return {
       id: l.id,
       source: l.source,
@@ -326,8 +330,16 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   // Ignored until the next press, however long the browser takes to send that click.
   const ignoreClick = React.useRef(false);
 
-  /** What can come after this block: an LLM API can only send on to another one. */
-  const nextBlocks = (from: string) => offered.filter((p) => p.preset !== "users" && !locks?.noAdd.has(p.preset) && (p.preset === "llm" || cd.design.nodes.find((n) => n.id === from)?.kind !== "llm"));
+  /** What can come after this block, group by group: only what it is allowed to send to. */
+  const nextBlocks = (from: string) =>
+    PRESET_GROUPS.map((g) => ({
+      ...g,
+      items: offered.filter((p) => {
+        if (p.preset === "users" || !g.presets.includes(p.preset) || locks?.noAdd.has(p.preset)) return false;
+        const node = makeNode(p.preset, cd.design);
+        return !connectionProblem({ nodes: [...cd.design.nodes, node] }, from, node.id);
+      }),
+    })).filter((g) => g.items.length);
 
   const openMenu = (from: string, at: XY, spot: XY) => {
     const box = pane.current?.getBoundingClientRect();
@@ -335,7 +347,9 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
     ignoreClick.current = true;
     onSelect(null);
     setNoticeState(null);
-    setMenu({ from, spot, x: Math.max(8, Math.min(at.x - box.left, box.width - MENU_W - 8)), y: Math.max(8, Math.min(at.y - box.top, box.height - menuHeight(nextBlocks(from).length) - 8)) });
+    const groups = nextBlocks(from);
+    const tall = menuHeight(groups.reduce((a, g) => a + g.items.length, 0), groups.length);
+    setMenu({ from, spot, x: Math.max(8, Math.min(at.x - box.left, box.width - MENU_W - 8)), y: Math.max(8, Math.min(at.y - box.top, box.height - tall - 8)) });
   };
 
   const onConnectEnd = (e: MouseEvent | TouchEvent, s: FinalConnectionState) => {
@@ -424,7 +438,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
   }, [active]);
 
   const idleBlock = cd.design.nodes.find((n) => idle.has(n.id));
-  const paletteButtons = offered.map((p) => {
+  const paletteButton = (p: (typeof PRESETS)[number]) => {
     const Icon = PALETTE_ICON[p.preset];
     const blocked = !!locks?.noAdd.has(p.preset);
     return (
@@ -450,6 +464,17 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
         <Icon className={full ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} style={{ color: PALETTE_TONE[p.preset] }} aria-hidden />
         {p.label}
       </button>
+    );
+  };
+  /** The block list, by group. On a phone's bar the headings go, and the buttons sit side by side. */
+  const palette = PRESET_GROUPS.map((g) => {
+    const items = g.presets.map((x) => offered.find((p) => p.preset === x)).filter((p) => !!p);
+    if (!items.length) return null;
+    return (
+      <div key={g.name} role="group" aria-label={g.name} className={full ? "max-sm:contents" : "contents"}>
+        <p className={cn("font-semibold text-muted-foreground", full ? "px-2 pb-0.5 pt-1.5 text-xs max-sm:hidden" : "col-span-full px-1 pt-1 text-xs")}>{g.name}</p>
+        <div className={full ? "grid grid-cols-2 max-sm:contents" : "contents"}>{items.map(paletteButton)}</div>
+      </div>
     );
   });
   const tools = (
@@ -527,15 +552,20 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
           style={{ left: menu.x, top: menu.y, width: MENU_W, maxHeight: "calc(100% - 1rem)" }}
         >
           <p className="px-2.5 pb-1 pt-1.5 text-xs text-muted-foreground">Add and connect</p>
-          {nextBlocks(menu.from).map((p, i) => {
+          {nextBlocks(menu.from).map((g, gi) => (
+            <div key={g.name} role="group" aria-label={g.name}>
+              <p className="px-2.5 pt-2 text-xs font-semibold text-muted-foreground">{g.name}</p>
+              {g.items.map((p, i) => {
             const Icon = PALETTE_ICON[p.preset];
             return (
-              <button key={p.preset} type="button" autoFocus={i === 0} onClick={() => add(p.preset, { near: menu.spot, from: menu.from })} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-medium hover:bg-ink/[0.06]">
+              <button key={p.preset} type="button" autoFocus={gi === 0 && i === 0} onClick={() => add(p.preset, { near: menu.spot, from: menu.from })} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-medium hover:bg-ink/[0.06]">
                 <Icon className="h-5 w-5 shrink-0" style={{ color: PALETTE_TONE[p.preset] }} aria-hidden />
                 {p.label}
               </button>
             );
-          })}
+              })}
+            </div>
+          ))}
         </div>
       )}
       {full && (
@@ -548,7 +578,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
               idle={idleBlock && nameOf(idleBlock.id)}
               className={(bad) =>
                 cn(
-                  "pointer-events-none absolute left-1/2 top-3 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl px-4 py-2 text-center text-sm font-medium shadow-lg sm:max-w-[min(36rem,calc(100%-17rem))]",
+                  "pointer-events-none absolute left-1/2 top-3 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl px-4 py-2 text-center text-sm font-medium shadow-lg sm:max-w-[min(36rem,calc(100%-26rem))]",
                   bad ? "bg-destructive text-destructive-foreground" : "bg-foreground text-background",
                 )
               }
@@ -586,9 +616,9 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
         {/* A rail over the canvas on wide screens, a bar under it on phones. */}
         <div
           aria-label="Blocks you can add"
-          className={cn("z-10 grid shrink-0 border-t border-border bg-card p-1 sm:absolute sm:left-3 sm:top-3 sm:max-h-[calc(100%-5.5rem)] sm:w-24 sm:grid-cols-1 sm:overflow-y-auto sm:rounded-2xl sm:border sm:bg-card/95 sm:shadow-lg", offered.length > 6 ? "max-sm:auto-cols-[4.75rem] max-sm:grid-flow-col max-sm:overflow-x-auto" : "grid-cols-6")}
+          className={cn("z-10 grid shrink-0 border-t border-border bg-card p-1 sm:absolute sm:left-3 sm:top-3 sm:max-h-[calc(100%-5.5rem)] sm:w-44 sm:grid-cols-1 sm:overflow-y-auto sm:rounded-2xl sm:border sm:bg-card/95 sm:shadow-lg", offered.length > 6 ? "max-sm:auto-cols-[4.75rem] max-sm:grid-flow-col max-sm:overflow-x-auto" : "grid-cols-6")}
         >
-          {paletteButtons}
+          {palette}
         </div>
       </div>
     );
@@ -598,7 +628,7 @@ export function CanvasEditor({ history, locks, make, selected, onSelect, stats, 
       <Surface variant="card" radius="2xl" className="space-y-2 p-3">
         <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Blocks</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1" aria-label="Blocks you can add">
-          {paletteButtons}
+          {palette}
         </div>
       </Surface>
 

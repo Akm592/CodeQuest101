@@ -24,9 +24,9 @@ import { CHALLENGE_SEEDS } from "../playground/challenges";
 import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, RUN_MS, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
 import { designCost, sizedAs, usd } from "../cost";
 import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
-import { leadsTo, llmRate, targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
+import { CDN_MS, FILE_MS, leadsTo, llmRate, targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
 import type { AnyChallenge, CanvasGoals } from "./canvasChallenges";
-import { AI_PRESETS, alwaysReaches, autoLayout, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutAi, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
+import { AI_PRESETS, alwaysReaches, autoLayout, DELIVERY_PRESETS, hasFiles, keepLabel, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutAi, withoutDelivery, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
 
 export { CHALLENGE_SEEDS };
@@ -69,6 +69,8 @@ export interface CanvasLocks {
   cacheSize?: number;
   /** The LLM plan's limits, prompt sizes, calls for each request and the documents are part of the problem. The model is not. */
   ai?: true;
+  /** What is stored, and how big each file is, are part of the problem. */
+  files?: true;
   /** Palette blocks that can't be added here. */
   noAdd: Set<Preset>;
   /** Blocks run by someone else (a problem's outside services): every setting is fixed. */
@@ -79,7 +81,7 @@ export function canvasLocks(ch: AnyChallenge): CanvasLocks {
   const start = startOf(ch);
   const users = start.design.nodes.filter((n) => n.kind === "client").map((n) => n.id);
   const l = new Set(ch.locked);
-  const noAdd = new Set<Preset>(["users", ...AI_PRESETS, ...("design" in ch ? ch.noAdd : SCALING_PRESETS)]);
+  const noAdd = new Set<Preset>(["users", ...AI_PRESETS, ...DELIVERY_PRESETS, ...("design" in ch ? ch.noAdd : SCALING_PRESETS)]);
   if (l.has("servers")) noAdd.add("appServer");
   return {
     by: "challenge",
@@ -113,7 +115,7 @@ export function makeChallengeNode(preset: Preset, cd: CanvasDesign, ch: AnyChall
  * challenge's problem.
  */
 export function enforceCanvasLocks(design: CanvasDesign, ch: AnyChallenge): CanvasDesign {
-  const cd = withoutAi("design" in ch ? design : withoutScaling(design));
+  const cd = withoutDelivery(withoutAi("design" in ch ? design : withoutScaling(design)));
   const start = startOf(ch);
   const locks = canvasLocks(ch);
   const roles = cd.roles ?? {};
@@ -217,6 +219,26 @@ export function bottleneckOf(cd: CanvasDesign, s: CanvasSummary): string | null 
   return busy[0]?.id ?? null;
 }
 
+/** How files reached the users, and what circuit breakers did. */
+function filesNotes(cd: CanvasDesign, s: CanvasSummary, name: (id: string) => string): string[] {
+  const out: string[] = [];
+  for (const n of cd.design.nodes) {
+    const st = s.blocks[n.id];
+    if (!st) continue;
+    if (n.kind === "cdn" && st.hitRate != null) out.push(`${name(n.id)} answered ${pct(st.hitRate, 0)} of requests itself, in about ${CDN_MS} ms each. In return, a file that changes can show its old version for up to ${keepLabel(n.keepMs)}.`);
+    if (n.kind === "service" && st.sentKb) out.push(`${name(n.id)} passed every file along itself, which keeps a worker busy for about ${Math.round(n.service.meanMs) + FILE_MS} ms each time. Send requests for files to a CDN in front of file storage, and they never touch the server.`);
+    if (n.kind === "fileStore" && st.sentKb) out.push(`${name(n.id)} sent files straight to users, about ${FILE_MS} ms each. A CDN in front of it would answer most of them in about ${CDN_MS} ms.`);
+    if (n.kind !== "service") continue;
+    for (const c of n.calls ?? []) {
+      const b = st.breakers?.[c.to];
+      if (b?.opened) out.push(`The circuit breaker from ${name(n.id)} to ${name(c.to)} opened ${b.opened === 1 ? "once" : `${b.opened} times`} and stopped ${b.stopped.toLocaleString()} calls, so nobody waited for them.${c.fallback ? "" : " Each stopped call still failed its request: choose to answer without it, if the page can do without that part."}`);
+      else if (!c.breaker && c.timeoutMs !== undefined && (st.timeouts ?? 0) > 20 && (s.blocks[c.to]?.maxQueue ?? 0) > 5) out.push(`${name(n.id)} waited ${ms(c.timeoutMs)} for ${name(c.to)} again and again, and each wait holds a worker. Click the line between them: a circuit breaker stops calling when too many calls fail.`);
+    }
+  }
+  if (s.partialRate > 0) out.push(`${pct(s.partialRate)} of requests were answered with a part left out, instead of failing.`);
+  return out;
+}
+
 /**
  * What limited the design, most important first, in plain words: the guided
  * builder's diagnosis, for a design of any shape. Blocks are named by their
@@ -266,6 +288,8 @@ export function diagnoseCanvas(cd: CanvasDesign, s: CanvasSummary): string[] {
     }
   }
 
+  if (hasFiles(cd.design)) out.push(...filesNotes(cd, s, name));
+
   const services = cd.design.nodes.filter((n) => n.kind === "service");
   const busy = services
     .map((n) => ({ n, util: s.blocks[n.id]?.util ?? 0, queue: s.blocks[n.id]?.maxQueue ?? 0 }))
@@ -282,7 +306,7 @@ export function diagnoseCanvas(cd: CanvasDesign, s: CanvasSummary): string[] {
   if (busy.length > 3) out.push(`${busy.length - 3} more ${busy.length - 3 === 1 ? "server is" : "servers are"} near the limit too.`);
 
   for (const [id, f] of Object.entries(cd.faults)) {
-    if (f === "crash" && (s.blocks[id]?.failed ?? 0) > 0) out.push(`${name(id)} ${cd.design.nodes.some((n) => n.id === id && (n.kind === "llm" || n.kind === "vectorDb")) ? `was down from ${FAULT_FROM / 1000} s to ${FAULT_UNTIL / 1000} s and took no new calls.` : `crashed at ${FAULT_FROM / 1000} s. Requests sent to it failed until a load balancer's health check noticed (${HEALTH_CHECK_MS / 1000} s), unless they were retried on another server.`}`);
+    if (f === "crash" && (s.blocks[id]?.failed ?? 0) > 0) out.push(`${name(id)} ${cd.design.nodes.some((n) => n.id === id && (n.kind === "llm" || n.kind === "vectorDb" || n.kind === "cdn" || n.kind === "fileStore")) ? `was down from ${FAULT_FROM / 1000} s to ${FAULT_UNTIL / 1000} s and took no new calls.` : `crashed at ${FAULT_FROM / 1000} s. Requests sent to it failed until a load balancer's health check noticed (${HEALTH_CHECK_MS / 1000} s), unless they were retried on another server.`}`);
     if (f === "slow") out.push(`${name(id)} ran ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} s to ${FAULT_UNTIL / 1000} s.`);
   }
   if (s.retryShare > 0.1) out.push(`Retries added ${Math.round(s.retryShare * 100)}% extra requests on top of the users' own, at the moment the system was already struggling.`);

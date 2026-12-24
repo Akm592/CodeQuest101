@@ -26,7 +26,7 @@ const Tradeoffs: React.FC<{ p: Problem }> = ({ p }) => {
     <>
       <div className="space-y-2">
         <Heading>What the money buys</Heading>
-        <p className="text-sm leading-relaxed text-muted-foreground">The same problem at different prices{p.ai ? ", with usage in the sale" : ", before traffic"}. The budget is {usd(limit)} a month.</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">The same problem at different prices{p.goals.maxRunCost !== undefined ? ", with usage in the busiest scenario" : ", before traffic"}. The budget is {usd(limit)} a month.</p>
         <ul className="space-y-2">
           {rows.map((o) => (
             <li key={o.name} className={cn("rounded-xl border px-3 py-2 text-sm", o.chosen ? "border-primary bg-primary/[0.08]" : "border-ink/[0.06] bg-well/20")}>
@@ -41,7 +41,7 @@ const Tradeoffs: React.FC<{ p: Problem }> = ({ p }) => {
               <p className="flex items-center gap-1.5 text-foreground">
                 {o.fails ? <XCircle className="h-3.5 w-3.5 shrink-0" style={{ color: C.red }} aria-hidden /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: C.green }} aria-hidden />}
                 {o.fails ? `Fails “${p.scenarios.find((s) => s.id === o.fails)!.name}”` : "Passes every scenario"}
-                {o.monthly > limit && ", but over the budget"}
+                {o.monthly > limit && (o.fails ? ", and is over the budget" : ", but over the budget")}
               </p>
               <p className="leading-relaxed text-muted-foreground">{o.note}</p>
             </li>

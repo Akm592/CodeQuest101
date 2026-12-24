@@ -7,12 +7,12 @@ import { Lock, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { POLICY_LABEL, type Policy } from "../../../../lib/sysdesign/cache";
-import { leadsTo, LLM_MODELS, llmMs, llmRate, PASSAGE_TOKENS, REPEAT_SHARE, SEARCH_MS, type CallSpec, type DesignNode, type LbPolicy, type LlmModel, type LlmNode } from "../../../../lib/sysdesign/engine/types";
+import { BREAKER_WINDOW, CDN_MS, FILE_MS, fileKbBehind, leadsTo, LLM_MODELS, llmMs, llmRate, PAGE_KB, PASSAGE_TOKENS, REPEAT_SHARE, SEARCH_MS, type CallSpec, type DesignNode, type LbPolicy, type LlmModel, type LlmNode } from "../../../../lib/sysdesign/engine/types";
 import { FAULT_FROM, FAULT_UNTIL, LIMITS, SLOW_DB_FACTOR } from "../../../../lib/sysdesign/playground/config";
 import type { CanvasLocks } from "../../../../lib/sysdesign/canvas/challenge";
-import { asksLlm, connect, connectionProblem, hasLlm, JUMP_FROM, JUMP_UNTIL, JUMPS, jumpSteps, jumpTimes, linksOf, oneWayOut, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
+import { asksLlm, connect, connectionProblem, DEFAULT_BREAKER, hasFiles, hasLlm, JUMP_FROM, JUMP_UNTIL, JUMPS, jumpSteps, jumpTimes, KEEP_TIMES, keepLabel, linksOf, oneWayOut, removeNode, updateCall, updateNode, disconnect, type BlockFault, type CanvasDesign, type Link } from "../../../../lib/sysdesign/canvas/model";
 import { CANVAS_LIMITS } from "../../../../lib/sysdesign/canvas/share";
-import { FUNCTION_GB, FUNCTION_PER_MILLION, fixedCost, llmCallCost, LLM_PRICES, monthly, QUEUE_PER_MILLION, sizedAs, sizeOf, SIZES, usd, VECTOR_PER_MILLION_GB } from "../../../../lib/sysdesign/cost";
+import { CDN_PER_GB, CDN_PER_MILLION, FILE_GB_MONTH, FILE_READS_PER_MILLION, FILE_WRITES_PER_MILLION, FUNCTION_GB, FUNCTION_PER_MILLION, fixedCost, llmCallCost, LLM_PRICES, monthly, QUEUE_PER_MILLION, SEND_PER_GB, sizedAs, sizeOf, SIZES, usd, VECTOR_PER_MILLION_GB } from "../../../../lib/sysdesign/cost";
 import { Slider } from "../../../ui/slider";
 import { cn } from "../../../../lib/utils";
 import { Segmented } from "../../../ml/shared";
@@ -34,6 +34,7 @@ const BUDGET_OPTIONS = [
   { value: "0.1", label: "10%" },
   { value: "0.2", label: "20%" },
 ];
+const KEEP_OPTIONS = KEEP_TIMES.map((k) => ({ value: String(k.ms), label: k.label }));
 const JUMP_OPTIONS = JUMPS.map((t) => ({ value: String(t), label: t === 1 ? "None" : `${t}× traffic` }));
 const ON_OPTIONS: { value: NonNullable<CallSpec["on"]>; label: string }[] = [
   { value: "all", label: "Everything" },
@@ -96,6 +97,20 @@ function CallKnobs({ id, spec, onChange, lockTimeout, slow }: { id: string; spec
     </>
   );
 }
+
+/** Both sides of a choice, so the setting teaches as well as sets. */
+const TradeOff: React.FC<{ gain: string; giveUp: string }> = ({ gain, giveUp }) => (
+  <dl className="space-y-1.5 rounded-xl bg-ink/[0.05] px-3 py-2.5 text-xs leading-relaxed">
+    <div>
+      <dt className="font-semibold text-foreground">You gain</dt>
+      <dd className="text-muted-foreground">{gain}</dd>
+    </div>
+    <div>
+      <dt className="font-semibold text-foreground">You give up</dt>
+      <dd className="text-muted-foreground">{giveUp}</dd>
+    </div>
+  </dl>
+);
 
 const LockNote: React.FC<{ by: CanvasLocks["by"] }> = ({ by }) => (
   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -240,6 +255,20 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
           {!locks && (
             <Segmented label={`Traffic jump (${JUMP_FROM / 1000}–${JUMP_UNTIL / 1000} s)`} value={String(jumpTimes(node.rps, node.steps))} options={JUMP_OPTIONS} onChange={(v) => set({ steps: jumpSteps(node.rps, Number(v)) }, "jump")} />
           )}
+          {!locks && hasFiles(cd.design) && (
+            <>
+              <Segmented
+                label="They ask for"
+                value={node.files ? "files" : "pages"}
+                options={[
+                  { value: "pages", label: "Pages and data" },
+                  { value: "files", label: "Files" },
+                ]}
+                onChange={(v) => set({ files: v === "files" ? true : undefined }, "files")}
+              />
+              <p className="text-xs text-muted-foreground">Files are photos, videos and other downloads. A server that gets both kinds of request sends only those for files on to file storage.</p>
+            </>
+          )}
           <Knob id={`${id}-writes`} label="Writes" shown={`${Math.round((node.writeShare ?? 0) * 100)}%`} value={Math.round((node.writeShare ?? 0) * 100)} range={L.writePct} onChange={(v) => set({ writeShare: v / 100 }, "writes")} disabled={isUsers} />
           <CallKnobs id={id} spec={node.call} onChange={(patch, key) => apply({ ...cd, design: updateCall(cd.design, { source: node.id, index: 0 }, patch) }, key)} lockTimeout={isUsers} slow={leadsTo(cd.design, node.call.to, "llm")} />
         </>
@@ -253,6 +282,30 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
           <Knob id={`${id}-limit`} label="Let through a second" shown={node.rps.toLocaleString()} value={node.rps} range={L.limitRps} onChange={(v) => set({ rps: v }, "limit")} />
           <Knob id={`${id}-burst`} label="Extra allowed in a burst" shown={node.burst.toLocaleString()} value={node.burst} range={L.burst} onChange={(v) => set({ burst: v }, "burst")} />
           <p className="text-xs text-muted-foreground">Requests over the limit get a quick “too many requests” answer. They count as throttled, not failed.{priced ? " It is counted as part of the load balancer, so it has no price of its own." : ""}</p>
+        </>
+      )}
+
+      {node.kind === "cdn" && (
+        <>
+          <Segmented label="How long it keeps a copy" value={String(node.keepMs)} options={KEEP_OPTIONS} onChange={(v) => set({ keepMs: Number(v) }, "keep")} />
+          <p className="text-xs text-muted-foreground">
+            Keeps copies of files in many places, close to the people asking, and answers in about {CDN_MS} ms, an example time. When it has no copy it fetches one from the block it's connected to. A run starts with the copies earlier traffic would have left.
+            {priced ? ` You pay $${CDN_PER_GB} for each GB it sends, plus $${CDN_PER_MILLION} for a million requests.` : ""}
+            {fileKbBehind(cd.design, node.id) === null ? ` With no file storage behind it, each answer counts as a page of ${PAGE_KB} KB.` : ""}
+          </p>
+          <TradeOff gain="Files arrive sooner, and your servers never see most of the requests." giveUp={`A file that changes can show its old version for up to ${keepLabel(node.keepMs)}. Keeping copies longer is faster, but staler.`} />
+        </>
+      )}
+
+      {node.kind === "fileStore" && (
+        <>
+          <Knob id={`${id}-stored`} label="Files stored" shown={`${node.gb.toLocaleString()} GB`} value={node.gb} range={L.storedGb} onChange={(v) => set({ gb: v }, "stored")} disabled={!!locks?.files} />
+          <Knob id={`${id}-filekb`} label="Size of each file" shown={`${node.fileKb.toLocaleString()} KB`} value={node.fileKb} range={L.fileKb} onChange={(v) => set({ fileKb: v }, "filekb")} disabled={!!locks?.files} />
+          <p className="text-xs text-muted-foreground">
+            Keeps images, videos and other files. It answers any number of requests at once, in about {FILE_MS} ms each, an example time.
+            {priced ? ` You pay $${FILE_GB_MONTH} a month for each GB, ${usd2(FILE_READS_PER_MILLION)} for a million files read and ${usd2(FILE_WRITES_PER_MILLION)} for a million stored. Sending a file to users, from here or from a server, costs ${usd2(SEND_PER_GB)} for each GB. Sending it to a CDN is free.` : ""}
+          </p>
+          <TradeOff gain="Cheap, almost endless room, and your database is left to do database work." giveUp={`About ${FILE_MS} ms for each file, and you can't search inside it. Keep the details of each file in the database.`} />
         </>
       )}
 
@@ -383,6 +436,47 @@ function BlockSettings({ cd, node, apply, locks, priced }: { cd: CanvasDesign; n
   );
 }
 
+/** What a server does when this call fails, and a circuit breaker to stop calling. */
+function FailureSettings({ id, spec, patch }: { id: string; spec: CallSpec; patch: (p: Partial<CallSpec>, key: string) => void }) {
+  const b = spec.breaker;
+  return (
+    <>
+      <Segmented
+        label="If the call fails"
+        value={spec.fallback ? "skip" : "fail"}
+        options={[
+          { value: "fail", label: "The request fails" },
+          { value: "skip", label: "Answer without it" },
+        ]}
+        onChange={(v) => patch({ fallback: v === "skip" ? true : undefined }, "fallback")}
+      />
+      <Segmented
+        label="Circuit breaker"
+        value={b ? "on" : "off"}
+        options={[
+          { value: "off", label: "Off" },
+          { value: "on", label: "On" },
+        ]}
+        onChange={(v) => patch({ breaker: v === "on" ? DEFAULT_BREAKER : undefined }, "breaker")}
+      />
+      {b ? (
+        <>
+          <Knob id={`${id}-share`} label="Stop calling when this many fail" shown={`${Math.round(b.failShare * 100)}%`} value={b.failShare} range={CANVAS_LIMITS.breakerShare} onChange={(v) => patch({ breaker: { ...b, failShare: Math.round(v * 10) / 10 } }, "share")} />
+          <Knob id={`${id}-wait`} label="Try one call again after" shown={msLabel(b.waitMs)} value={b.waitMs} range={CANVAS_LIMITS.breakerWaitMs} onChange={(v) => patch({ breaker: { ...b, waitMs: v } }, "wait")} />
+          <p className="text-xs text-muted-foreground">
+            It watches the last {BREAKER_WINDOW} calls. When too many fail it opens: calls stop at once, without waiting. Then one real call at a time checks whether the block is back.
+            {spec.timeoutMs === undefined ? " Set a time limit too: without one, a slow call never counts as failed." : ""}
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">Without a breaker, every request waits for this call, even when it has been failing for a while.</p>
+      )}
+      {b && <TradeOff gain="Your servers stop waiting on something that is broken, and it gets room to recover." giveUp="Some calls that would have worked are never sent, and you must decide what to do without the answer." />}
+      {spec.fallback && <TradeOff gain="One broken part no longer breaks the whole answer." giveUp="People see less. It only suits parts an answer can do without: never leave out a payment." />}
+    </>
+  );
+}
+
 function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link; apply: Apply; locks: CanvasLocks | null }) {
   const lockTimeout = !!locks && locks.users.has(link.source);
   const source = cd.design.nodes.find((n) => n.id === link.source);
@@ -402,6 +496,7 @@ function LinkSettings({ cd, link, apply, locks }: { cd: CanvasDesign; link: Link
       {link.spec && source?.kind === "service" && <Segmented label="Sends" value={link.spec.on ?? "all"} options={ON_OPTIONS} onChange={(v) => patch({ on: v === "all" ? undefined : v }, "on")} />}
       {source?.kind === "llm" && <p className="text-xs text-muted-foreground">The backup: it gets the calls {source.label ?? source.id} refuses because it is at its limit, or can't take while it is down.</p>}
       {link.spec && source?.kind !== "cache" && source?.kind !== "rateLimiter" && source?.kind !== "llm" && <CallKnobs id={id} spec={link.spec} onChange={(p, key) => patch(p, key)} lockTimeout={lockTimeout} slow={leadsTo(cd.design, link.target, "llm")} />}
+      {link.spec && source?.kind === "service" && !locks?.noAdd.has("cdn") && <FailureSettings id={id} spec={link.spec} patch={patch} />}
       {lockTimeout && locks && <LockNote by={locks.by} />}
       <button type="button" onClick={() => apply({ ...cd, design: disconnect(cd.design, link) })} className="glass-pill glass-hover inline-flex min-h-10 items-center gap-2 px-4 text-sm text-foreground">
         <Trash2 className="h-4 w-4" /> Remove connection

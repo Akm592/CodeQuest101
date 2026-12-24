@@ -18,6 +18,8 @@ export interface RequestType {
   keys: { count: number; skew: number };
   /** Shown on the block, e.g. "opening short links". */
   note: string;
+  /** These users ask for files, which live in file storage and not in a database. */
+  files?: true;
 }
 
 /** The machines this problem offers. Their speed is part of the problem, like a real fleet's. */
@@ -70,6 +72,10 @@ export interface Goals {
   maxFailed: number;
   /** Limit on the average time of each request type, by its id: for answers that take seconds. */
   meanMs?: Record<string, number>;
+  /** Least share of each request type that must be answered, by its id. Then `maxFailed`, over all of them together, isn't checked. */
+  minAnswered?: Record<string, number>;
+  /** Least share of each request type answered in full, with no part left out. */
+  minWhole?: Record<string, number>;
   /** Least share of LLM calls that the large model must answer. */
   minLargeShare?: number;
   /** Dollars a month, usage included, at this scenario's planned traffic. */
@@ -132,6 +138,15 @@ export interface Problem {
   budget: { monthly?: number };
   /** An AI problem: it offers LLM APIs and vector databases, with these settings fixed. Chats must reach both, and no database is needed. */
   ai?: { llmCalls: number; requestsPerMin: number; outputPerMin: number; promptTokens: number; answerTokens: number; gb: number; passages: number };
+  /** A problem about files: it offers a CDN, file storage and circuit breakers. Everyone who asks for a file must be able to get it from file storage. */
+  files?: {
+    gb: number;
+    fileKb: number;
+    /** A changed file must show within this long. */
+    maxKeepMs: number;
+    /** Services an answer can do without, by id. */
+    optional: string[];
+  };
   scenarios: ProblemScenario[];
   hints: string[];
   /** A design that passes every scenario on every seed (a test enforces it). */
