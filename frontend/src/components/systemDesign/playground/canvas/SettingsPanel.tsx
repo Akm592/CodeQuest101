@@ -172,7 +172,7 @@ function LlmSettings({ cd, node, set, locked }: { cd: CanvasDesign; node: LlmNod
       <Knob id={`${id}-prompt`} label="Your prompt" shown={`${node.promptTokens.toLocaleString()} tokens`} value={node.promptTokens} range={L.promptTokens} onChange={(v) => set({ promptTokens: v }, "prompt")} disabled={locked} />
       <Knob id={`${id}-answer`} label="Each answer" shown={`${node.answerTokens.toLocaleString()} tokens`} value={node.answerTokens} range={L.answerTokens} onChange={(v) => set({ answerTokens: v }, "answer")} disabled={locked} />
       <p className="text-xs text-muted-foreground">
-        Its limits allow about {llmRate(node).toFixed(1)} calls a second. One call costs about ${llmCallCost(node, prompt).toFixed(4)} ({prompt.toLocaleString()} tokens in, {node.answerTokens.toLocaleString()} out) and takes about {(llmMs(node) / 1000).toFixed(1)} s, an example speed. Over a limit it answers 429, “too many requests”.
+        Its limits allow about {llmRate(node).toFixed(1)} calls a second. One call costs about ${llmCallCost(node, prompt).toFixed(4)} ({prompt.toLocaleString()} tokens in, {node.answerTokens.toLocaleString()} out) and takes about {(llmMs(node) / 1000).toFixed(1)} s, an example time. Over a limit it answers 429, “too many requests”.
       </p>
       <p className="text-xs text-muted-foreground">Connect it to a second LLM API to use that one as a backup: it takes the calls this one refuses, or can't take while it is down.</p>
     </>
