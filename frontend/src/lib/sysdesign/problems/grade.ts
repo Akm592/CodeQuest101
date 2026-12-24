@@ -9,7 +9,7 @@ import type { SimResult } from "../engine/engine";
 import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { AI_PRESETS, alwaysReaches, COL_GAP, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutScaling, type CanvasDesign, type Preset } from "../canvas/model";
+import { AI_PRESETS, alwaysReaches, COL_GAP, DELIVERY_PRESETS, keepLabel, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutDelivery, withoutScaling, type CanvasDesign, type Op, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
 import { designCost, usd, type DesignCost, type Usage } from "../cost";
@@ -26,10 +26,13 @@ type Role = "app" | "db";
 
 const usersNode = (p: Problem, i: number): DesignNode => {
   const r = p.requests[i];
-  return { id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, call: { to: "", timeoutMs: r.timeoutMs } };
+  return { id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, ...(r.files ? { files: true } : {}), call: { to: "", timeoutMs: r.timeoutMs } };
 };
 
 const outsideNode = (o: OutsideService): DesignNode => ({ id: o.id, label: o.label, kind: "service", workers: o.workers, service: o.cv ? { kind: "lognormal", meanMs: o.ms, cv: o.cv } : { kind: "exp", meanMs: o.ms }, calls: [] });
+
+/** What this request type asks for. */
+const opOf = (r: RequestType): Op => (r.files ? "file" : r.op);
 
 const outsideIds = (p: Problem) => new Set((p.outside ?? []).map((o) => o.id));
 
@@ -43,7 +46,7 @@ export function problemStart(p: Problem): CanvasDesign {
 
 export function problemLocks(p: Problem): CanvasLocks {
   const users = new Set(p.requests.map((r) => r.id));
-  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS, ...(p.ai ? [] : AI_PRESETS)]), ...(p.ai ? { ai: true as const } : {}) };
+  return { by: "problem", undeletable: new Set([...users, ...outsideIds(p)]), fixed: outsideIds(p), users, faults: true, serviceMs: true, appWorkers: true, dbWorkers: true, cacheSize: p.machines.cache.capacity, noAdd: new Set<Preset>(["users", ...SCALING_PRESETS, ...(p.ai ? [] : AI_PRESETS), ...(p.files ? [] : DELIVERY_PRESETS)]), ...(p.ai ? { ai: true as const } : {}), ...(p.files ? { files: true as const } : {}) };
 }
 
 /** What the learner's own blocks cost a month: outside services are someone else's. */
@@ -60,12 +63,14 @@ function heldAi(n: DesignNode, ai: Problem["ai"]): DesignNode {
   return n.kind === "service" ? { ...n, llmCalls: ai.llmCalls } : n;
 }
 
+const heldFiles = (n: DesignNode, f: Problem["files"]): DesignNode => (f && n.kind === "fileStore" ? { ...n, gb: f.gb, fileKb: f.fileKb } : n);
+
 /** A new block with this problem's machine specs; servers get a role from their preset. */
 export function makeProblemNode(preset: Preset, cd: CanvasDesign, p: Problem): { node: DesignNode; role?: Role } {
   const node = makeNode(preset, cd.design);
   if (node.kind === "loadBalancer" && p.lbDefault) return { node: { ...node, policy: p.lbDefault } };
   if (node.kind === "cache") return { node: { ...node, capacity: p.machines.cache.capacity } };
-  if (node.kind !== "service") return { node: heldAi(node, p.ai) };
+  if (node.kind !== "service") return { node: heldFiles(heldAi(node, p.ai), p.files) };
   const role: Role = preset === "database" ? "db" : "app";
   const spec = role === "db" ? p.machines.database : p.machines.appServer;
   return { node: heldAi({ ...node, workers: spec.workers, service: { ...node.service, meanMs: spec.ms } }, p.ai), role };
@@ -73,7 +78,8 @@ export function makeProblemNode(preset: Preset, cd: CanvasDesign, p: Problem): {
 
 /** Hold what the problem fixes (traffic, patience, machine specs, outside services), whatever the canvas or a share link says. */
 export function enforceProblem(design: CanvasDesign, p: Problem): CanvasDesign {
-  const cd = p.ai ? withoutScaling(design) : withoutAi(withoutScaling(design));
+  const plain = p.ai ? withoutScaling(design) : withoutAi(withoutScaling(design));
+  const cd = p.files ? plain : withoutDelivery(plain);
   const roles = { ...(cd.roles ?? {}) };
   const outside = new Map((p.outside ?? []).map((o) => [o.id, o]));
   for (const id of outside.keys()) delete roles[id];
@@ -90,7 +96,7 @@ export function enforceProblem(design: CanvasDesign, p: Problem): CanvasDesign {
       return heldAi({ ...n, workers: spec.workers, service: { ...n.service, meanMs: spec.ms } }, p.ai);
     }
     if (n.kind === "cache") return { ...n, capacity: p.machines.cache.capacity };
-    return heldAi(n, p.ai);
+    return heldFiles(heldAi(n, p.ai), p.files);
   });
   return { ...cd, design: { nodes }, faults: {}, roles };
 }
@@ -123,7 +129,7 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   const names = (ids: string[]) => ids.map(name).join(" and ");
   const isDb = (id: string) => byId.get(id)?.kind === "service" && roles[id] === "db" && !outside.has(id);
   const out: string[] = [];
-  const passed = new Map(p.requests.map((r) => [r.id, pathOf(design, r.id, r.op)]));
+  const passed = new Map(p.requests.map((r) => [r.id, pathOf(design, r.id, opOf(r))]));
   const queuesOn = (r: RequestType) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "queue");
   const noAnswer = (r: RequestType) =>
     `Some ${r.label.toLowerCase()} wait in ${names(queuesOn(r))}. A queue answers before the work is done, so ${r.op === "read" ? "users would get no data back" : "users would hear “done” too early"}. Send them straight on.`;
@@ -139,9 +145,16 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
     }
     return out;
   }
+  if (p.files) out.push(...filesProblems(cd, p, passed));
   const writeDbs = new Set<string>();
   for (const r of p.requests) {
-    const ends = [...passed.get(r.id)!].filter((id) => !nextFor(byId.get(id)!, r.op).some((t) => byId.has(t)));
+    if (r.files) {
+      const isStore = (id: string) => byId.get(id)?.kind === "fileStore";
+      if (!alwaysReaches(design, r.id, "file", isStore)) out.push(`Some ${r.label.toLowerCase()} never reach file storage, which has the files.`);
+      else if (!alwaysReaches(design, r.id, "file", isStore, true)) out.push(noAnswer(r));
+      continue;
+    }
+    const ends = [...passed.get(r.id)!].filter((id) => !nextFor(design, byId.get(id)!, r.op).some((t) => byId.has(t)));
     const bad = ends.filter((id) => !isDb(id) && !outside.has(id));
     const what = r.label.toLowerCase();
     if (bad.length) out.push(`Some ${what} end at ${names(bad)}, not at a database: every path must reach one.`);
@@ -186,6 +199,28 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   return out;
 }
 
+/** For a problem about files: copies that stay old too long, pages kept for someone else, and parts an answer can't do without. */
+function filesProblems(cd: CanvasDesign, p: Problem, passed: Map<string, Set<string>>): string[] {
+  const { design } = cd;
+  const f = p.files!;
+  const out = new Set<string>();
+  for (const r of p.requests)
+    for (const id of passed.get(r.id)!) {
+      const n = design.nodes.find((x) => x.id === id)!;
+      const name = n.label ?? id;
+      const what = r.label.toLowerCase();
+      if (r.files && n.kind === "cdn" && n.keepMs > f.maxKeepMs) out.add(`${name} keeps copies for ${keepLabel(n.keepMs)}, so a changed photo could look old for that long. It must show within ${keepLabel(f.maxKeepMs)}.`);
+      if (r.files && n.kind === "cache") out.add(`${name} keeps its copies until it needs the room, so a changed photo could stay old. A CDN lets each copy go after a set time.`);
+      if (!r.files && n.kind === "cdn") out.add(`${what[0].toUpperCase()}${what.slice(1)} pass through ${name}, but each page is made for one person, so a copy would show it to someone else.`);
+      if (n.kind !== "service") continue;
+      for (const c of n.calls ?? []) {
+        if (!c.fallback || f.optional.includes(c.to)) continue;
+        out.add(`${name} answers without ${design.nodes.find((x) => x.id === c.to)?.label ?? c.to} when that call fails, but the answer can't do without it.`);
+      }
+    }
+  return [...out];
+}
+
 // ---------------------------------------------------------------------------
 // One scenario on the learner's design.
 
@@ -217,10 +252,12 @@ export interface RequestStats {
   p99: number;
   /** Average time of the ones that succeeded. */
   mean: number;
+  /** Share answered in full, with no part left out. */
+  whole: number;
 }
 
 export interface ScenarioResult {
-  /** AI problems: the month's bill that was checked. */
+  /** Problems with usage in the budget: the month's bill that was checked. */
   cost?: DesignCost;
   scenario: ProblemScenario;
   passed: boolean;
@@ -241,9 +278,9 @@ const median = (xs: number[]) => {
 
 function requestStats(r: SimResult, id: string): RequestStats {
   const c = r.clients[id];
-  if (!c) return { sent: 0, failed: 0, p99: 0, mean: 0 };
+  if (!c) return { sent: 0, failed: 0, p99: 0, mean: 0, whole: 0 };
   const failed = c.failed.timeout + c.failed.error + c.failed.rejected;
-  return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0, mean: c.ok ? c.latency.mean : 0 };
+  return { sent: c.sent, failed: c.sent ? failed / c.sent : 0, p99: c.ok ? c.latency.p99 : 0, mean: c.ok ? c.latency.mean : 0, whole: c.sent ? (c.ok - (c.partial ?? 0)) / c.sent : 0 };
 }
 
 /** For a problem that doesn't ask for a queue, when the design has one: what goes in must still get done. */
@@ -261,11 +298,21 @@ export function checkScenario(p: Problem, sc: ProblemScenario, failed: number, b
   for (const r of p.requests) {
     const limit = g.meanMs?.[r.id];
     const mean = byRequest[r.id]?.mean ?? 0;
-    if (limit !== undefined) checks.push({ label: "Average full answer", ok: mean > 0 && mean < limit, actual: mean > 0 ? ms(mean) : "nothing succeeded", target: `under ${ms(limit)}` });
+    if (limit !== undefined) checks.push({ label: p.ai ? "Average full answer" : `${r.label} average`, ok: mean > 0 && mean < limit, actual: mean > 0 ? ms(mean) : "nothing succeeded", target: `under ${ms(limit)}` });
   }
   if (g.minLargeShare !== undefined && ai) checks.push({ label: "LLM calls on the large model", ok: ai.largeShare >= g.minLargeShare, actual: pct(ai.largeShare, 0), target: `at least ${pct(g.minLargeShare, 0)}` });
   if (g.maxRunCost !== undefined && ai) checks.push({ label: "Monthly cost, with usage", ok: ai.cost.total <= g.maxRunCost, actual: usd(ai.cost.total), target: `at most ${usd(g.maxRunCost)}` });
-  if (p.ai) checks.unshift({ label: `${p.requests[0].label} answered`, ok: failed <= g.maxFailed, actual: pct(1 - failed), target: `at least ${pct(1 - g.maxFailed, 0)}` });
+  for (const r of p.requests) {
+    const share = g.minWhole?.[r.id];
+    if (share !== undefined) checks.unshift({ label: `${r.label} answered in full`, ok: byRequest[r.id].whole >= share, actual: pct(byRequest[r.id].whole), target: `at least ${pct(share, 0)}` });
+  }
+  for (const r of [...p.requests].reverse()) {
+    const share = g.minAnswered?.[r.id];
+    if (share !== undefined) checks.unshift({ label: `${r.label} answered`, ok: 1 - byRequest[r.id].failed >= share, actual: pct(1 - byRequest[r.id].failed), target: `at least ${pct(share, 0)}` });
+  }
+  if (g.minAnswered) {
+    // Each request type has its own check.
+  } else if (p.ai) checks.unshift({ label: `${p.requests[0].label} answered`, ok: failed <= g.maxFailed, actual: pct(1 - failed), target: `at least ${pct(1 - g.maxFailed, 0)}` });
   else checks.push({ label: "Failed requests", ok: failed <= g.maxFailed, actual: pct(failed), target: `at most ${pct(g.maxFailed, g.maxFailed < 0.01 ? 1 : 0)}` });
   const q = g.queue ?? (hasQueue ? ANY_QUEUE : undefined);
   if (q) {
@@ -292,19 +339,19 @@ function plannedRps(nodes: DesignNode[]): number {
 }
 
 /**
- * How the LLM calls split between the models, and what a month costs: over all
+ * How any LLM calls split between the models, and what a month costs: over all
  * the seeds together, at the planned traffic, so that a bill doesn't swing with
  * how many people happened to arrive in one short run.
  */
-function aiStats(cd: CanvasDesign, planned: number, runs: CanvasSummary[]): { largeShare: number; cost: DesignCost } {
+function monthOf(cd: CanvasDesign, outside: Set<string>, planned: number, runs: CanvasSummary[]): { largeShare: number; cost: DesignCost } {
   const clients = cd.design.nodes.filter((n) => n.kind === "client");
   const total = (f: (s: CanvasSummary) => number) => runs.reduce((a, s) => a + f(s), 0);
   const scale = planned / Math.max(1e-9, total((s) => clients.reduce((a, c) => a + (s.blocks[c.id]?.rps ?? 0), 0)));
   const usage: Record<string, Usage> = Object.fromEntries(
-    cd.design.nodes.map((n) => [n.id, { rps: total((s) => s.blocks[n.id]?.rps ?? 0) * scale, llm: { callsPerSec: total((s) => s.blocks[n.id]?.llm?.callsPerSec ?? 0) * scale, inputPerSec: total((s) => s.blocks[n.id]?.llm?.inputPerSec ?? 0) * scale } }]),
+    cd.design.nodes.map((n) => [n.id, { rps: total((s) => s.blocks[n.id]?.rps ?? 0) * scale, llm: { callsPerSec: total((s) => s.blocks[n.id]?.llm?.callsPerSec ?? 0) * scale, inputPerSec: total((s) => s.blocks[n.id]?.llm?.inputPerSec ?? 0) * scale }, sentKb: total((s) => s.blocks[n.id]?.sentKb ?? 0) * scale, files: { read: total((s) => s.blocks[n.id]?.files?.read ?? 0) * scale, written: total((s) => s.blocks[n.id]?.files?.written ?? 0) * scale } }]),
   );
   const calls = (large: boolean) => cd.design.nodes.reduce((a, n) => a + (n.kind === "llm" && (!large || n.model === "large") ? usage[n.id].llm!.callsPerSec : 0), 0);
-  return { largeShare: calls(false) ? calls(true) / calls(false) : 0, cost: designCost(cd.design, cd.roles, usage) };
+  return { largeShare: calls(false) ? calls(true) / calls(false) : 0, cost: designCost({ nodes: cd.design.nodes.filter((n) => !outside.has(n.id)) }, cd.roles, usage) };
 }
 
 export async function runScenario(
@@ -330,15 +377,15 @@ export async function runScenario(
     const per = results.map((x) => requestStats(x, r.id));
     // A seed where nothing succeeded has no p99: rank it as the slowest, not the fastest.
     const p99 = median(per.map((x) => (x.p99 > 0 ? x.p99 : Infinity)));
-    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), mean: median(per.map((x) => x.mean)), p99: Number.isFinite(p99) ? p99 : 0 };
+    byRequest[r.id] = { sent: median(per.map((x) => x.sent)), failed: median(per.map((x) => x.failed)), mean: median(per.map((x) => x.mean)), whole: median(per.map((x) => x.whole)), p99: Number.isFinite(p99) ? p99 : 0 };
   }
   const queues = (r: SimResult) => Object.values(r.nodes).filter((n) => n.kind === "queue");
   const queue = {
     lost: median(results.map((r) => queues(r).reduce((a, n) => a + n.totals.deadLettered, 0))),
     waitingAtEnd: median(results.map((r) => queues(r).reduce((a, n) => a + (n.series.queue[n.series.queue.length - 1] ?? 0), 0))),
   };
-  const ai = p.ai && aiStats(cd, plannedRps(scenarioFor(cd, sc, 1).design.nodes), results.map(summariseCanvas));
-  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai);
+  const ai = p.goals.maxRunCost !== undefined && monthOf(cd, outsideIds(p), plannedRps(scenarioFor(cd, sc, 1).design.nodes), results.map(summariseCanvas));
+  const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai || undefined);
   const summary = summariseCanvas(results[0]);
   return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, summary: { ...summary, errorRate: failed }, ...(ai ? { cost: ai.cost } : {}) };
 }

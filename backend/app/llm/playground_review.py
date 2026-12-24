@@ -44,13 +44,27 @@ _VARIANT = {
     "rateLimiter": "rate limiter",
     "llm": "LLM API, run by someone else",
     "vectorDb": "vector database",
+    "cdn": "CDN, run by someone else",
+    "fileStore": "file storage, run by someone else",
 }
+
+
+def _keep(seconds: int) -> str:
+    for size, name in ((86_400, "day"), (3600, "hour"), (60, "minute"), (1, "second")):
+        if seconds % size == 0:
+            n = seconds // size
+            return f"{n} {name}{'' if n == 1 else 's'}"
+    return f"{seconds} seconds"
 
 
 def _call(b: CanvasBlock) -> str:
     patience = f"give up after {_ms(b.timeout_ms)}" if b.timeout_ms else "never give up"
     retries = f", retry {b.retries} time(s) after a failure" if b.retries else ", no retries"
     return patience + retries
+
+
+def _names(ids: List[str], names: dict) -> str:
+    return ", ".join(_flat(names.get(i, i)) for i in ids)
 
 
 def _block_design(b: CanvasBlock, names: dict) -> str:
@@ -84,8 +98,17 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
         parts.append(
             f"{b.gb} GB of documents; each search adds {b.passages} passage(s) of about 300 tokens to every prompt"
         )
+    elif b.variant == "cdn":
+        parts.append(
+            f"keeps a copy of each file for {_keep(b.keep_s or 1)} and answers from it in about 20 ms; without a copy"
+            " it fetches one first; it isn't told when a file changes, so an old copy can be shown until its time is up"
+        )
+    elif b.variant == "fileStore":
+        parts.append(f"{b.gb} GB of files, {b.file_kb} KB each; about {_ms(b.ms or 0)} a file, any number at once")
     elif b.kind == "client":
         parts.append(f"{b.rps} requests a second, {b.write_pct or 0}% writes; {_call(b)}")
+        if b.asks_files:
+            parts.append("they ask for files, not pages")
         if b.jump_rps:
             parts.append(f"traffic jumps to {b.jump_rps} requests a second part-way through, then falls back")
     elif b.kind == "loadBalancer":
@@ -102,6 +125,10 @@ def _block_design(b: CanvasBlock, names: dict) -> str:
     if b.llm_calls:
         waits = "keeps its copy busy" if b.variant == "serverless" else "is free for other work"
         parts.append(f"asks the LLM {b.llm_calls} time(s) for each request, and {waits} while it waits")
+    if b.breaker_to:
+        parts.append(f"a circuit breaker on its calls to {_names(b.breaker_to, names)}")
+    if b.optional_to:
+        parts.append(f"answers without {_names(b.optional_to, names)} when that call fails")
     if b.fault == "crash":
         parts.append("CRASHES from 10 s to 20 s")
     elif b.fault == "slow":
@@ -128,6 +155,10 @@ def _block_measured(b: CanvasBlock) -> str:
     if b.llm_refused:
         then = ", and sent to its backup" if b.sends_to else ""
         bits.append(f"{b.llm_refused} calls refused here (over its limit, or down){then}")
+    if b.sent_mb:
+        bits.append(f"sent {b.sent_mb} MB of files out to users")
+    if b.breaker_stopped:
+        bits.append(f"its circuit breaker stopped {b.breaker_stopped} calls without sending them")
     if b.throttled:
         bits.append(f"{b.throttled} requests through it were throttled by a rate limiter, on purpose")
     if b.failed:
@@ -148,6 +179,14 @@ def _canvas_lines(c: CanvasDesign) -> List[str]:
                 " number, so its size and eviction policy change nothing."
             ]
             if any(b.variant == "llm" for b in c.blocks)
+            else []
+        ),
+        *(
+            [
+                "A server that gets requests for pages and for files makes only the calls each needs: files go on to"
+                " file storage, pages don't. Passing a file along keeps a worker busy until file storage has answered."
+            ]
+            if any(b.asks_files for b in c.blocks)
             else []
         ),
         f"- Machines used: {c.machines} (services, caches and queues; users and load balancers are free).",
@@ -186,6 +225,11 @@ def fact_sheet(req: ReviewRequest) -> str:
         *(
             [f"- Throttled on purpose by a rate limiter, not counted as failed: {_pct(r.throttled_rate)} of requests."]
             if r.throttled_rate
+            else []
+        ),
+        *(
+            [f"- Answered with a part left out, instead of failing: {_pct(r.partial_rate)} of requests."]
+            if r.partial_rate
             else []
         ),
         f"- Successful requests a second: {round(r.goodput_rps)}.",

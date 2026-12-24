@@ -15,7 +15,7 @@ import { msLabel, pct } from "./labels";
 
 export const SANDBOX = "sandbox";
 
-export type Starter = "web" | "chatbot";
+export type Starter = "web" | "photos" | "chatbot";
 
 export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) => void; onStarter: (s: Starter) => void; passed: Set<string> }> = ({ mode, onChoose, onStarter, passed }) => (
   <div className="space-y-4">
@@ -24,6 +24,7 @@ export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) =>
       {(
         [
           ["web", "Web app", "Users, a load balancer, three app servers and a database."],
+          ["photos", "Photo sharing app", "Every photo goes through the app server, and one service it calls turns slow."],
           ["chatbot", "Support chatbot", "A chat app that searches your documents, then asks an LLM to write the answer."],
         ] as const
       ).map(([key, title, text]) => (
@@ -33,11 +34,15 @@ export const ChallengePicker: React.FC<{ mode: string; onChoose: (id: string) =>
         </button>
       ))}
       <p className="text-xs text-muted-foreground">
-        A starter replaces what is on the canvas; Undo brings it back. The chatbot is also a{" "}
+        A starter replaces what is on the canvas; Undo brings it back. The{" "}
+        <Link to="/visualize/designProblems?p=photo-sharing" className="font-medium text-primary underline-offset-2 hover:underline">
+          photo app
+        </Link>{" "}
+        and the{" "}
         <Link to="/visualize/designProblems?p=support-chatbot" className="font-medium text-primary underline-offset-2 hover:underline">
-          Design Problem
-        </Link>
-        .
+          chatbot
+        </Link>{" "}
+        are Design Problems too.
       </p>
     </div>
     <h2 className="text-sm font-semibold text-foreground">Challenges</h2>

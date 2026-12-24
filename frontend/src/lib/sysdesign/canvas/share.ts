@@ -6,7 +6,7 @@
 import type { Policy } from "../cache";
 import type { CallSpec, DesignNode, LbPolicy } from "../engine/types";
 import { LIMITS } from "../playground/config";
-import { jumpPeak, jumpSteps, jumpTimes, type BlockFault, type CanvasDesign, type XY } from "./model";
+import { jumpPeak, jumpSteps, jumpTimes, KEEP_TIMES, type BlockFault, type CanvasDesign, type XY } from "./model";
 
 export const MAX_BLOCKS = 40;
 
@@ -34,6 +34,10 @@ export const CANVAS_LIMITS = {
   answerTokens: [50, 1000, 50],
   vectorGb: [1, 50, 1],
   passages: [1, 10, 1],
+  storedGb: [100, 5000, 100],
+  fileKb: [10, 5000, 10],
+  breakerShare: [0.1, 0.9, 0.1],
+  breakerWaitMs: [1000, 10_000, 1000],
   /** Beside an LLM: chats are few, and each takes many seconds. */
   chatRps: [1, 500, 1],
   chatTimeoutMs: [1000, 60_000, 1000],
@@ -65,6 +69,8 @@ function call(v: unknown): CallSpec {
     if (c.retry.budget !== undefined) out.retry.budget = num(c.retry.budget, CANVAS_LIMITS.retryBudget, 0.1);
   }
   if (c.on === "read" || c.on === "write") out.on = c.on;
+  if (isObj(c.breaker)) out.breaker = { failShare: num(c.breaker.failShare, CANVAS_LIMITS.breakerShare, 0.5), waitMs: num(c.breaker.waitMs, CANVAS_LIMITS.breakerWaitMs, 2000) };
+  if (c.fallback === true) out.fallback = true;
   return out;
 }
 
@@ -78,7 +84,7 @@ function block(v: unknown): DesignNode | null {
       // Only the traffic jump the settings offer; any other change over time is a challenge's own.
       const steps = Array.isArray(v.steps) && v.steps.every((s) => isObj(s) && Number.isFinite(s.atMs) && Number.isFinite(s.rps)) ? (v.steps as { atMs: number; rps: number }[]) : undefined;
       const jump = jumpPeak(steps) === null ? undefined : jumpSteps(rps, jumpTimes(rps, steps));
-      return { ...base, kind: "client", rps, ...(jump ? { steps: jump } : {}), writeShare: num(v.writeShare, [0, 0.5, 0], 0.1), keys: { count: 10_000, skew: 1 }, call: call(v.call) };
+      return { ...base, kind: "client", rps, ...(jump ? { steps: jump } : {}), writeShare: num(v.writeShare, [0, 0.5, 0], 0.1), keys: { count: 10_000, skew: 1 }, ...(v.files === true ? { files: true } : {}), call: call(v.call) };
     }
     case "loadBalancer":
       return { ...base, kind: "loadBalancer", policy: LB_POLICIES.includes(v.policy as LbPolicy) ? (v.policy as LbPolicy) : "leastOutstanding", to: Array.isArray(v.to) ? v.to.filter((t): t is string => typeof t === "string" && ID.test(t)) : [], healthCheckMs: 3000 };
@@ -119,6 +125,10 @@ function block(v: unknown): DesignNode | null {
       };
     case "vectorDb":
       return { ...base, kind: "vectorDb", gb: Math.round(num(v.gb, L.vectorGb, 2)), passages: Math.round(num(v.passages, L.passages, 3)) };
+    case "cdn":
+      return { ...base, kind: "cdn", keepMs: KEEP_TIMES.find((k) => k.ms === v.keepMs)?.ms ?? 3_600_000, call: call(v.call) };
+    case "fileStore":
+      return { ...base, kind: "fileStore", gb: Math.round(num(v.gb, L.storedGb, 500)), fileKb: Math.round(num(v.fileKb, L.fileKb, 200)) };
     default:
       return null;
   }

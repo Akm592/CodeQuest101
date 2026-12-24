@@ -11,6 +11,8 @@ import { autoLayout, type CanvasDesign } from "../canvas/model";
 import type { Problem } from "./types";
 
 const HEALTH_CHECK_MS = 3000;
+/** The photo problem's viral post. */
+const VIRAL = [{ atMs: 10_000, rps: 90 }, { atMs: 20_000, rps: 30 }];
 
 // ---------------------------------------------------------------------------
 // Building blocks for reference designs (and tests): every block a learner
@@ -25,7 +27,7 @@ export const build = (nodes: DesignNode[], roles: Record<string, Role>): CanvasD
 
 /** One users block per request type, each sending to `to` (or `route[id]`), with optional retries. */
 export const usersOf = (p: Problem, to: string, o: { retries?: number; route?: Record<string, string> } = {}): DesignNode[] =>
-  p.requests.map((r) => ({ id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, call: { to: o.route?.[r.id] ?? to, timeoutMs: r.timeoutMs, ...(o.retries ? { retry: { max: o.retries, baseMs: 50, capMs: 1000, jitter: true } } : {}) } }));
+  p.requests.map((r) => ({ id: r.id, label: r.label, kind: "client", rps: r.rps, writeShare: r.op === "write" ? 1 : 0, keys: r.keys, ...(r.files ? { files: true } : {}), call: { to: o.route?.[r.id] ?? to, timeoutMs: r.timeoutMs, ...(o.retries ? { retry: { max: o.retries, baseMs: 50, capMs: 1000, jitter: true } } : {}) } }));
 
 export const lbOf = (id: string, label: string, to: string[], policy: LbPolicy = "leastOutstanding"): DesignNode => ({ id, label, kind: "loadBalancer", policy, to, healthCheckMs: HEALTH_CHECK_MS });
 
@@ -43,6 +45,13 @@ export const outsideOf = (p: Problem): DesignNode[] => (p.outside ?? []).map((o)
 export const llmOf = (p: Problem, id: string, label: string, model: LlmModel, backup = ""): DesignNode => ({ id, label, kind: "llm", model, requestsPerMin: p.ai!.requestsPerMin, outputPerMin: p.ai!.outputPerMin, promptTokens: p.ai!.promptTokens, answerTokens: p.ai!.answerTokens, call: { to: backup } });
 
 export const vectorOf = (p: Problem, id: string, label: string): DesignNode => ({ id, label, kind: "vectorDb", gb: p.ai!.gb, passages: p.ai!.passages });
+
+export const cdnOf = (id: string, label: string, to: string, keepMs = 3_600_000): DesignNode => ({ id, label, kind: "cdn", keepMs, call: { to } });
+
+export const filesOf = (p: Problem, id: string, label: string): DesignNode => ({ id, label, kind: "fileStore", gb: p.files!.gb, fileKb: p.files!.fileKb });
+
+/** The call to Suggestions in the photo problem: a 1 s limit, a page that can do without it, and a circuit breaker. */
+export const SUGGEST: CallSpec = { to: "suggest", timeoutMs: 1000, fallback: true, breaker: { failShare: 0.5, waitMs: 2000 } };
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 const appRoles = (prefix: string, n: number) => Object.fromEntries(ids(prefix, n).map((id) => [id, "app" as const]));
@@ -893,6 +902,95 @@ const supportChatbot: Problem = {
   },
 };
 
-export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch, supportChatbot];
+const photoSharing: Problem = {
+  id: "photo-sharing",
+  title: "Photo sharing app",
+  difficulty: "medium",
+  brief:
+    "People open pages and look at photos. A photo is a big file, so sending them is most of the work and most of the bill, and when a post goes viral three times as many are viewed at once. Each page is made for one person, and asks a Suggestions service what to show next. Another team runs it, and now and then it turns very slow.",
+  facts: [
+    ["Photos in a viral post", "90/s"],
+    ["Page loads", "20/s"],
+    ["Each photo", "200 KB"],
+    ["Budget", "$2,900 a month"],
+  ],
+  scaleNote: "Prices are example prices based on AWS. Answer times, about 20 ms from a CDN and 100 ms from file storage, are example numbers. So is how popular each of the 10,000 photos is.",
+  concepts: [
+    { key: "caching", label: "Caching" },
+    { key: "youtube", label: "How YouTube sends video" },
+  ],
+  requests: [
+    { id: "photos", label: "Photo views", rps: 30, op: "read", timeoutMs: 2000, keys: { count: 10_000, skew: 1 }, note: "people looking at photos", files: true },
+    { id: "pages", label: "Page loads", rps: 20, op: "read", timeoutMs: 2000, keys: { count: 10_000, skew: 1 }, note: "people opening a page" },
+  ],
+  machines: { appServer: { workers: 8, ms: 20 }, database: { workers: 16, ms: 10 }, cache: { capacity: 1000 } },
+  outside: [{ id: "suggest", label: "Suggestions", workers: 16, ms: 30, note: "another team's service that picks what to show next. A page still works without it" }],
+  mustReach: { pages: ["suggest"] },
+  files: { gb: 500, fileKb: 200, maxKeepMs: 3_600_000, optional: ["suggest"] },
+  goals: { p99Ms: {}, meanMs: { photos: 60 }, maxFailed: 0.01, minAnswered: { photos: 0.99, pages: 0.99 }, minWhole: { pages: 0.95 }, maxRunCost: 2900 },
+  budget: {},
+  scenarios: [
+    { id: "normal", name: "A normal day", hidden: false, what: "30 photos and 20 pages a second." },
+    { id: "viral", name: "A viral post", hidden: false, what: "Photo views jump from 30 to 90 a second from 10 s to 20 s.", traffic: { photos: { steps: VIRAL } } },
+    { id: "slow", name: "Suggestions turns slow", hidden: true, what: "Suggestions is 100 times slower from 10 s to 20 s. Pages may leave it out here.", faults: [{ kind: "slow", target: "outside", node: "suggest", which: "one", atMs: 10_000, untilMs: 20_000, factor: 100 }], goals: { minWhole: undefined } },
+    { id: "both", name: "Viral, while Suggestions is slow", hidden: true, what: "Photo views jump to 90 a second while Suggestions is 100 times slower. Pages may leave it out here.", traffic: { photos: { steps: VIRAL } }, faults: [{ kind: "slow", target: "outside", node: "suggest", which: "one", atMs: 10_000, untilMs: 20_000, factor: 100 }], goals: { minWhole: undefined } },
+  ],
+  hints: [
+    "Passing a photo along keeps an app server's worker busy the whole time. Do photos need to touch your server at all?",
+    "Put a CDN in front of file storage and send photo views to it. How long may it keep a copy, if a changed photo must show within an hour?",
+    "Click the line to Suggestions. A page can be answered without it, and a circuit breaker stops the page waiting for something that keeps failing.",
+  ],
+  reference: () =>
+    build(
+      [
+        ...usersOf(photoSharing, "", { route: { photos: "cdn1", pages: "app1" } }),
+        cdnOf("cdn1", "CDN", "files1"),
+        filesOf(photoSharing, "files1", "File storage"),
+        ...appsOf(photoSharing, 1, [{ to: "db1" }, SUGGEST], { label: "App server" }),
+        dbOf(photoSharing, "db1", "Database"),
+        ...outsideOf(photoSharing),
+      ],
+      { ...appRoles("app", 1), db1: "db" },
+    ),
+  lesson:
+    "Keep big files away from your servers. A CDN in front of file storage costs about the same as sending the files yourself, and is several times faster, but a changed file can look old for as long as you let it keep copies. And a part the page can do without should never be able to stop the page.",
+  editorial: {
+    approach:
+      "Photos never touch the app server: they go to a CDN, which fetches the ones it doesn't have from file storage. That leaves one small group of workers free to make pages. The call to Suggestions gets a time limit, a circuit breaker, and permission to fail: when it turns slow, pages go out without it.",
+    numbers: [
+      ["What passing photos along costs", "Reading a photo takes about 100 ms and the server's own work 20 ms, so each photo holds a worker for 120 ms. At 90 photos a second that is about 11 workers, and one server has 8."],
+      ["What the CDN answers", "It keeps each copy for an hour, and popular photos are asked for many times in an hour. In the simulator it answered more than 9 in 10 photo views itself, so the average photo took about 29 ms."],
+      ["The bill", "The run with the viral post averages about 50 photos a second. Kept up all month, that is about 131 million photos of 200 KB: about 26,000 GB. A CDN charges $0.085 for each GB and $1 for a million requests, so about $2,400. Your own server would pay $0.09 for each GB, about the same."],
+      ["What a slow service costs", "Without a breaker, every page waits the full 1 s limit. 20 pages a second × 1 s is 20 workers doing nothing but waiting, and one server has 8."],
+    ],
+    design: [
+      "Photo views → a CDN that keeps copies for 1 hour → file storage.",
+      "Page loads → one app server → the database, then Suggestions.",
+      "The line to Suggestions has a 1 s time limit and a circuit breaker, and the page is answered without it if the call fails.",
+      "Another answer that passes: no breaker, but a time limit of 200 ms. Pages then wait only a little. But a struggling Suggestions still gets every call, and a short limit also cuts off answers that were only a bit slow.",
+    ],
+    scenarios: {
+      slow: "Suggestions takes seconds instead of 30 ms. It tests that pages stop waiting for it, and go out without it.",
+      both: "Both problems at once. It tests that photos and pages don't share workers: if they do, one problem becomes the other's.",
+    },
+    mistakes: [
+      "Sending photos through one app server: in the viral post only about 4 in 10 photo views and page loads were answered in the simulator.",
+      "Adding app servers instead: photos still take about 125 ms, and past two servers it costs more than the budget.",
+      "Sending photo views straight to file storage: nothing fails, but every photo takes about 100 ms.",
+      "A CDN that keeps copies for 10 seconds: it has to fetch too many photos again, and the average is about 80 ms.",
+      "A CDN that keeps copies for a day: the fastest, but a changed photo can look old for a day.",
+      "Leaving Suggestions out when it fails, but with no breaker: every page still waits a full second first, and about 1 in 3 failed.",
+    ],
+    beyond: [
+      "Many sites never change a file. A new version gets a new name, so the CDN can keep copies for a year and nobody sees an old one.",
+      "CDNs can be told to drop a copy early (a purge). It takes a little while to reach every place, and it is one more thing to get right.",
+      "Private photos need links that stop working after a while (signed links), or anyone with the address can see them.",
+      "Real sites store each photo in several sizes, so that a phone doesn't download one made for a big screen.",
+      "At this size, companies ask for a lower price for each GB. The list price is only where the talk starts.",
+    ],
+  },
+};
+
+export const PROBLEMS: Problem[] = [urlShortener, productCatalogue, signupEmails, loginSessions, autocomplete, productPage, flashSale, foodDelivery, tatkalBooking, paymentSwitch, supportChatbot, photoSharing];
 
 export const problemById = (id: string | null | undefined): Problem | undefined => PROBLEMS.find((p) => p.id === id);

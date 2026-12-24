@@ -15,6 +15,12 @@
 // - A server that asks an LLM is free to do other work while it waits: the
 //   answer takes seconds, and real chat servers wait without holding a worker.
 //   A serverless function does hold its copy, and pays for it.
+// - A circuit breaker sits with the caller: while it is open, calls fail at once
+//   and nothing is sent, so the caller's workers stop waiting and the callee
+//   gets room to recover.
+// - A CDN starts the run as earlier traffic left it, since copies kept for an
+//   hour can't fill up in 30 seconds. Each file is there or not at random, at
+//   the odds its popularity gives, and from then on it is simulated.
 // - "Goodput" counts only requests that succeeded in time; throughput counts
 //   everything a component finished, useful or not.
 // - Each source of randomness has its own seeded stream, so changing one part
@@ -25,19 +31,27 @@ import { Cache } from "../cache";
 import { Sim, Zipf, exponential, seededRng, type Rng } from "../sim";
 import { LogHistogram } from "./histogram";
 import {
+  BREAKER_WINDOW,
+  callsFor,
+  CDN_MS,
   ENGINE_VERSION,
+  FILE_MS,
+  fileKbBehind,
   leadsTo,
   LLM_MODELS,
   llmRate,
+  PAGE_KB,
   PASSAGE_TOKENS,
   REPEAT_SHARE,
   SEARCH_MS,
   validateDesign,
   type CacheNode,
   type CallSpec,
+  type CdnNode,
   type ClientNode,
   type Design,
   type Dist,
+  type FileStoreNode,
   type LlmNode,
   type LoadBalancerNode,
   type NodeKind,
@@ -109,6 +123,10 @@ export interface NodeResult {
   coldStarts?: number;
   /** LLM APIs: calls it answered itself and calls over its limit (or while it was down), over the whole run and per time bucket. */
   llm?: LlmResult;
+  /** Blocks that sent files out to users: how much, in KB. Left out when none did. */
+  sentKb?: number;
+  /** Circuit breakers on this service's calls, by the block called: how often each opened, and calls it stopped. */
+  breakers?: Record<string, { opened: number; stopped: number }>;
   /** Time from arriving here to answering, for requests after the warm-up. Queues: time a message waited to be handled. */
   latency: LatencySummary;
 }
@@ -137,6 +155,9 @@ export interface ClientResult {
   /** Requests turned away by a rate limiter, and per time bucket. Left out when there were none. */
   throttled?: number;
   throttledSeries?: number[];
+  /** Successful requests answered without a part that failed, and per time bucket. Left out when there were none. */
+  partial?: number;
+  partialSeries?: number[];
   series: { sent: number[]; ok: number[]; failed: number[]; p50: number[]; p99: number[] };
 }
 
@@ -163,6 +184,17 @@ interface Req {
   repeat: boolean;
   /** Tokens a search has added to this request's prompts. */
   found?: number;
+  /** Asks for a file, not a page. */
+  file: boolean;
+  /** The block that sends the file out: the first CDN, server or cache on its way to file storage. */
+  sender?: string;
+  /** Shared by every copy of this request. */
+  note: {
+    /** A part was left out of the answer. */
+    partial: boolean;
+    /** Tokens expected from searches that failed. */
+    notFound: number;
+  };
 }
 
 /** Shared between a caller and the callee: set when the caller stops waiting. */
@@ -279,6 +311,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     servers = new TimeAverage(nb, B);
     paid = new TimeAverage(nb, B);
     maxServers = 0;
+    sentKb = 0;
+    breakers = new Map<string, { opened: number; stopped: number }>();
     llm = { served: 0, refused: 0, whileDown: 0, inputTokens: 0, series: { served: zeros(), refused: zeros() } };
     latency = new LogHistogram();
 
@@ -322,14 +356,48 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     const retry = spec.retry;
     const st = stats.get(from)!;
     let tokens = 10;
+    const brk = spec.breaker;
+    /** The latest calls, true for a failure. */
+    let last: boolean[] = [];
+    let openUntil: number | null = null;
+    let trying = false;
+    const counts = { opened: 0, stopped: 0 };
+    if (brk) st.breakers.set(spec.to, counts);
+    /** `trial`: the one real call let through while open. Others that were sent before it opened no longer matter. */
+    const judge = (failed: boolean, trial: boolean) => {
+      if (!brk) return;
+      if (trial) trying = false;
+      else if (openUntil !== null) return;
+      if (trial && !failed) {
+        openUntil = null;
+        last = [];
+        return;
+      }
+      if (!trial) {
+        last.push(failed);
+        if (last.length > BREAKER_WINDOW) last.shift();
+        if (last.length < BREAKER_WINDOW / 2 || last.filter(Boolean).length < brk.failShare * last.length) return;
+      }
+      if (!trial) counts.opened++;
+      openUntil = sim.now + brk.waitMs;
+    };
     return (req, done) => {
       let retries = 0;
       const attempt = () => {
+        let trial = false;
+        if (openUntil !== null) {
+          if (trying || sim.now < openUntil) {
+            counts.stopped++;
+            return done(false, "error");
+          }
+          trial = trying = true;
+        }
         const att: Attempt = { abandoned: false };
         let settled = false;
         const settle = (ok: boolean, why: EndReason) => {
           if (settled) return;
           settled = true;
+          judge(!ok, trial);
           if (ok) {
             if (retry?.budget) tokens = Math.min(10, tokens + retry.budget);
             return done(true, why);
@@ -369,6 +437,25 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     frees: boolean;
   }
 
+  /** A call the answer can do without: when it fails, carry on, and note that a part is missing. */
+  const optional =
+    (send: Send, passages: number): Send =>
+    (req, done) =>
+      send(req, (ok, why) => {
+        if (!ok) {
+          req.note.partial = true;
+          req.note.notFound += passages * PASSAGE_TOKENS;
+        }
+        done(true, why);
+      });
+
+  /** A file on its way out to a user, counted at the block that sends it. */
+  const sendOut = (id: string, kb: number) => {
+    stats.get(id)!.sentKb += kb;
+  };
+  /** The same request, sent on by this block, if it is the first of its kind on the way to file storage. */
+  const via = (req: Req, id: string, files: boolean): Req => (files && req.sender === undefined ? { ...req, sender: id } : req);
+
   /** Makes a call several times, one after another, stopping at the first failure. */
   const repeated =
     (send: Send, times: number): Send =>
@@ -405,8 +492,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     private copies = 0;
     private readonly rng: Rng;
     /** The calls a read makes, and the calls a write makes. */
-    private readonly readCalls: Calls;
-    private readonly writeCalls: Calls;
+    private readonly calls: Record<"read" | "write" | "readFile" | "writeFile", Calls>;
+    private readonly files: boolean;
 
     constructor(
       private readonly n: ServiceNode,
@@ -417,17 +504,20 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         const llm = leadsTo(design, c.to, "llm");
         const send = caller(n.id, c);
         const times = leadsTo(design, c.to, "llm", true) ? (n.llmCalls ?? 1) : 1;
-        return { on: c.on ?? "all", llm, passages: llm ? 0 : passagesFrom(c.to), send: times > 1 ? repeated(send, times) : send };
+        const passages = llm ? 0 : passagesFrom(c.to);
+        const every = times > 1 ? repeated(send, times) : send;
+        return { spec: c, llm, passages, send: c.fallback ? optional(every, passages) : every };
       });
-      const callsFor = (skip: "read" | "write"): Calls => {
-        const mine = all.filter((c) => c.on !== skip);
+      this.files = leadsTo(design, n.id, "fileStore");
+      const plan = (op: "read" | "write", file: boolean): Calls => {
+        const wanted = callsFor(design, n, op, file);
+        const mine = all.filter((c) => wanted.includes(c.spec));
         const asks = mine.some((c) => c.llm);
         // What a search finds goes into the prompt, so searches always come before the LLM.
         const first = asks ? mine.filter((c) => c.passages) : [];
         return { first: first.map((c) => c.send), rest: mine.filter((c) => !first.includes(c)).map((c) => c.send), found: first.reduce((a, c) => a + c.passages, 0) * PASSAGE_TOKENS, frees: asks && !n.serverless };
       };
-      this.readCalls = callsFor("write");
-      this.writeCalls = callsFor("read");
+      this.calls = { read: plan("read", false), write: plan("write", false), readFile: plan("read", true), writeFile: plan("write", true) };
       if (n.scale) {
         this.servers = n.scale.min;
         this.countServers();
@@ -514,7 +604,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         const end = (ok: boolean, why?: EndReason) => this.end(job, ok, why, holding);
         // A crash while the job was running lost it: it calls nothing further on.
         if (job.epoch !== this.epoch) return end(false);
-        const { first, rest, found, frees } = job.req.write ? this.writeCalls : this.readCalls;
+        const { first, rest, found, frees } = this.calls[job.req.file ? (job.req.write ? "writeFile" : "readFile") : job.req.write ? "write" : "read"];
+        const asked = via(job.req, this.n.id, this.files);
         if (!first.length && !rest.length) return end(true);
         if (frees) {
           holding = false;
@@ -526,7 +617,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
           next();
         };
         const others = () => {
-          const req = found ? { ...job.req, found: (job.req.found ?? 0) + found } : job.req;
+          const got = Math.max(0, found - asked.note.notFound);
+          const req = got ? { ...asked, found: (asked.found ?? 0) + got } : asked;
           if (!this.n.parallel) return inTurn(rest, req, () => end(true));
           let left = rest.length;
           let allOk = true;
@@ -538,7 +630,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
               if (--left === 0) end(allOk, cause);
             });
         };
-        if (first.length) inTurn(first, job.req, others);
+        if (first.length) inTurn(first, asked, others);
         else others();
       });
     }
@@ -687,12 +779,15 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
      * traffic: a run has too few questions to fill it. Null for other caches.
      */
     private answers: boolean | null;
+    /** The size of the files it keeps, if there is file storage behind it. */
+    private readonly fileKb: number | null;
 
     constructor(
       private readonly n: CacheNode,
       private readonly st: NodeStats,
     ) {
       this.answers = leadsTo(design, n.call.to, "llm") ? true : null;
+      this.fileKb = fileKbBehind(design, n.id);
       this.cache = new Cache<number>(n.capacity, n.policy, n.ttlMs ?? Infinity);
       this.send = caller(n.id, n.call);
     }
@@ -716,11 +811,13 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       }
       if (!this.crashed && (this.answers === null ? hasKey && this.cache.get(req.key, sim.now).hit : this.answers && req.repeat)) {
         this.st.count("hits");
+        // Something further back sends it out: a CDN pays for its own, and nothing from its servers.
+        if (this.fileKb && !(runtimes.get(req.sender ?? "") instanceof CdnRuntime)) sendOut(req.sender ?? this.n.id, this.fileKb);
         return sim.schedule(this.n.hitMs * this.slow, () => done("ok"));
       }
       this.st.count("misses");
       sim.schedule(this.n.hitMs * this.slow, () =>
-        this.send(req, (ok, why) => {
+        this.send(via(req, this.n.id, this.fileKb !== null), (ok, why) => {
           if (ok && hasKey && !this.crashed) this.cache.set(req.key, true, sim.now);
           done(ok ? "ok" : why === "throttled" ? why : "error");
         }),
@@ -950,6 +1047,121 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     finish() {}
   }
 
+  class CdnRuntime implements Runtime {
+    private down = false;
+    private slow = 1;
+    private inFlight = 0;
+    /** When each file's copy runs out. A file not looked at yet has no entry. */
+    private readonly until = new Map<number, number>();
+    private readonly rng: Rng;
+    private readonly send: Send;
+    private readonly kb: number;
+    private readonly askers: { perMs: number; share: (key: number) => number }[];
+
+    constructor(
+      private readonly n: CdnNode,
+      private readonly st: NodeStats,
+    ) {
+      this.rng = stream(seed, `cdn:${n.id}`);
+      this.send = caller(n.id, n.call);
+      this.kb = fileKbBehind(design, n.id) ?? PAGE_KB;
+      this.askers = design.nodes.flatMap((c) => {
+        if (c.kind !== "client" || !c.keys || !leadsTo({ nodes: design.nodes.filter((x) => x.kind !== "cdn" || x.id === n.id) }, c.id, "cdn")) return [];
+        const { count, skew } = c.keys;
+        let total = 0;
+        for (let k = 1; k <= count; k++) total += 1 / k ** skew;
+        return [{ perMs: (c.rps * (1 - (c.writeShare ?? 0))) / 1000, share: (key: number) => (key < count ? 1 / (key + 1) ** skew / total : 0) }];
+      });
+    }
+
+    /** Whether earlier traffic left a copy: with requests coming at random, a file asked for `r` times while a copy lasts has one r / (1 + r) of the time. */
+    private runsOut(key: number): number {
+      const known = this.until.get(key);
+      if (known !== undefined) return known;
+      const r = this.askers.reduce((a, c) => a + c.perMs * c.share(key), 0) * this.n.keepMs;
+      const there = this.rng() < r / (1 + r);
+      const at = there ? this.rng() * this.n.keepMs : 0;
+      this.until.set(key, at);
+      return at;
+    }
+
+    arrive(req: Req, _att: Attempt, reply: Reply) {
+      const answer = this.st.arrive(req, reply);
+      if (this.down) return answer("error");
+      this.st.busy.set(sim.now, ++this.inFlight);
+      const done = (o: Outcome) => {
+        this.st.busy.set(sim.now, --this.inFlight);
+        answer(o);
+      };
+      const took = sample({ kind: "lognormal", meanMs: CDN_MS, cv: 0.3 }, this.rng) * this.slow;
+      // An upload is passed on. The copy stays as it was: a CDN isn't told that a file changed.
+      if (req.write) return sim.schedule(took, () => this.send(via(req, this.n.id, true), (ok, why) => done(ok ? "ok" : why === "throttled" ? why : "error")));
+      const hit = req.key >= 0 && this.runsOut(req.key) > sim.now;
+      this.st.count(hit ? "hits" : "misses");
+      const out = () => {
+        sendOut(this.n.id, this.kb);
+        // A server that fetches through a CDN still sends the file on to the user itself.
+        if (hit && req.sender !== undefined && !(runtimes.get(req.sender) instanceof CdnRuntime)) sendOut(req.sender, this.kb);
+        done("ok");
+      };
+      if (hit) return sim.schedule(took, out);
+      sim.schedule(took, () =>
+        this.send(via(req, this.n.id, true), (ok, why) => {
+          if (!ok) return done(why === "throttled" ? why : "error");
+          if (req.key >= 0) this.until.set(req.key, sim.now + this.n.keepMs);
+          out();
+        }),
+      );
+    }
+
+    crash() {
+      this.down = true;
+    }
+    recover() {
+      this.down = false;
+    }
+    setSlow(f: number) {
+      this.slow = f;
+    }
+    finish() {
+      this.st.busy.advance(sim.now);
+    }
+  }
+
+  class FileStoreRuntime implements Runtime {
+    private down = false;
+    private slow = 1;
+    private readonly rng: Rng;
+
+    constructor(
+      private readonly n: FileStoreNode,
+      private readonly st: NodeStats,
+    ) {
+      this.rng = stream(seed, `files:${n.id}`);
+    }
+
+    arrive(req: Req, _att: Attempt, reply: Reply) {
+      const answer = this.st.arrive(req, reply);
+      if (this.down) return answer("error");
+      sim.schedule(sample({ kind: "lognormal", meanMs: FILE_MS, cv: 0.3 }, this.rng) * this.slow, () => {
+        // Counted as writes and reads, which are priced apart.
+        this.st.count(req.write ? "misses" : "hits");
+        if (!req.write && !(runtimes.get(req.sender ?? "") instanceof CdnRuntime)) sendOut(req.sender ?? this.n.id, this.n.fileKb);
+        answer("ok");
+      });
+    }
+    crash() {
+      this.down = true;
+    }
+    recover() {
+      this.down = false;
+    }
+    setSlow(f: number) {
+      this.slow = f;
+    }
+    finish() {}
+  }
+
   // ---- Clients ----
 
   interface ClientState {
@@ -959,6 +1171,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     failed: Record<FailReason, number>;
     throttled: number;
     throttledSeries: number[];
+    partial: number;
+    partialSeries: number[];
     /** Counted requests sent but not yet answered. */
     pending: number;
     latency: LogHistogram;
@@ -981,6 +1195,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       failed: { timeout: 0, rejected: 0, error: 0 },
       throttled: 0,
       throttledSeries: zeros(),
+      partial: 0,
+      partialSeries: zeros(),
       pending: 0,
       latency: new LogHistogram(),
       perBucket: Array.from({ length: nb }, () => new LogHistogram(0.02)),
@@ -989,7 +1205,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     clients.push(cs);
 
     const fire = () => {
-      const req: Req = { key: zipf ? zipf.sample(keys) : -1, write: mix() < (n.writeShare ?? 0), startedAt: sim.now, counted: sim.now >= warmup, repeat: again() < REPEAT_SHARE };
+      const req: Req = { key: zipf ? zipf.sample(keys) : -1, write: mix() < (n.writeShare ?? 0), startedAt: sim.now, counted: sim.now >= warmup, repeat: again() < REPEAT_SHARE, file: !!n.files, note: { partial: false, notFound: 0 } };
       cs.series.sent[bucket()]++;
       st.series.arrivals[bucket()]++;
       st.totals.arrivals++;
@@ -1002,11 +1218,13 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         const b = bucket();
         if (ok) {
           cs.series.ok[b]++;
+          if (req.note.partial) cs.partialSeries[b]++;
           cs.perBucket[b].add(sim.now - req.startedAt);
           st.series.completed[b]++;
           st.totals.completed++;
           if (req.counted) {
             cs.ok++;
+            if (req.note.partial) cs.partial++;
             cs.latency.add(sim.now - req.startedAt);
           }
         } else if (why === "throttled") {
@@ -1056,6 +1274,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
     else if (n.kind === "rateLimiter") runtimes.set(n.id, new RateLimiterRuntime(n, st));
     else if (n.kind === "llm") runtimes.set(n.id, new LlmRuntime(n, st));
     else if (n.kind === "vectorDb") runtimes.set(n.id, new VectorDbRuntime(n, st));
+    else if (n.kind === "cdn") runtimes.set(n.id, new CdnRuntime(n, st));
+    else if (n.kind === "fileStore") runtimes.set(n.id, new FileStoreRuntime(n, st));
   }
   for (const n of design.nodes) if (n.kind === "client") startClient(n, stats.get(n.id)!);
 
@@ -1087,7 +1307,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
   // ---- Results ----
 
   // Charts and block stats describe the window itself, so take them now.
-  const clientSeries = new Map(clients.map((cs) => [cs, { sent: [...cs.series.sent], ok: [...cs.series.ok], failed: [...cs.series.failed], throttled: [...cs.throttledSeries], p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) }]));
+  const clientSeries = new Map(clients.map((cs) => [cs, { sent: [...cs.series.sent], ok: [...cs.series.ok], failed: [...cs.series.failed], throttled: [...cs.throttledSeries], partial: [...cs.partialSeries], p50: cs.perBucket.map((h) => h.quantile(0.5)), p99: cs.perBucket.map((h) => h.quantile(0.99)) }]));
   const nodes: Record<string, NodeResult> = {};
   for (const n of design.nodes) {
     const st = stats.get(n.id)!;
@@ -1108,6 +1328,8 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       ...(servers ? { servers: { series: servers, max: st.maxServers, paid: sum(st.paid.averages()) / nb } } : {}),
       ...(n.kind === "service" && n.serverless ? { coldStarts: st.coldStarts } : {}),
       ...(n.kind === "llm" ? { llm: { ...st.llm, series: { served: [...st.llm.series.served], refused: [...st.llm.series.refused] } } } : {}),
+      ...(st.sentKb ? { sentKb: st.sentKb } : {}),
+      ...(st.breakers.size ? { breakers: Object.fromEntries([...st.breakers].map(([to, b]) => [to, { ...b }])) } : {}),
       latency: summarise(st.latency),
     };
   }
@@ -1129,7 +1351,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
   const measured = Math.max(1, durationMs - warmup) / 1000;
   const clientResults: Record<string, ClientResult> = {};
   for (const cs of clients) {
-    const { throttled: throttledSeries, ...series } = clientSeries.get(cs)!;
+    const { throttled: throttledSeries, partial: partialSeries, ...series } = clientSeries.get(cs)!;
     clientResults[cs.n.id] = {
       id: cs.n.id,
       label: cs.n.label ?? cs.n.id,
@@ -1139,6 +1361,7 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
       goodputRps: cs.ok / measured,
       latency: summarise(cs.latency),
       ...(cs.throttled || throttledSeries.some(Boolean) ? { throttled: cs.throttled, throttledSeries } : {}),
+      ...(cs.partial || partialSeries.some(Boolean) ? { partial: cs.partial, partialSeries } : {}),
       series,
     };
   }

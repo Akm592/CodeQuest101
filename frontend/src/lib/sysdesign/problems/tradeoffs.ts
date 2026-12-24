@@ -5,7 +5,7 @@
 
 import type { CallSpec, DesignNode } from "../engine/types";
 import type { CanvasDesign } from "../canvas/model";
-import { appsOf, build, cacheOf, dbOf, layered, lbOf, llmOf, outsideOf, queueOf, usersOf, vectorOf } from "./problems";
+import { appsOf, build, cacheOf, cdnOf, dbOf, filesOf, layered, lbOf, llmOf, outsideOf, queueOf, SUGGEST, usersOf, vectorOf } from "./problems";
 import type { Problem } from "./types";
 
 export interface Option {
@@ -65,6 +65,26 @@ const bank = (p: Problem, apps: number, budget?: number) => {
 };
 const chat = (p: Problem, to: string, rest: DesignNode[], call: Partial<CallSpec> = {}) =>
   build([...usersOf(p, "app1"), ...appsOf(p, 1, [{ to: "docs" }, { to, ...call }]).map((a) => ({ ...a, llmCalls: p.ai!.llmCalls }) as DesignNode), vectorOf(p, "docs", "Document search"), ...rest], { app1: "app" });
+
+/** The photo app: who sends the photos, how many app servers, and whether a breaker guards Suggestions. */
+const photos = (p: Problem, o: { apps?: number; by: "app" | "store" | "cdn"; breaker?: false }) => {
+  const n = o.apps ?? 1;
+  const app = n > 1 ? "lb" : "app1";
+  const names = Array.from({ length: n }, (_, i) => `app${i + 1}`);
+  const { breaker: _b, ...plain } = SUGGEST;
+  return build(
+    [
+      ...usersOf(p, app, { route: { photos: { app, store: "files1", cdn: "cdn1" }[o.by] } }),
+      ...(n > 1 ? [lbOf("lb", "Load balancer", names)] : []),
+      ...(o.by === "cdn" ? [cdnOf("cdn1", "CDN", "files1")] : []),
+      filesOf(p, "files1", "File storage"),
+      ...appsOf(p, n, [{ to: "db1" }, o.breaker === false ? plain : SUGGEST, ...(o.by === "app" ? [{ to: "files1" }] : [])]),
+      dbOf(p, "db1", "Database"),
+      ...outsideOf(p),
+    ],
+    { ...Object.fromEntries(names.map((id) => [id, "app" as const])), db1: "db" },
+  );
+};
 
 export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[] }> = {
   "url-shortener": {
@@ -206,6 +226,22 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
       { choice: "The large model first", gain: "The best answers for nearly every chat.", giveUp: "Each call costs 20 times as much as on the small model, and takes over twice as long.", otherwise: "If the small model does well on your real questions, use it first and save the large one for hard ones." },
       { choice: "A cache for repeat questions", gain: "About 3 in 10 calls cost nothing and take no time, for $92 a month.", giveUp: "A cached answer can be out of date, or wrong for this person.", otherwise: "Never cache answers about one person's order or account." },
       { choice: "A weaker model as the backup", gain: "People get an answer when the large model is full or down.", giveUp: "Those answers are simpler, and you have two models to test.", otherwise: "If a poor answer is worse than none, as with medical advice, hand the chat to a person instead." },
+    ],
+  },
+  "photo-sharing": {
+    options: [
+      { name: "2 app servers, no CDN", design: (p) => photos(p, { apps: 2, by: "app" }), fails: "normal", about: 2839, note: "Costs more than the solution, because sending from your own servers is no cheaper. Photos take about 125 ms, four times as long." },
+      { name: "Photos straight from file storage", design: (p) => photos(p, { by: "store" }), fails: "normal", about: 2688, note: "Nothing breaks, and it's simple. But every photo takes about 100 ms, for about the same money." },
+      chosen("Most of it pays for sending the photos, which you'd pay whoever sends them.", "CDN for photos, a circuit breaker for Suggestions", 2646),
+      { name: "CDN and 2 app servers", design: (p) => photos(p, { apps: 2, by: "cdn" }), about: 2786, note: "About $140 more. Pages keep working when one server stops, which this problem doesn't test." },
+      { name: "CDN and 3 app servers, no circuit breaker", design: (p) => photos(p, { apps: 3, by: "cdn", breaker: false }), fails: "viral", about: 2906, note: "Enough workers to wait out a slow Suggestions, so every request is answered. But it costs about $260 more to do nothing but wait, and pages take a second." },
+    ],
+    tradeoffs: [
+      { choice: "A CDN in front of file storage", gain: "Photos arrive in about 29 ms instead of 100 or more, and your server never sees them.", giveUp: "A photo that changes, or is deleted, can still be seen for up to an hour.", otherwise: "For files that few people open twice, a CDN rarely has a copy. Send them straight from file storage." },
+      { choice: "Keep copies for 1 hour, not 10 seconds or 1 day", gain: "The CDN has most photos ready, and a change still shows within the hour.", giveUp: "It is a middle: a day is a little faster, and 10 seconds is a lot fresher.", otherwise: "If a file never changes under the same name, keep it for as long as you can." },
+      { choice: "Photos in file storage, not in the database", gain: "$0.023 a month for each GB, and the database is left to do database work.", giveUp: "Two places to keep in step: the photo's details are in one and the photo in the other.", otherwise: "Small pieces of data that you search by belong in the database." },
+      { choice: "Answer pages without Suggestions when it fails", gain: "Another team's bad day doesn't stop your pages.", giveUp: "For a while, people see a page with less on it, and it can go unnoticed unless you watch for it.", otherwise: "Never do this for a part that matters, such as a payment or a safety check. Fail, and say so." },
+      { choice: "A circuit breaker on that line", gain: "Pages stop waiting after the first second or so, and Suggestions gets room to recover.", giveUp: "Some calls that would have worked are never sent, and it's one more thing to set up and test.", otherwise: "If calls fail only now and then, a time limit and a retry are enough." },
     ],
   },
 };

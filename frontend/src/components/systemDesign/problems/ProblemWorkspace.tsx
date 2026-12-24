@@ -11,12 +11,13 @@ import { Link } from "react-router-dom";
 import { cancelRuns } from "../../../lib/sysdesign/engine/background";
 import { costLabels, fixedCost, PRICE_NOTE, usd } from "../../../lib/sysdesign/cost";
 import { bottleneckOf, diagnoseCanvas } from "../../../lib/sysdesign/canvas/challenge";
-import { validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
+import { keepLabel, KEEP_TIMES, validateCanvas, type CanvasDesign, type Issue, type Preset } from "../../../lib/sysdesign/canvas/model";
 import { enforceProblem, gradeDesign, makeProblemNode, missingForProblem, problemLocks, problemCost, problemStart, PROBLEM_SEEDS, type ScenarioResult, type Submission } from "../../../lib/sysdesign/problems/grade";
 import { onProgressChange } from "../../../lib/progress/account";
 import { clearDraft, loadDraft, recordSubmit, saveDraft, statusOf } from "../../../lib/sysdesign/problems/progress";
 import type { Problem } from "../../../lib/sysdesign/problems/types";
 import { ms, pct } from "../../../lib/sysdesign/playground/evaluate";
+import { CDN_MS, FILE_MS } from "../../../lib/sysdesign/engine/types";
 import { RUN_MS } from "../../../lib/sysdesign/playground/config";
 import { cn } from "../../../lib/utils";
 import { C } from "../../ml/colors";
@@ -37,12 +38,16 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 function structureRules(p: Problem): string[] {
   const label = (id: string) => p.outside?.find((o) => o.id === id)?.label ?? id;
   if (p.ai) return p.requests.flatMap((r) => [`${r.label} always search the documents and reach an LLM API`, `${r.label} never wait in a queue`]);
-  const rules = [p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
+  const rules = [p.files ? "Every page load reaches a database" : p.outside?.length ? "Every request ends at a database or a service you call" : "Every request reaches a database"];
   if (p.requests.some((r) => r.op === "write")) rules.push("Every write goes to one database, the primary");
   if (p.writesClearCache) rules.push("Writes pass through every cache that serves reads");
   for (const [rid, targets] of Object.entries(p.mustReach ?? {})) {
     const r = p.requests.find((x) => x.id === rid);
     if (r) rules.push(`${r.label} always reach ${listOf(targets.map(label))}`);
+  }
+  if (p.files) {
+    const files = p.requests.filter((r) => r.files).map((r) => r.label);
+    rules.push(`${listOf(files)} always reach file storage`, `A changed photo shows within ${keepLabel(p.files.maxKeepMs)}`, `A page can be answered without ${listOf(p.files.optional.map(label))}, but not without the database`);
   }
   if (p.waitFor?.length) rules.push(`${listOf(p.waitFor.map(label))} ${p.waitFor.length > 1 ? "are" : "is"} called directly, never through a queue`);
   if (p.freshOnly?.length) rules.push(`${listOf(p.freshOnly.map(label))} ${p.freshOnly.length > 1 ? "are" : "is"} read fresh, never through a cache`);
@@ -59,6 +64,7 @@ const price = (p: Problem, preset: Preset) => {
 };
 
 const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p, hints, onHint }) => {
+  const usage = p.goals.maxRunCost !== undefined;
   const samples = p.scenarios.filter((s) => !s.hidden);
   const hidden = p.scenarios.length - samples.length;
   return (
@@ -82,6 +88,17 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
             </li>
             <li>Cache: holds {p.machines.cache.capacity.toLocaleString()} entries, answers in about 1 ms; {price(p, "cache")}</li>
             <li>Queue: as many consumers and as much room as you set</li>
+            {p.files && (
+              <>
+                <li>
+                  File storage: holds the {p.files.gb.toLocaleString()} GB of photos, {p.files.fileKb} KB each. A photo takes about {FILE_MS} ms; {price(p, "fileStore")}
+                </li>
+                <li>
+                  CDN: answers in about {CDN_MS} ms when it has a copy. You choose how long it keeps one: {listOf(KEEP_TIMES.map((k) => k.label))}
+                </li>
+                <li>On any line from a server: a time limit, a circuit breaker, and whether the page can be answered without that call</li>
+              </>
+            )}
             {p.ai && (
               <>
                 <li>
@@ -93,7 +110,7 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
               </>
             )}
           </ul>
-          <p className="text-xs text-muted-foreground">{p.ai ? "Prices are on the blocks. Usage is added after a run." : `Load balancers cost ${price(p, "loadBalancer")} each. The budget is the price before traffic: what load balancers and queues charge for each request isn't counted. ${PRICE_NOTE}`}</p>
+          <p className="text-xs text-muted-foreground">{usage ? "Prices are on the blocks. Usage, such as data sent to users, is added after a run." : `Load balancers cost ${price(p, "loadBalancer")} each. The budget is the price before traffic: what load balancers and queues charge for each request isn't counted. ${PRICE_NOTE}`}</p>
         </div>
         {!!p.outside?.length && (
           <div className="space-y-1.5">
@@ -120,9 +137,14 @@ const Brief: React.FC<{ p: Problem; hints: number; onHint: () => void }> = ({ p,
               </li>
             ))}
             {p.requests.filter((r) => p.goals.meanMs?.[r.id] !== undefined).map((r) => (
-              <li key={r.id}>{r.label}: average full answer under {ms(p.goals.meanMs![r.id])}</li>
+              <li key={r.id}>{r.label}: average {p.ai ? "full answer " : ""}under {ms(p.goals.meanMs![r.id])}</li>
             ))}
-            {p.ai ? <li>At least {pct(1 - p.goals.maxFailed, 0)} of {p.requests[0].label.toLowerCase()} are answered</li> : <li>At most {pct(p.goals.maxFailed, 1)} of requests fail</li>}
+            {p.requests.filter((r) => p.goals.minAnswered?.[r.id] !== undefined).map((r) => (
+              <li key={`a-${r.id}`}>
+                {r.label}: at least {pct(p.goals.minAnswered![r.id], 0)} answered{p.goals.minWhole?.[r.id] ? `, and ${pct(p.goals.minWhole[r.id], 0)} with nothing left out` : ""}
+              </li>
+            ))}
+            {p.goals.minAnswered ? null : p.ai ? <li>At least {pct(1 - p.goals.maxFailed, 0)} of {p.requests[0].label.toLowerCase()} are answered</li> : <li>At most {pct(p.goals.maxFailed, 1)} of requests fail</li>}
             {p.goals.minLargeShare !== undefined && <li>At least half the LLM calls are answered by the large model</li>}
             {p.goals.maxRunCost !== undefined && <li>At most {usd(p.goals.maxRunCost)} a month, usage included</li>}
             {p.goals.queue && (
@@ -217,6 +239,7 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
   const ok = sub.kind === "submit" ? sub.accepted : passed === sub.scenarios.length && !sub.structure.length && sub.withinBudget;
   const title = sub.kind === "submit" ? (sub.accepted ? "Accepted" : "Not accepted yet") : ok ? "Samples pass" : "Samples don't pass yet";
   const tone = ok ? C.green : C.red;
+  const usage = p.goals.maxRunCost !== undefined;
   return (
     <section aria-label="Result" aria-live="polite" className={cn("space-y-3 transition-opacity", stale && "opacity-60")}>
       {stale && <p className="text-sm font-medium text-muted-foreground">You changed the design since this run. Run it again to test the change.</p>}
@@ -278,7 +301,7 @@ const Result: React.FC<{ p: Problem; sub: Submission; cd: CanvasDesign; stale: b
                   <span className="ml-auto flex flex-wrap gap-x-3 font-mono text-xs tabular-nums text-muted-foreground">
                     {p.requests.map((q) => (
                       <span key={q.id}>
-                        {p.ai ? `${q.label} average` : `${q.label} p99`} {r.byRequest[q.id].p99 > 0 ? ms(p.ai ? r.byRequest[q.id].mean : r.byRequest[q.id].p99) : "–"}
+                        {usage ? `${q.label} average` : `${q.label} p99`} {r.byRequest[q.id].p99 > 0 ? ms(usage ? r.byRequest[q.id].mean : r.byRequest[q.id].p99) : "–"}
                       </span>
                     ))}
                     <span>failed {pct(r.failed)}</span>
@@ -341,7 +364,7 @@ function Workspace({ p }: { p: Problem }) {
   );
 
   const stale = !!result && result.fp !== fingerprint(cd);
-  const shown = result && !stale ? (result.sub.scenarios.find((s) => s.scenario.id === open) ?? result.sub.scenarios.find((s) => !s.passed) ?? (p.ai ? [...result.sub.scenarios].sort((a, b) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0))[0] : result.sub.scenarios[result.sub.scenarios.length - 1])) : undefined;
+  const shown = result && !stale ? (result.sub.scenarios.find((s) => s.scenario.id === open) ?? result.sub.scenarios.find((s) => !s.passed) ?? (p.goals.maxRunCost !== undefined ? [...result.sub.scenarios].sort((a, b) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0))[0] : result.sub.scenarios[result.sub.scenarios.length - 1])) : undefined;
   const stats = shown?.summary.blocks;
   const bottleneck = shown && result ? bottleneckOf(result.cd, shown.summary) : null;
 

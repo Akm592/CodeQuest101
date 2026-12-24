@@ -80,7 +80,7 @@ class CanvasBlock(BaseModel):
     label: str = Field(max_length=60)
     kind: BlockKind
     # Newer blocks arrive as the closest older kind, with this saying what they really are.
-    variant: Optional[Literal["autoScaling", "serverless", "rateLimiter", "llm", "vectorDb"]] = None
+    variant: Optional[Literal["autoScaling", "serverless", "rateLimiter", "llm", "vectorDb", "cdn", "fileStore"]] = None
     min_servers: Optional[int] = Field(default=None, ge=1, le=100)
     max_servers: Optional[int] = Field(default=None, ge=1, le=100)
     target_util: Optional[float] = Field(default=None, ge=0, le=1)
@@ -97,6 +97,15 @@ class CanvasBlock(BaseModel):
     llm_calls: Optional[int] = Field(default=None, ge=1, le=100)
     gb: Optional[int] = Field(default=None, ge=0, le=100_000)
     passages: Optional[int] = Field(default=None, ge=0, le=100)
+    # Users who ask for files, CDNs and file storage.
+    asks_files: Optional[bool] = None
+    keep_s: Optional[int] = Field(default=None, ge=1, le=10_000_000)
+    file_kb: Optional[int] = Field(default=None, ge=1, le=1_000_000)
+    sent_mb: Optional[int] = Field(default=None, ge=0, le=10**9)
+    # Services: ids of the blocks called through a circuit breaker, or that the answer can do without.
+    breaker_to: List[str] = Field(default_factory=list, max_length=40)
+    optional_to: List[str] = Field(default_factory=list, max_length=40)
+    breaker_stopped: Optional[int] = Field(default=None, ge=0, le=10**9)
     # Challenges say which services play the app servers and which the database.
     role: Optional[Literal["app", "db"]] = None
     sends_to: List[str] = Field(default_factory=list, max_length=40)
@@ -128,7 +137,7 @@ class CanvasBlock(BaseModel):
     llm_served: Optional[int] = Field(default=None, ge=0, le=10**9)
     llm_refused: Optional[int] = Field(default=None, ge=0, le=10**9)
 
-    @field_validator("sends_to")
+    @field_validator("sends_to", "breaker_to", "optional_to")
     @classmethod
     def _short_ids(cls, v: List[str]) -> List[str]:
         return [x[:60] for x in v]
@@ -156,6 +165,8 @@ class Results(BaseModel):
     error_rate: float = Field(ge=0, le=1)
     # Turned away on purpose by a rate limiter; not part of error_rate.
     throttled_rate: Optional[float] = Field(default=None, ge=0, le=1)
+    # Answered with a part left out; not part of error_rate.
+    partial_rate: Optional[float] = Field(default=None, ge=0, le=1)
     timeouts: int = Field(ge=0, le=10**9)
     errors: int = Field(ge=0, le=10**9)
     rejected: int = Field(ge=0, le=10**9)

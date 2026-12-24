@@ -323,6 +323,31 @@ def test_ai_blocks_read_well():
     assert "3 in 10 questions" not in fact_sheet(ReviewRequest.model_validate(_canvas_fixture()))
 
 
+def test_file_blocks_and_circuit_breakers_read_well():
+    body = _canvas_fixture()
+    plain = fact_sheet(ReviewRequest.model_validate(body))
+    body["canvas"]["blocks"][0]["asks_files"] = True
+    body["canvas"]["blocks"] += [
+        {"id": "cdn", "label": "Photo CDN", "kind": "cache", "variant": "cdn", "capacity": 0, "keep_s": 3600,
+         "sends_to": ["files"], "hit_rate": 0.94, "sent_mb": 330},
+        {"id": "files", "label": "Photos", "kind": "service", "variant": "fileStore", "workers": 1, "ms": 100,
+         "gb": 500, "file_kb": 200},
+        {"id": "pages", "label": "Pages", "kind": "service", "workers": 8, "ms": 20, "sends_to": ["extra"],
+         "breaker_to": ["extra"], "optional_to": ["extra"], "breaker_stopped": 180},
+        {"id": "extra", "label": "Suggestions", "kind": "service", "workers": 4, "ms": 120},
+    ]
+    body["results"]["partial_rate"] = 0.08
+    text = fact_sheet(ReviewRequest.model_validate(body))
+    assert "- Photo CDN [CDN, run by someone else]: keeps a copy of each file for 1 hour" in text
+    assert "- Photos [file storage, run by someone else]: 500 GB of files, 200 KB each; about 100 ms a file" in text
+    assert "they ask for files, not pages" in text and "makes only the calls each needs" in text
+    assert "a circuit breaker on its calls to Suggestions" in text
+    assert "answers without Suggestions when that call fails" in text
+    assert "sent 330 MB of files out to users" in text and "stopped 180 calls without sending them" in text
+    assert "Answered with a part left out, instead of failing: 8.0% of requests" in text
+    assert "files" not in plain and "part left out" not in plain
+
+
 def test_scaling_and_throttling_blocks_read_well():
     """The page sends newer blocks as the closest older kind plus a variant."""
     body = _canvas_fixture()

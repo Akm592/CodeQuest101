@@ -6,7 +6,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import * as React from "react";
 
 import { checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canvas/challenge";
-import { hasLlm, machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
+import { hasFiles, hasLlm, machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
 import { llmRate } from "../../../../lib/sysdesign/engine/types";
 import { designCost, usd } from "../../../../lib/sysdesign/cost";
 import type { CanvasRun } from "../../../../lib/sysdesign/canvas/run";
@@ -44,6 +44,8 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
   const refused = tl.t.map((_, i) => llms.reduce((a, x) => a + (x.kind === "llm" && !x.call.to ? callsOf(x.id).refused[i] : 0), 0));
   const mostCalls = niceTop(Math.max(5, ...refused, ...llms.flatMap((x) => callsOf(x.id).served)));
   const main = llms[0]?.kind === "llm" ? llmRate(llms[0]) : 0;
+  const partial = tl.partial;
+  const whole = partial ? tl.ok.map((v, i) => v - partial[i]) : tl.ok;
   const slow = Math.max(0, ...tl.p99) > 10_000;
   const notes = given ?? [
     ...Object.entries(cd.faults).map(([id, f]) => (f === "crash" ? `${name(id)} is down from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s` : `${name(id)} is ${SLOW_DB_FACTOR}× slower from ${FAULT_FROM / 1000} to ${FAULT_UNTIL / 1000} s`)),
@@ -57,7 +59,8 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
           <TimeChart
             label={throttled ? "Succeeded, failed and throttled requests a second" : "Succeeded and failed requests a second"}
             series={[
-              { name: "succeeded", values: tl.ok, color: C.green },
+              { name: partial ? "answered in full" : "succeeded", values: whole, color: C.green },
+              ...(partial ? [{ name: "a part left out", values: partial, color: C.sky }] : []),
               { name: "failed", values: tl.failed, color: C.red },
               ...(throttled ? [{ name: "throttled", values: tl.throttled, color: C.amber }] : []),
             ]}
@@ -66,6 +69,15 @@ export const CanvasCharts: React.FC<{ cd: CanvasDesign; run: Pick<CanvasRun, "ru
             yDomain={[0, top]}
             yTicks={ticks}
           />
+          {partial && (
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+              {[["answered in full", C.green], ["a part left out", C.sky], ["failed", C.red]].map(([label, color]) => (
+                <span key={label} className="inline-flex items-center gap-1">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: color }} /> {label}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">Slowest 1% (p99, log scale)</p>
@@ -171,6 +183,7 @@ export const CanvasResult: React.FC<{
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Requests sent" value={s.sent.toLocaleString()} />
         <Stat label="Failed" value={pct(s.errorRate)} tone={s.errorRate > 0.01 ? C.redText : undefined} />
+        {s.partialRate > 0 && <Stat label="A part left out" value={pct(s.partialRate)} />}
         {limited && <Stat label="Throttled on purpose" value={pct(s.throttledRate)} />}
         {groups.length > 0 && <Stat label="Servers on average" value={groups.reduce((a, g) => a + g.series.reduce((x, y) => x + y, 0) / g.series.length, 0).toFixed(1)} />}
         <Stat label="Typical (p50)" value={s.p50 > 0 ? msLabel(s.p50) : "–"} />
@@ -185,6 +198,17 @@ export const CanvasResult: React.FC<{
           <Stat label="Per million requests" value={cost.perMillion === null ? "–" : usd(cost.perMillion)} />
         )}
       </dl>
+
+      {hasFiles(cd.design) && Object.keys(s.clients).length > 1 && (
+        <ul className="grid gap-2 sm:grid-cols-2" aria-label="Each group of users">
+          {Object.entries(s.clients).map(([id, c]) => (
+            <li key={id} className="rounded-xl border border-ink/[0.06] bg-well/20 px-3 py-2 text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{cd.design.nodes.find((n) => n.id === id)?.label || id}</span>: {pct(c.ok / Math.max(1, c.sent))} answered
+              {c.ok > 0 ? `, ${msLabel(c.mean)} on average` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="space-y-1.5">
         <p className="text-sm font-semibold text-foreground">What happened</p>

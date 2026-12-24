@@ -14,11 +14,18 @@
 //                  (platform.claude.com/docs/en/about-claude/pricing), tokens
 //   vector db      a serverless one: per GB searched and stored
 //                  (usagepricing.com/blueprint/pinecone)
+//   CDN            CloudFront, first price step (up to 10 TB a month), HTTPS
+//   file storage   S3 Standard
+//   data sent out  to the internet from a server or from file storage, first
+//                  price step. Sending to the CDN is free
+//                  (aws.amazon.com/cloudfront/pricing/pay-as-you-go)
 //
 // An auto-scaling group pays for each server while it runs or starts. A rate
 // limiter has no price of its own: it is counted as part of the load balancer.
 //
-// Disks, backups and data transfer are left out. How many workers or keys a
+// Disks and backups are left out. Data sent out to users is counted for files
+// and for whatever a CDN sends, and left out for other answers, which are small.
+// How many workers or keys a
 // size holds is this playground's own rule, not AWS's: each size does twice
 // the work of the one before, as its price does.
 //
@@ -74,6 +81,15 @@ export const VECTOR_PER_MILLION_GB = 16;
 const VECTOR_LEAST_GB = 0.25;
 export const VECTOR_GB_MONTH = 0.33;
 
+export const CDN_PER_GB = 0.085;
+export const CDN_PER_MILLION = 1;
+export const FILE_GB_MONTH = 0.023;
+export const FILE_READS_PER_MILLION = 0.4;
+export const FILE_WRITES_PER_MILLION = 5;
+/** Sending to users straight from a server or from file storage. */
+export const SEND_PER_GB = 0.09;
+const KB_PER_GB = 1e6;
+
 /** What one call to this LLM costs, with this many tokens in its prompt. */
 export const llmCallCost = (n: LlmNode, promptTokens: number) => (promptTokens * LLM_PRICES[n.model].input + n.answerTokens * LLM_PRICES[n.model].output) / 1e6;
 
@@ -103,6 +119,7 @@ export const monthly = (hourly: number) => hourly * HOURS_A_MONTH;
 /** What the block costs a month however little it is used. */
 export function fixedCost(n: DesignNode, roles?: Roles): number {
   if (n.kind === "loadBalancer") return monthly(LB_HOURLY);
+  if (n.kind === "fileStore") return n.gb * FILE_GB_MONTH;
   const s = sizeOf(n, roles);
   return s ? monthly(s.size.hourly) * s.count * ((n.kind === "service" && n.scale?.min) || 1) : 0;
 }
@@ -116,10 +133,21 @@ export interface Usage {
   servers?: { paid: number };
   /** LLMs: calls it answered, and prompt tokens, a second. */
   llm?: { callsPerSec: number; inputPerSec: number };
+  /** Files sent out to users from here, in KB a second. */
+  sentKb?: number;
+  /** File storage: files read, and files stored, a second. */
+  files?: { read: number; written: number };
 }
 
 /** What this use, kept up all month, adds to the block's fixed price. */
-export function usageCost(n: DesignNode, { rps, busy = 0, servers, llm }: Usage): number {
+export function usageCost(n: DesignNode, use: Usage): number {
+  const sent = (((use.sentKb ?? 0) * SECONDS_A_MONTH) / KB_PER_GB) * (n.kind === "cdn" ? CDN_PER_GB : SEND_PER_GB);
+  return sent + ownUsage(n, use);
+}
+
+function ownUsage(n: DesignNode, { rps, busy = 0, servers, llm, files }: Usage): number {
+  if (n.kind === "cdn") return ((rps * SECONDS_A_MONTH) / 1e6) * CDN_PER_MILLION;
+  if (n.kind === "fileStore") return files ? ((files.read * FILE_READS_PER_MILLION + files.written * FILE_WRITES_PER_MILLION) * SECONDS_A_MONTH) / 1e6 : 0;
   if (n.kind === "llm") return llm ? ((llm.inputPerSec * LLM_PRICES[n.model].input + llm.callsPerSec * n.answerTokens * LLM_PRICES[n.model].output) * SECONDS_A_MONTH) / 1e6 : 0;
   if (n.kind === "vectorDb") return ((rps * SECONDS_A_MONTH) / 1e6) * VECTOR_PER_MILLION_GB * Math.max(VECTOR_LEAST_GB, n.gb) + n.gb * VECTOR_GB_MONTH;
   if (n.kind === "loadBalancer") return monthly((rps / LCU_RPS) * LCU_HOURLY);
@@ -134,6 +162,7 @@ export function usageCost(n: DesignNode, { rps, busy = 0, servers, llm }: Usage)
 function perUse(n: DesignNode): string | null {
   if (n.kind === "queue") return "Pay per message";
   if (n.kind === "llm") return "Pay per token";
+  if (n.kind === "cdn") return "Pay per use";
   if (n.kind === "vectorDb") return "Pay per search";
   return n.kind === "service" && n.serverless ? "Pay per use" : null;
 }

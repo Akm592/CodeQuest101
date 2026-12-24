@@ -4,7 +4,7 @@
 // simulator and (later) grading and the AI review all read the same object.
 
 import { DEFAULT_CONFIG, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, KEYS, RUN_MS, SLOW_DB_FACTOR, WARMUP_MS, toDesign } from "../playground/config";
-import { leadsTo, targetsOf, validateDesign, type CallSpec, type Design, type DesignNode, type NodeKind, type Scenario } from "../engine/types";
+import { callsFor, leadsTo, targetsOf, validateDesign, type CallSpec, type Design, type DesignNode, type NodeKind, type Scenario } from "../engine/types";
 
 export interface XY {
   x: number;
@@ -26,7 +26,7 @@ export interface CanvasDesign {
 // Blocks the learner can add. Several presets share one engine kind: a
 // database is a service with more workers and a shorter time per request.
 
-export type Preset = "users" | "loadBalancer" | "appServer" | "database" | "cache" | "queue" | "autoScaling" | "serverless" | "rateLimiter" | "llm" | "vectorDb";
+export type Preset = "users" | "loadBalancer" | "appServer" | "database" | "cache" | "queue" | "autoScaling" | "serverless" | "rateLimiter" | "llm" | "vectorDb" | "cdn" | "fileStore";
 
 export interface PresetInfo {
   preset: Preset;
@@ -47,6 +47,16 @@ export const PRESETS: PresetInfo[] = [
   { preset: "rateLimiter", kind: "rateLimiter", label: "Rate limiter" },
   { preset: "llm", kind: "llm", label: "LLM API" },
   { preset: "vectorDb", kind: "vectorDb", label: "Vector database" },
+  { preset: "cdn", kind: "cdn", label: "CDN" },
+  { preset: "fileStore", kind: "fileStore", label: "File storage" },
+];
+
+/** How the block list is laid out. */
+export const PRESET_GROUPS: { name: string; presets: Preset[] }[] = [
+  { name: "Traffic", presets: ["users", "cdn", "loadBalancer", "rateLimiter"] },
+  { name: "Compute", presets: ["appServer", "autoScaling", "serverless"] },
+  { name: "Data", presets: ["database", "cache", "fileStore", "queue"] },
+  { name: "AI", presets: ["llm", "vectorDb"] },
 ];
 
 /** Blocks that scale by themselves or turn requests away. Challenges and problems made before them don't offer them. */
@@ -54,6 +64,19 @@ export const SCALING_PRESETS: Preset[] = ["autoScaling", "serverless", "rateLimi
 
 /** Blocks for AI systems. Only the sandbox and problems about AI offer them. */
 export const AI_PRESETS: Preset[] = ["llm", "vectorDb"];
+
+/** Blocks for sending files. Where they aren't offered, circuit breakers and answers with a part left out aren't either. */
+export const DELIVERY_PRESETS: Preset[] = ["cdn", "fileStore"];
+
+/** How long a CDN can be told to keep a copy. */
+export const KEEP_TIMES = [
+  { ms: 10_000, label: "10 seconds" },
+  { ms: 3_600_000, label: "1 hour" },
+  { ms: 86_400_000, label: "1 day" },
+] as const;
+export const keepLabel = (ms: number) => KEEP_TIMES.find((k) => k.ms === ms)?.label ?? `${Math.round(ms / 1000)} seconds`;
+
+export const DEFAULT_BREAKER = { failShare: 0.5, waitMs: 2000 };
 
 export const presetInfo = (p: Preset): PresetInfo => PRESETS.find((x) => x.preset === p)!;
 
@@ -91,6 +114,10 @@ export function makeNode(preset: Preset, design: Design): DesignNode {
       return { id, label, kind: "llm", model: design.nodes.some((n) => n.kind === "llm") ? "small" : "large", requestsPerMin: 1000, outputPerMin: 200_000, promptTokens: 600, answerTokens: 300, call: { to: "" } };
     case "vectorDb":
       return { id, label, kind: "vectorDb", gb: 2, passages: 3 };
+    case "cdn":
+      return { id, label, kind: "cdn", keepMs: 3_600_000, call: { to: "" } };
+    case "fileStore":
+      return { id, label, kind: "fileStore", gb: 500, fileKb: 200 };
   }
 }
 
@@ -147,6 +174,7 @@ export function linksOf(design: Design): Link[] {
       case "queue":
       case "rateLimiter":
       case "llm":
+      case "cdn":
         if (n.call.to) out.push({ id: `${n.id}>${n.call.to}#0`, source: n.id, target: n.call.to, index: 0, spec: n.call });
         break;
       case "loadBalancer":
@@ -168,6 +196,8 @@ export function connectionProblem(design: Design, source: string, target: string
   if (source === target) return "A block can't send requests to itself.";
   if (t.kind === "client") return "Users only send requests; nothing sends requests to them.";
   if (s.kind === "vectorDb") return "A vector database only answers searches. It sends nothing on.";
+  if (s.kind === "fileStore") return "File storage only answers requests for files. It sends nothing on.";
+  if (s.kind === "cdn" && !["fileStore", "service", "loadBalancer", "rateLimiter"].includes(t.kind)) return "A CDN fetches from file storage, or from your servers.";
   if (s.kind === "llm" && t.kind !== "llm") return "An LLM API can only send on to another LLM API, as its backup.";
   if (targetsOf(s).includes(target) && s.kind !== "service") return "Those two are already connected.";
   // Would requests come back round to where they started?
@@ -196,7 +226,9 @@ export function connect(design: Design, source: string, target: string): Design 
       case "queue":
       case "rateLimiter":
       case "llm":
+      case "cdn":
         return { ...n, call: { ...n.call, to: target } };
+      case "fileStore":
       case "vectorDb":
         return n;
       case "loadBalancer":
@@ -215,7 +247,9 @@ export function disconnect(design: Design, link: Pick<Link, "source" | "index">)
       case "queue":
       case "rateLimiter":
       case "llm":
+      case "cdn":
         return { ...n, call: { ...n.call, to: "" } };
+      case "fileStore":
       case "vectorDb":
         return n;
       case "loadBalancer":
@@ -235,11 +269,13 @@ export function updateCall(design: Design, link: Pick<Link, "source" | "index">,
       case "queue":
       case "rateLimiter":
       case "llm":
+      case "cdn":
         return { ...n, call: { ...n.call, ...patch } };
       case "service":
         return { ...n, calls: (n.calls ?? []).map((c, i) => (i === link.index ? { ...c, ...patch } : c)) };
       case "loadBalancer":
       case "vectorDb":
+      case "fileStore":
         return n;
     }
   });
@@ -256,12 +292,14 @@ export function removeNode(cd: CanvasDesign, id: string): CanvasDesign {
         case "queue":
         case "rateLimiter":
         case "llm":
+        case "cdn":
           return n.call.to === id ? { ...n, call: { ...n.call, to: "" } } : n;
         case "loadBalancer":
           return { ...n, to: n.to.filter((t) => t !== id) };
         case "service":
           return { ...n, calls: (n.calls ?? []).filter((c) => c.to !== id) };
         case "vectorDb":
+        case "fileStore":
           return n;
       }
     });
@@ -300,6 +338,25 @@ export function withoutAi(cd: CanvasDesign): CanvasDesign {
   return { ...kept, design: { nodes } };
 }
 
+/** The design with no CDN, file storage, circuit breakers or optional calls, for challenges and problems that don't offer them, whatever a link says. */
+export function withoutDelivery(cd: CanvasDesign): CanvasDesign {
+  const isDelivery = (n: DesignNode) => n.kind === "cdn" || n.kind === "fileStore";
+  const extra = (n: DesignNode) => isDelivery(n) || (n.kind === "client" && n.files !== undefined) || (n.kind === "service" && (n.calls ?? []).some((c) => c.breaker || c.fallback));
+  if (!cd.design.nodes.some(extra)) return cd;
+  const kept = cd.design.nodes.filter(isDelivery).reduce((d, n) => removeNode(d, n.id), cd);
+  const nodes = kept.design.nodes.map((n): DesignNode => {
+    if (n.kind === "client") {
+      const { files: _f, ...rest } = n;
+      return rest;
+    }
+    if (n.kind !== "service" || !n.calls) return n;
+    return { ...n, calls: n.calls.map(({ breaker: _b, fallback: _o, ...c }) => c) };
+  });
+  return { ...kept, design: { nodes } };
+}
+
+export const hasFiles = (design: Design): boolean => design.nodes.some((n) => n.kind === "cdn" || n.kind === "fileStore" || (n.kind === "client" && n.files));
+
 /** Whether this server asks an LLM itself, so how many times it does is its setting. */
 export const asksLlm = (design: Design, n: DesignNode): boolean => n.kind === "service" && (n.calls ?? []).some((c) => leadsTo(design, c.to, "llm", true));
 
@@ -325,8 +382,8 @@ export function validateCanvas(cd: CanvasDesign): Issue[] {
   const name = (n: DesignNode) => n.label ?? n.id;
   if (!design.nodes.some((n) => n.kind === "client")) issues.push({ message: "Add Users: without them, no requests are sent." });
   for (const n of design.nodes) {
-    if ((n.kind === "client" || n.kind === "cache" || n.kind === "queue" || n.kind === "rateLimiter") && !n.call.to) {
-      const what = n.kind === "client" ? "where to send its requests" : n.kind === "cache" ? "where to look on a miss" : n.kind === "rateLimiter" ? "where to send the requests it lets through" : "who handles its messages";
+    if ((n.kind === "client" || n.kind === "cache" || n.kind === "queue" || n.kind === "rateLimiter" || n.kind === "cdn") && !n.call.to) {
+      const what = n.kind === "client" ? "where to send its requests" : n.kind === "cache" ? "where to look on a miss" : n.kind === "cdn" ? "where to fetch a file it has no copy of" : n.kind === "rateLimiter" ? "where to send the requests it lets through" : "who handles its messages";
       issues.push({ node: n.id, message: `${name(n)} needs a connection: ${what}.` });
     }
     if (n.kind === "loadBalancer" && !n.to.length) issues.push({ node: n.id, message: `${name(n)} needs at least one block to send to.` });
@@ -350,11 +407,12 @@ export function unreachable(design: Design): string[] {
   return design.nodes.filter((n) => !seen.has(n.id)).map((n) => n.id);
 }
 
-type Op = "read" | "write";
+/** What a request asks for: a read, a write, or to read a file. */
+export type Op = "read" | "write" | "file";
 
-/** Where a block sends a read, or a write. */
-export function nextFor(n: DesignNode, op: Op): string[] {
-  return (n.kind === "service" ? (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op).map((c) => c.to) : targetsOf(n)).filter(Boolean);
+/** Where a block sends a read, a write, or a request for a file. */
+export function nextFor(design: Design, n: DesignNode, op: Op): string[] {
+  return (n.kind === "service" ? callsFor(design, n, op === "write" ? "write" : "read", op === "file").map((c) => c.to) : targetsOf(n)).filter(Boolean);
 }
 
 /**
@@ -373,7 +431,7 @@ export function alwaysReaches(design: Design, from: string, op: Op, is: (id: str
     memo.set(id, false);
     const n = byId.get(id);
     if (!n || (answered && n.kind === "queue")) return false;
-    const next = nextFor(n, op).filter((t) => byId.has(t));
+    const next = nextFor(design, n, op).filter((t) => byId.has(t));
     const v = next.length > 0 && (n.kind === "loadBalancer" ? next.every(go) : next.some(go));
     memo.set(id, v);
     return v;
@@ -389,7 +447,7 @@ export function pathOf(design: Design, from: string, op: Op): Set<string> {
     const n = byId.get(id);
     if (!n || seen.has(id)) return;
     seen.add(id);
-    nextFor(n, op).forEach(walk);
+    nextFor(design, n, op).forEach(walk);
   };
   walk(from);
   return seen;
@@ -397,7 +455,7 @@ export function pathOf(design: Design, from: string, op: Op): Set<string> {
 
 /**
  * Machines the design uses: every block that does work or holds data. Users,
- * load balancers and rate limiters are free, functions, LLM APIs and vector
+ * load balancers and rate limiters are free, functions, CDNs, file storage, LLM APIs and vector
  * databases are run by someone else, and an auto-scaling group counts the fewest servers it keeps.
  */
 export const machineCount = (design: Design): number => design.nodes.reduce((a, n) => a + (n.kind === "cache" || n.kind === "queue" ? 1 : n.kind === "service" && !n.serverless ? (n.scale?.min ?? 1) : 0), 0);
@@ -492,6 +550,25 @@ export function chatbotStarter(): CanvasDesign {
     ],
   };
   return { design, positions: autoLayout(design), faults: {} };
+}
+
+/**
+ * A photo sharing app: photos and pages share one app server, and each page
+ * also asks another service what to suggest. When photos jump, passing them
+ * along uses up the server; when Suggestions slows down, waiting for it does.
+ */
+export function photoStarter(): CanvasDesign {
+  const design: Design = {
+    nodes: [
+      { id: "users1", label: "Photo views", kind: "client", files: true, rps: 30, steps: [{ atMs: JUMP_FROM, rps: 120 }, { atMs: JUMP_UNTIL, rps: 30 }], writeShare: 0, keys: KEYS, call: { to: "appServer1", timeoutMs: 2000 } },
+      { id: "users2", label: "Page loads", kind: "client", rps: 20, writeShare: 0, keys: KEYS, call: { to: "appServer1", timeoutMs: 2000 } },
+      { id: "appServer1", label: "App server", kind: "service", workers: 8, service: { kind: "exp", meanMs: 20 }, calls: [{ to: "fileStore1" }, { to: "database1" }, { to: "appServer2", timeoutMs: 500 }] },
+      { id: "fileStore1", label: "File storage", kind: "fileStore", gb: 500, fileKb: 200 },
+      { id: "database1", label: "Database", kind: "service", workers: 16, service: { kind: "exp", meanMs: 10 }, calls: [] },
+      { id: "appServer2", label: "Suggestions", kind: "service", workers: 4, service: { kind: "exp", meanMs: 120 }, calls: [] },
+    ],
+  };
+  return { design, positions: autoLayout(design), faults: { appServer2: "slow" } };
 }
 
 /**

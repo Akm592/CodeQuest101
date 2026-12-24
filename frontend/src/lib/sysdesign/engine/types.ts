@@ -41,7 +41,25 @@ export interface CallSpec {
   retry?: RetryPolicy;
   /** Only make this call for reads or for writes. Default: always. */
   on?: "all" | "read" | "write";
+  /** Services: stop calling for a while once too many calls fail. */
+  breaker?: Breaker;
+  /** Services: when this call fails, answer without it instead of failing. */
+  fallback?: boolean;
 }
+
+/**
+ * A circuit breaker on one call. Once `failShare` of the last BREAKER_WINDOW
+ * calls failed it opens: calls fail at once, without being sent. After
+ * `waitMs` it lets one real call through, and closes again if that one works.
+ */
+export interface Breaker {
+  /** 0..1 */
+  failShare: number;
+  waitMs: number;
+}
+
+/** The breaker judges by this many of the latest calls, and needs at least half of them before it can open. */
+export const BREAKER_WINDOW = 20;
 
 interface Base {
   id: string;
@@ -59,6 +77,8 @@ export interface ClientNode extends Base {
   writeShare?: number;
   /** Requests ask for one of `count` keys with Zipf popularity `skew` (0 = uniform). Needed by caches. */
   keys?: { count: number; skew: number };
+  /** They ask for files (photos, videos), not pages: see `callsFor`. */
+  files?: boolean;
 }
 
 export type LbPolicy = "roundRobin" | "random" | "leastOutstanding" | "powerOfTwo";
@@ -174,6 +194,31 @@ export interface VectorDbNode extends Base {
   passages: number;
 }
 
+/**
+ * A CDN: copies of files kept close to the people asking. A copy is used for
+ * `keepMs`, then fetched again from `call.to`. It isn't told when a file
+ * changes, so a write leaves the old copy in use until its time is up.
+ */
+export interface CdnNode extends Base {
+  kind: "cdn";
+  keepMs: number;
+  call: CallSpec;
+}
+
+/** File (object) storage: any number of requests at once, billed by what is stored, read and sent. */
+export interface FileStoreNode extends Base {
+  kind: "fileStore";
+  gb: number;
+  /** Size of one file. */
+  fileKb: number;
+}
+
+/** Example times, said to be so on screen: a CDN's answer, and file storage's. */
+export const CDN_MS = 20;
+export const FILE_MS = 100;
+/** What a CDN sends for each request when no file storage is behind it: a page, an example size. */
+export const PAGE_KB = 50;
+
 /** Example numbers, said to be so on screen: tokens in one passage, how long a search takes, and the share of questions asked before. */
 export const PASSAGE_TOKENS = 300;
 export const SEARCH_MS = 50;
@@ -184,7 +229,7 @@ export const llmRate = (n: LlmNode) => Math.min(n.requestsPerMin, n.outputPerMin
 /** How long one call takes on average. */
 export const llmMs = (n: LlmNode) => LLM_MODELS[n.model].firstMs + (n.answerTokens / LLM_MODELS[n.model].tokensPerSec) * 1000;
 
-export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode | RateLimiterNode | LlmNode | VectorDbNode;
+export type DesignNode = ClientNode | LoadBalancerNode | ServiceNode | CacheNode | QueueNode | RateLimiterNode | LlmNode | VectorDbNode | CdnNode | FileStoreNode;
 export type NodeKind = DesignNode["kind"];
 
 export interface Fault {
@@ -219,10 +264,12 @@ export function targetsOf(n: DesignNode): string[] {
     case "cache":
     case "queue":
     case "rateLimiter":
+    case "cdn":
       return [n.call.to];
     case "llm":
       return n.call.to ? [n.call.to] : [];
     case "vectorDb":
+    case "fileStore":
       return [];
     case "loadBalancer":
       return n.to;
@@ -250,6 +297,26 @@ export function leadsTo(design: Design, from: string, kind: NodeKind, direct = f
   return go(from);
 }
 
+/**
+ * The calls a service makes for one kind of request. In a design where some
+ * users ask for files, a server makes only the calls each request needs: one
+ * for a file goes on towards file storage, and any other leaves file storage
+ * alone, even on a server that no longer gets requests for files. Where nobody asks
+ * for files, a server makes all its calls every time.
+ */
+export function callsFor(design: Design, n: ServiceNode, op: "read" | "write", file: boolean): CallSpec[] {
+  const mine = (n.calls ?? []).filter((c) => !c.on || c.on === "all" || c.on === op);
+  const toFiles = (c: CallSpec) => leadsTo(design, c.to, "fileStore");
+  if (file) return mine.some(toFiles) ? mine.filter(toFiles) : mine;
+  return design.nodes.some((x) => x.kind === "client" && x.files) ? mine.filter((c) => !toFiles(c)) : mine;
+}
+
+/** The size of the files behind this block: the biggest, or null where there is no file storage. */
+export function fileKbBehind(design: Design, id: string): number | null {
+  const sizes = design.nodes.flatMap((n) => (n.kind === "fileStore" && leadsTo({ nodes: design.nodes.filter((x) => x.kind !== "fileStore" || x.id === n.id) }, id, "fileStore") ? [n.fileKb] : []));
+  return sizes.length ? Math.max(...sizes) : null;
+}
+
 /** Problems that would stop the design from running, in plain words. Empty when it is fine. */
 export function validateDesign(design: Design, scenario?: Scenario): string[] {
   const errors: string[] = [];
@@ -270,6 +337,8 @@ export function validateDesign(design: Design, scenario?: Scenario): string[] {
     if (n.kind === "service" && n.scale && !(n.scale.min >= 1 && n.scale.max >= n.scale.min && n.scale.targetUtil > 0)) errors.push(`${name(n)} needs at least one server, and a most that isn't below its fewest.`);
     if (n.kind === "rateLimiter" && !(n.rps > 0 && n.burst >= 0)) errors.push(`${name(n)} needs a limit above 0.`);
     if (n.kind === "service" && !(n.service.meanMs >= 0)) errors.push(`${name(n)} needs a time per request of 0 or more.`);
+    if (n.kind === "cdn" && !(n.keepMs > 0)) errors.push(`${name(n)} needs a time to keep copies above 0.`);
+    if (n.kind === "fileStore" && !(n.gb >= 0 && n.fileKb > 0)) errors.push(`${name(n)} needs a file size above 0.`);
     if (n.kind === "llm" && !(n.requestsPerMin > 0 && n.outputPerMin > 0 && n.answerTokens > 0)) errors.push(`${name(n)} needs limits and an answer length above 0.`);
     if (n.kind === "loadBalancer" && !n.to.length) errors.push(`${name(n)} has nothing to send to.`);
     if (n.kind === "queue" && !(n.consumers >= 1)) errors.push(`${name(n)} needs at least one consumer.`);
