@@ -8,7 +8,7 @@ export const aiCybersecurity: Article = {
   description:
     "Attackers use AI agents that act every 1.4 seconds. Defenders use AI to block floods and find bugs first. See who is ahead, and why fixing is now the hard part.",
   published: "2026-12-25",
-  readMinutes: 6,
+  readMinutes: 7,
   tags: ["Cybersecurity", "AI"],
   related: [
     { label: "AI agents and tool calling", to: "/visualize/aiAgents" },
@@ -85,14 +85,18 @@ Meanwhile a published fix is also a clue. Compare the old code with the new, and
 
 ## What this means if you build things
 
-You don't need an AI security team. The basics matter more now, because an automated attacker tries all of them, everywhere, all the time.
+You don't need an AI security team. The basics matter more now, because an automated attacker can look for every gap, everywhere, all the time.
 
-1. **Update automatically where you can,** and keep a quick way to roll back.
-2. **Hide or lock your test servers.** They are often the weakest way in.
-3. **Turn on two-step login,** above all for admin accounts, code hosting and cloud consoles.
-4. **Limit the damage.** Give each service only the access it needs, and cap what a payment system can send.
-5. **Let machines make the first move.** Block or slow suspicious traffic automatically, then let a person review it.
-6. **Check your own safety tools.** Set limits, test bad input, and decide what happens when they fail.
+1. **Update quickly, but not blindly.** Let security fixes for your servers install themselves, and keep a quick way to roll back. For npm or PyPI packages, use a lockfile and wait a few days before taking a new version. Poisoned releases are often caught within hours or days.
+2. **Hide or lock your test servers.** Put them behind a VPN or a login. A forgotten staging site is an easy way in.
+3. **Use passkeys or security keys** for admin accounts, code hosting and cloud consoles. Codes from a text or an app are far better than nothing, but a fake login page can trick you into handing them over.
+4. **Keep secrets out of your code.** Leaked keys need no hacking at all. GitHub scans public repositories for them free of charge. Private ones may need a paid plan or a tool such as gitleaks. Replace any key that leaks.
+5. **Limit the damage.** Give each service, and each AI agent, only the access it needs. Prefer keys that expire quickly, and cap what a payment system can send.
+6. **Let machines make the first move, and keep logs.** Slow down or challenge suspicious traffic before you block it, so you don't lock out real users. Save login, cloud and payment logs, or there will be nothing for a person to review.
+7. **Keep a backup that an attacker can't reach,** and practise restoring it. Rolling back your code won't bring back a wiped database.
+8. **Check your own safety tools.** Set limits, test bad input, and decide what happens when they fail.
+
+If you only have an hour, start with passkeys, secret scanning and one tested backup.
 
 ## In short
 
@@ -109,7 +113,10 @@ You don't need an AI security team. The basics matter more now, because an autom
 - Palo Alto Networks Unit 42, [Trends and tactics of agentic AI attacks](https://unit42.paloaltonetworks.com/autonomous-ai-agent-threat-campaigns/) (November 2026)
 - Google Threat Intelligence, [AI and vulnerability exploitation](https://cloud.google.com/blog/topics/threat-intelligence/ai-vulnerability-exploitation-initial-access) (May 2026) and [Agentic threat activity](https://cloud.google.com/blog/topics/threat-intelligence/agentic-threat-activity-crosses-a-significant-threshold) (November 2026)
 - Inc42, [CERT-In's warning to Indian financial firms](https://inc42.com/buzz/cert-in-flags-ai-driven-cyberattacks-on-indian-bfsi) (November 2026)
-- Software Improvement Group, [Mythos and Project Glasswing explained](https://www.softwareimprovementgroup.com/blog/mythos-project-glasswing-security/) (October 2026): reported and fixed flaws, from Anthropic's figures`,
+- Software Improvement Group, [Mythos and Project Glasswing explained](https://www.softwareimprovementgroup.com/blog/mythos-project-glasswing-security/) (October 2026): reported and fixed flaws, from Anthropic's figures
+- CISA, [Phishing-resistant MFA success story](https://cisa.gov/resources-tools/resources/phishing-resistant-multi-factor-authentication-mfa-success-story-usdas-fast-identity-online-fido) and [StopRansomware guide](https://www.cisa.gov/stopransomware/ransomware-guide): why codes can be phished, and why backups should be offline and tested
+- GitHub, [Secret scanning scope](https://docs.github.com/en/enterprise-cloud@latest/code-security/reference/secret-security/secret-scanning-scope): free on public repositories
+- ArmorCode, [Defending against npm supply chain attacks](https://www.armorcode.com/blog/defending-against-npm-supply-chain-attacks-a-practical-guide): lockfiles and waiting before new versions`,
     },
   ],
 };
