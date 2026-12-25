@@ -8,8 +8,8 @@ export type Operator = keyof typeof GAP_SECONDS;
 export const commandsBefore = (who: Operator, responseSeconds: number) => Math.floor(responseSeconds / GAP_SECONDS[who]);
 
 export const RESPONSES = [
-  { value: 10, label: "10 seconds" },
-  { value: 60, label: "1 minute" },
-  { value: 900, label: "15 minutes" },
+  { value: 10, label: "10 sec" },
+  { value: 60, label: "1 min" },
+  { value: 900, label: "15 min" },
   { value: 3600, label: "1 hour" },
 ];
