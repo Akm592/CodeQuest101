@@ -504,6 +504,12 @@
   "description": "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a budget."
  },
  {
+  "key": "article:ai-in-cybersecurity-attack-and-defence",
+  "title": "AI in cybersecurity: the same weapon on both sides",
+  "path": "/articles/ai-in-cybersecurity-attack-and-defence",
+  "description": "Attackers use AI agents that act every 1.4 seconds. Defenders use AI to block floods and find bugs first. See who is ahead, and why fixing is now the hard part."
+ },
+ {
   "key": "article:is-rsa-built-on-an-np-hard-problem",
   "title": "Is RSA built on an NP-hard problem? Not quite",
   "path": "/articles/is-rsa-built-on-an-np-hard-problem",
