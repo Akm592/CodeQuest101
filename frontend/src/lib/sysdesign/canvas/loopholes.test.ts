@@ -77,6 +77,23 @@ describe("designs that dodge the failure", () => {
     expect(said(usersTo(startOf(crash), "app2"), crash)).toContain("Send requests to it.");
   });
 
+  // The second balancer can't send back to App server 1: that would be a loop.
+  it("crash: allows a second layer of app servers behind the first", () => {
+    const { id, cd } = place(startOf(crash), crash, "loadBalancer");
+    const added = place(sendTo(cd, id, []), crash, "appServer");
+    const layered = edit(wire(wire(added.cd, added.id, "primary"), id, added.id), (n) => (n.kind === "service" && lbOf(cd).to.includes(n.id) ? { ...n, calls: [{ to: id }] } : n));
+    expect(connectionProblem(layered.design, id, "app1")).not.toBeNull();
+    expect(said(layered, crash)).toBe("");
+  });
+
+  it("crash: still refuses a front balancer that shares a second layer with App server 1", () => {
+    const { id, cd } = place(startOf(crash), crash, "loadBalancer");
+    const start = lbOf(cd).to;
+    const inner = sendTo(cd, id, start.filter((t) => t !== "app1"));
+    const both = edit(sendTo(inner, "lb", ["app1", id]), (n) => (n.id === "app1" && n.kind === "service" ? { ...n, calls: [{ to: id }] } : n));
+    expect(said(both, crash)).toContain("Connect Load balancer 2 to it");
+  });
+
   it("slow-db: refuses moving everything to a second database", () => {
     const ch = byId("slow-db");
     const { id, cd } = place(startOf(ch), ch, "database");

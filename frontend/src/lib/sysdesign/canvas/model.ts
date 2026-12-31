@@ -528,11 +528,11 @@ export function openSpot(positions: Record<string, XY>, near: XY, right = false)
 
 /**
  * v1's default guided design with three app servers, as a starting canvas.
- * v1's default has one app server for 200 requests a second, which is exactly
- * its limit, so it failed almost every request: a confusing first run for a
- * sandbox that has no challenge to explain it. Each server also holds a worker
- * while it waits on the database, so two would still run near 80%; three run
- * at about half busy, and the learner starts from a design that works.
+ * v1's default has one app server for 200 requests a second, but it handles
+ * about 130 (it holds a worker while it waits on the database), so it failed
+ * almost every request: a confusing first run for a sandbox that has no
+ * challenge to explain it. Two would still run near 80%; three run at about
+ * half busy, and the learner starts from a design that works.
  */
 export function starterCanvas(): CanvasDesign {
   const design = mergeReadWrite(toDesign({ ...DEFAULT_CONFIG, app: { ...DEFAULT_CONFIG.app, servers: 3 } }));

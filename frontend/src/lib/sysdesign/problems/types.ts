@@ -57,7 +57,7 @@ export interface ScenarioFault {
   target: "app" | "db" | "cache" | "largeModel" | "outside";
   /** For "outside": the outside service's id. */
   node?: string;
-  /** One of them (the first by name), or all of them. */
+  /** One of them (the busiest, the first by name when several are as busy), or all of them. */
   which: "one" | "all";
   atMs: number;
   untilMs: number;

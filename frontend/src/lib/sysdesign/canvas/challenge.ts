@@ -187,11 +187,20 @@ export function missingForChallenge(cd: CanvasDesign, ch: AnyChallenge): string[
     }
   }
   if (skips.size) out.add(skipsApp(skips.size > 1 ? "requests" : `${[...skips][0]}s`));
+  // The load balancers requests meet before any app server. One behind the app servers can't send back to them.
+  const front = new Set<string>();
+  const enter = (id: string) => {
+    const n = byId.get(id);
+    if (!n || front.has(id) || isApp(id)) return;
+    front.add(id);
+    targetsOf(n).forEach(enter);
+  };
+  for (const n of cd.design.nodes) if (n.kind === "client") enter(n.id);
   // The block that fails must stay in the way of the traffic, or there is nothing to survive.
   for (const [id, f] of Object.entries(start.faults)) {
     if (f === "crash") {
-      // Every balancer in front of app servers must send to it too, so it can't be left with a sliver of the traffic.
-      const missing = cd.design.nodes.filter((n) => n.kind === "loadBalancer" && seen.has(n.id) && n.to.some(isApp) && !n.to.includes(id));
+      // Each of them that feeds app servers must send to it too, so it can't be left with a sliver of the traffic.
+      const missing = cd.design.nodes.filter((n) => n.kind === "loadBalancer" && front.has(n.id) && n.to.some(isApp) && !n.to.includes(id));
       if (missing.length) out.add(`${nameOf(id)} crashes in this challenge, so it must stay in use. Connect ${missing.map((n) => nameOf(n.id)).join(" and ")} to it.`);
       else if (!seen.has(id)) out.add(`${nameOf(id)} crashes in this challenge, so it must stay in use. Send requests to it.`);
     } else if (![...writeDbs].includes(id)) out.add(`${nameOf(id)} slows down in this challenge, so it must stay in use. Send every write to it.`);
