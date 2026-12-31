@@ -6,10 +6,10 @@
 // and it fits the monthly budget.
 
 import type { SimResult } from "../engine/engine";
-import type { Design, DesignNode, Fault, Scenario } from "../engine/types";
+import { targetsOf, type Design, type DesignNode, type Fault, type Scenario } from "../engine/types";
 import { runInBackground } from "../engine/background";
 import type { CanvasLocks } from "../canvas/challenge";
-import { AI_PRESETS, alwaysReaches, COL_GAP, DELIVERY_PRESETS, keepLabel, makeNode, nextFor, pathOf, SCALING_PRESETS, unreachable, withoutAi, withoutDelivery, withoutScaling, type CanvasDesign, type Op, type Preset } from "../canvas/model";
+import { AI_PRESETS, alwaysReaches, COL_GAP, databaseCalls, DELIVERY_PRESETS, keepLabel, makeNode, nextFor, pathOf, SCALING_PRESETS, skipsApp, withoutAi, withoutDelivery, withoutScaling, type CanvasDesign, type Op, type Preset } from "../canvas/model";
 import { summariseCanvas, type CanvasSummary } from "../canvas/run";
 import { RUN_MS, WARMUP_MS } from "../playground/config";
 import { designCost, usd, type DesignCost, type Usage } from "../cost";
@@ -111,6 +111,10 @@ export function missingForProblem(cd: CanvasDesign, p: Problem): string[] {
 // Structure: checks on the drawing itself, before any traffic.
 
 /**
+ * Every request must pass through an app server, where the code runs, except
+ * requests for files, which a CDN or file storage can answer. Databases only
+ * answer: they call nothing.
+ *
  * Every request must always reach a database: an app server or a cache with
  * nowhere to send a write has "stored" it nowhere, and a page that never asks
  * the database shows nothing. Reads, and writes the user waits for, must get
@@ -133,6 +137,10 @@ export function structureProblems(cd: CanvasDesign, p: Problem): string[] {
   const queuesOn = (r: RequestType) => [...passed.get(r.id)!].filter((id) => byId.get(id)?.kind === "queue");
   const noAnswer = (r: RequestType) =>
     `Some ${r.label.toLowerCase()} wait in ${names(queuesOn(r))}. A queue answers before the work is done, so ${r.op === "read" ? "users would get no data back" : "users would hear “done” too early"}. Send them straight on.`;
+  const isApp = (id: string) => byId.get(id)?.kind === "service" && roles[id] !== "db" && !outside.has(id);
+  const used = new Set([...passed.values()].flatMap((s) => [...s]));
+  for (const n of design.nodes) if (used.has(n.id) && isDb(n.id) && targetsOf(n).some((t) => byId.has(t))) out.push(databaseCalls(name(n.id)));
+  for (const r of p.requests) if (!r.files && !alwaysReaches(design, r.id, r.op, isApp)) out.push(skipsApp(r.label.toLowerCase()));
   if (p.ai) {
     // An answer needs both the shop's documents and an LLM, and the user is waiting for it.
     for (const r of p.requests) {
@@ -234,24 +242,57 @@ function filesProblems(cd: CanvasDesign, p: Problem, passed: Map<string, Set<str
 // ---------------------------------------------------------------------------
 // One scenario on the learner's design.
 
-/** The learner's blocks with this role that requests can reach, in name order: "one" picks the first. A spare block nobody uses can't take the failure instead. */
-function targets(cd: CanvasDesign, f: ScenarioFault): string[] {
+/** About how many requests a second reach each block, if every load balancer shares evenly. Blocks no request passes through are left out. */
+function shares(design: Design, p: Problem): Map<string, number> {
+  const byId = new Map(design.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, number>();
+  for (const r of p.requests) {
+    // Every block after all those that send to it, so its own total is known before it is passed on.
+    const order: string[] = [];
+    const seen = new Set<string>();
+    const next = (id: string) => nextFor(design, byId.get(id)!, opOf(r)).filter((t) => byId.has(t));
+    const visit = (id: string) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      next(id).forEach(visit);
+      order.unshift(id);
+    };
+    if (byId.has(r.id)) visit(r.id);
+    const rps = new Map([[r.id, r.rps]]);
+    for (const id of order) {
+      const mine = rps.get(id) ?? 0;
+      const to = next(id);
+      for (const t of to) rps.set(t, (rps.get(t) ?? 0) + (byId.get(id)!.kind === "loadBalancer" ? mine / to.length : mine));
+      out.set(id, (out.get(id) ?? 0) + mine);
+    }
+  }
+  return out;
+}
+
+/**
+ * The learner's blocks with this role that requests really pass through: "one"
+ * picks the busiest, the first by name when several are as busy. A spare
+ * block, or one given only a sliver of the traffic, can't take the failure
+ * instead.
+ */
+function targets(cd: CanvasDesign, p: Problem, f: ScenarioFault): string[] {
   if (f.target === "outside") return f.node && cd.design.nodes.some((n) => n.id === f.node) ? [f.node] : [];
   const roles = cd.roles ?? {};
-  const idle = new Set(unreachable(cd.design));
+  const load = shares(cd.design, p);
+  const busy = (id: string) => Math.round(load.get(id)! * 1000);
   const ids = cd.design.nodes
-    .filter((n) => !idle.has(n.id) && (f.target === "cache" ? n.kind === "cache" : f.target === "largeModel" ? n.kind === "llm" && n.model === "large" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
-    .sort((a, b) => (a.label ?? a.id).localeCompare(b.label ?? b.id, undefined, { numeric: true }))
+    .filter((n) => load.has(n.id) && (f.target === "cache" ? n.kind === "cache" : f.target === "largeModel" ? n.kind === "llm" && n.model === "large" : n.kind === "service" && (roles[n.id] ?? "app") === f.target))
+    .sort((a, b) => busy(b.id) - busy(a.id) || (a.label ?? a.id).localeCompare(b.label ?? b.id, undefined, { numeric: true }))
     .map((n) => n.id);
   return f.which === "one" ? ids.slice(0, 1) : ids;
 }
 
-export function scenarioFor(cd: CanvasDesign, sc: ProblemScenario, seed: number): { design: Design; scenario: Scenario } {
+export function scenarioFor(cd: CanvasDesign, p: Problem, sc: ProblemScenario, seed: number): { design: Design; scenario: Scenario } {
   const nodes = cd.design.nodes.map((n): DesignNode => {
     const t = n.kind === "client" ? sc.traffic?.[n.id] : undefined;
     return t && n.kind === "client" ? { ...n, ...(t.rps !== undefined ? { rps: t.rps } : {}), ...(t.steps ? { steps: t.steps } : {}) } : n;
   });
-  const faults: Fault[] = (sc.faults ?? []).flatMap((f) => targets(cd, f).map((node) => ({ node, kind: f.kind, atMs: f.atMs, untilMs: f.untilMs, ...(f.factor ? { factor: f.factor } : {}) })));
+  const faults: Fault[] = (sc.faults ?? []).flatMap((f) => targets(cd, p, f).map((node) => ({ node, kind: f.kind, atMs: f.atMs, untilMs: f.untilMs, ...(f.factor ? { factor: f.factor } : {}) })));
   return { design: { nodes }, scenario: { durationMs: RUN_MS, seed, warmupMs: WARMUP_MS, bucketMs: 1000, faults } };
 }
 
@@ -386,7 +427,7 @@ export async function runScenario(
 ): Promise<ScenarioResult> {
   const results: SimResult[] = [];
   for (const seed of seeds) {
-    const { design, scenario } = scenarioFor(cd, sc, seed);
+    const { design, scenario } = scenarioFor(cd, p, sc, seed);
     results.push(await run(design, scenario));
   }
   const failedOf = (r: SimResult) => {
@@ -408,7 +449,7 @@ export async function runScenario(
     waitingAtEnd: median(results.map((r) => queues(r).reduce((a, n) => a + (n.series.queue[n.series.queue.length - 1] ?? 0), 0))),
   };
   const delivered = Object.fromEntries((p.outside ?? []).map((o) => [o.id, median(results.map((r) => deliveredShare(r, p, o.id)))]));
-  const ai = p.goals.maxRunCost !== undefined && monthOf(cd, outsideIds(p), plannedRps(scenarioFor(cd, sc, 1).design.nodes), results.map(summariseCanvas));
+  const ai = p.goals.maxRunCost !== undefined && monthOf(cd, outsideIds(p), plannedRps(scenarioFor(cd, p, sc, 1).design.nodes), results.map(summariseCanvas));
   const checks = checkScenario(p, sc, failed, byRequest, queue, cd.design.nodes.some((n) => n.kind === "queue"), ai || undefined, delivered);
   const summary = summariseCanvas(results[0]);
   return { scenario: sc, passed: checks.every((c) => c.ok), checks, failed, byRequest, queue, delivered, summary: { ...summary, errorRate: failed }, ...(ai ? { cost: ai.cost } : {}) };

@@ -740,7 +740,10 @@ export function runSimulation(design: Design, scenario: Scenario): SimResult {
         }
         case "powerOfTwo": {
           const a = pool[Math.floor(this.rng() * pool.length)];
-          const b = pool[Math.floor(this.rng() * pool.length)];
+          if (pool.length === 1) return a;
+          // Two different servers: comparing one with itself would be a plain random pick.
+          const other = Math.floor(this.rng() * (pool.length - 1));
+          const b = pool[other] === a ? pool[pool.length - 1] : pool[other];
           return load(b) < load(a) ? b : a;
         }
       }

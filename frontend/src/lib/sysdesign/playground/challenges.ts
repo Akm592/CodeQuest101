@@ -37,6 +37,8 @@ export interface Challenge {
   solution: PlaygroundConfig;
   /** What the challenge teaches, shown after passing. */
   lesson: string;
+  /** Shown instead after passing with no more app servers than at the start, where the lesson is about adding them. */
+  scaledUp?: string;
 }
 
 type Patch = { [K in keyof PlaygroundConfig]?: Partial<PlaygroundConfig[K]> };
@@ -64,17 +66,18 @@ export const CHALLENGES: Challenge[] = [
   {
     id: "scale-out",
     title: "One server isn't enough",
-    brief: "300 requests a second hit a single app server that handles about 200. Requests pile up and users give up.",
+    brief: "300 requests a second hit a single app server that handles about 130. Requests pile up and users give up.",
     start: scaleOut,
     goals: { p99Ms: 200, maxErrorRate: 0.001, maxServers: 5, maxMonthly: 400 },
     locked: PROBLEM,
     hints: [
       "Look at the app servers' line: how busy are they, and how many requests are waiting?",
-      "One server with 4 workers at 20 ms each handles 4 ÷ 0.02 = 200 requests a second.",
-      "300 requests a second needs at least 2 servers; 3 leaves room so the queue stays short.",
+      "A request holds a worker for about 30 ms: 20 ms of the server's own work, then about 10 ms waiting for the database. One server with 4 workers handles 4 ÷ 0.03 ≈ 130 requests a second.",
+      "Two servers handle about 260 a second, so 300 still overloads them. Three handle about 390, which leaves room so the queue stays short.",
     ],
     solution: withPatch(scaleOut, { app: { servers: 3 } }),
     lesson: "Scaling out: when one machine can't keep up, add copies behind a load balancer. Size for about 70% busy, not 100%, because waiting grows sharply near the limit.",
+    scaledUp: "Scaling up: you made the server bigger instead of adding more. It works here, but costs more than three small servers would, and if that one server fails, everything stops. Adding copies behind a load balancer (scaling out) avoids both.",
   },
   {
     id: "read-heavy",
@@ -130,13 +133,17 @@ export const CHALLENGES: Challenge[] = [
     locked: PROBLEM,
     hints: [
       "Size for the peak, not the average: what does 800 requests a second need?",
-      "Each server handles about 200 a second. At 800, four servers are 100% busy and the queue keeps growing.",
+      "Each server handles about 130 a second, waiting for the database included. At 800, four servers are 100% busy and the queue keeps growing.",
       "Six servers survive but the p99 goes over 200 ms; seven keep it low.",
     ],
     solution: withPatch(spike, { app: { servers: 7 } }),
     lesson: "Capacity planning is about the peak. Autoscaling helps but takes minutes to add machines, so keep headroom for spikes that come faster than that.",
   },
 ];
+
+/** What to say after passing with this many app servers. Both builders use it. */
+export const lessonFor = (ch: Pick<Challenge, "lesson"> & Partial<Pick<Challenge, "scaledUp" | "start">>, appServers: number): string =>
+  ch.scaledUp && ch.start && appServers <= ch.start.app.servers ? ch.scaledUp : ch.lesson;
 
 export const challengeById = (id: string) => CHALLENGES.find((c) => c.id === id);
 

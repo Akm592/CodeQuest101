@@ -373,9 +373,9 @@ describe("what a problem fixes", () => {
 
   it("aims a scenario's failures at the learner's blocks by role, and changes only its traffic", () => {
     const ref = p.reference();
-    const crash = scenarioFor(ref, p.scenarios.find((s) => s.id === "crash")!, 1);
+    const crash = scenarioFor(ref, p, p.scenarios.find((s) => s.id === "crash")!, 1);
     expect(crash.scenario.faults).toEqual([{ node: "app1", kind: "crash", atMs: 10_000, untilMs: 20_000 }]);
-    const spike = scenarioFor(ref, p.scenarios.find((s) => s.id === "spike")!, 1);
+    const spike = scenarioFor(ref, p, p.scenarios.find((s) => s.id === "spike")!, 1);
     expect(spike.design.nodes.find((n) => n.id === "redirects")).toMatchObject({ rps: 2000, steps: [{ atMs: 10_000, rps: 3000 }, { atMs: 15_000, rps: 2000 }] });
     expect(spike.design.nodes.find((n) => n.id === "newLinks")).toMatchObject({ rps: 20 });
   });
@@ -384,7 +384,7 @@ describe("what a problem fixes", () => {
 describe("product catalogue: price changes clear the cache", () => {
   const p = problemById("product-catalogue")!;
   const hitRate = (sc: string) => {
-    const { design, scenario } = scenarioFor(p.reference(), p.scenarios.find((s) => s.id === sc)!, 1);
+    const { design, scenario } = scenarioFor(p.reference(), p, p.scenarios.find((s) => s.id === sc)!, 1);
     const t = runSimulation(design, scenario).nodes.cache1.totals;
     return t.hits / (t.hits + t.misses);
   };
@@ -438,7 +438,7 @@ describe("designs that dodge the problem are refused", () => {
     const p = problemById("tatkal-booking")!;
     const ref = p.reference();
     const spare = { ...ref, design: { nodes: [...ref.design.nodes, { ...appsOf(p, 1, [])[0], id: "spare", label: "A spare" }] }, roles: { ...ref.roles, spare: "app" as const } };
-    expect(scenarioFor(spare, p.scenarios.find((s) => s.id === "rushslow")!, 1).scenario.faults?.map((f) => f.node)).toEqual(["app1"]);
+    expect(scenarioFor(spare, p, p.scenarios.find((s) => s.id === "rushslow")!, 1).scenario.faults?.map((f) => f.node)).toEqual(["app1"]);
   });
 });
 
@@ -446,7 +446,7 @@ describe("the median of the seeds", () => {
   it("ranks a seed where nothing succeeded as the slowest, not the fastest", async () => {
     const p = PROBLEMS[0];
     const sc = p.scenarios[0];
-    const real = await Promise.all(PROBLEM_SEEDS.map((seed) => { const { design, scenario } = scenarioFor(enforceProblem(p.reference(), p), sc, seed); return runSimulation(design, scenario); }));
+    const real = await Promise.all(PROBLEM_SEEDS.map((seed) => { const { design, scenario } = scenarioFor(enforceProblem(p.reference(), p), p, sc, seed); return runSimulation(design, scenario); }));
     // Seed 1 loses every redirect; seeds 2 and 3 succeed with p99s of 40 and 90 ms.
     const runs = real.map((x) => structuredClone(x));
     runs[0].clients.redirects.ok = 0;
@@ -503,7 +503,7 @@ describe("outside services", () => {
 
   it("can be slowed by a scenario by name", () => {
     const sc = p.scenarios.find((s) => s.id === "slowreviews")!;
-    expect(scenarioFor(p.reference(), sc, 1).scenario.faults).toEqual([{ node: "reviews", kind: "slow", atMs: 10_000, untilMs: 20_000, factor: 2 }]);
+    expect(scenarioFor(p.reference(), p, sc, 1).scenario.faults).toEqual([{ node: "reviews", kind: "slow", atMs: 10_000, untilMs: 20_000, factor: 2 }]);
   });
 
   it("must be reached by every request that needs them, through every load balancer target", () => {

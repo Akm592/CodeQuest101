@@ -218,7 +218,7 @@ const urlShortener: Problem = {
     mistakes: [
       "No cache: the database runs out of room at the evening peak and requests time out.",
       "No retries: the crash scenario fails, because requests sent to the dead server before the health check have nowhere else to go.",
-      "Least busy (or best of two) instead of round robin: the crashed server looks idle and attracts traffic. In the simulator, even with a retry, about 6% of requests failed with least busy and about 2% with best of two, against the 1% allowed.",
+      "Least busy (or best of two) instead of round robin: the crashed server looks idle and attracts traffic. In the simulator, even with a retry, about 6% of requests failed with least busy and about 3% with best of two, against the 1% allowed.",
       "Too few app servers: three pass the evening peak but fail the viral spike, and two can't even keep up with the evening peak.",
     ],
     beyond: [

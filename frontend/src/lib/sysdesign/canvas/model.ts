@@ -439,6 +439,10 @@ export function alwaysReaches(design: Design, from: string, op: Op, is: (id: str
   return go(from);
 }
 
+/** Said in challenges and problems alike, where every request must pass through an app server and a database only answers. */
+export const skipsApp = (what: string) => `Some ${what} never pass through an app server, which is where your code runs. Send them to one first.`;
+export const databaseCalls = (name: string) => `${name} is a database: it answers requests, but can't call other blocks. Let an app server make those calls.`;
+
 /** Every block a read (or a write) from this one can pass through, itself included. */
 export function pathOf(design: Design, from: string, op: Op): Set<string> {
   const byId = new Map(design.nodes.map((n) => [n.id, n]));

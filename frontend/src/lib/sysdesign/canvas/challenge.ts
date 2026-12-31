@@ -20,13 +20,13 @@
 //
 // Grading is the guided builder's: the same goals and seeds, the median run.
 
-import { CHALLENGE_SEEDS } from "../playground/challenges";
+import { CHALLENGE_SEEDS, lessonFor } from "../playground/challenges";
 import { appId, FAULT_FROM, FAULT_UNTIL, HEALTH_CHECK_MS, replicaId, RUN_MS, SLOW_DB_FACTOR, toDesign, type PlaygroundConfig } from "../playground/config";
 import { designCost, sizedAs, usd } from "../cost";
 import { costCheck, ms, pct, type GoalCheck } from "../playground/evaluate";
 import { CDN_MS, FILE_MS, leadsTo, llmRate, targetsOf, type DesignNode, type ServiceNode } from "../engine/types";
 import type { AnyChallenge, CanvasGoals } from "./canvasChallenges";
-import { AI_PRESETS, alwaysReaches, autoLayout, DELIVERY_PRESETS, hasFiles, keepLabel, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, validateCanvas, withoutAi, withoutDelivery, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
+import { AI_PRESETS, alwaysReaches, autoLayout, databaseCalls, DELIVERY_PRESETS, hasFiles, keepLabel, machineCount, makeNode, mergeReadWrite, pathOf, SCALING_PRESETS, skipsApp, unreachable, validateCanvas, withoutAi, withoutDelivery, withoutScaling, type BlockFault, type CanvasDesign, type Preset } from "./model";
 import type { CanvasSummary } from "./run";
 
 export { CHALLENGE_SEEDS };
@@ -169,18 +169,41 @@ export function missingForChallenge(cd: CanvasDesign, ch: AnyChallenge): string[
   if (validateCanvas(cd).length) return [];
   const out = new Set<string>();
   const writeDbs = new Set<string>();
+  const nameOf = (id: string) => byId.get(id)!.label ?? id;
+  const isDbServer = (id: string) => byId.get(id)?.kind === "service" && (isDb(id) || sizedAs(byId.get(id)!, cd.roles) === "db");
+  const isApp = (id: string) => byId.get(id)?.kind === "service" && !isDbServer(id);
+  // A database answers queries. Letting it make calls would let it stand in for the app servers.
+  for (const id of seen) if (isDbServer(id) && targetsOf(byId.get(id)!).some((t) => byId.has(t))) out.add(databaseCalls(nameOf(id)));
+  const skips = new Set<"read" | "write">();
   for (const n of cd.design.nodes) {
     if (n.kind !== "client") continue;
     for (const op of ["read", "write"] as const) {
       const share = n.writeShare ?? 0;
       if (op === "write" ? share <= 0 : share >= 1) continue;
+      if (!alwaysReaches(cd.design, n.id, op, isApp)) skips.add(op);
       if (!alwaysReaches(cd.design, n.id, op, isDb)) out.add(`In this challenge every request must reach a database, but some ${op}s never do.`);
       else if ((op === "read" || own) && !alwaysReaches(cd.design, n.id, op, isDb, true)) out.add(`Some ${op}s wait in a queue, which answers before the work is done, so users would not get a real answer. Send them straight on.`);
       if (op === "write") for (const id of pathOf(cd.design, n.id, op)) if (isDb(id)) writeDbs.add(id);
     }
   }
+  if (skips.size) out.add(skipsApp(skips.size > 1 ? "requests" : `${[...skips][0]}s`));
+  // The block that fails must stay in the way of the traffic, or there is nothing to survive.
+  for (const [id, f] of Object.entries(start.faults)) {
+    if (f === "crash") {
+      // Every balancer in front of app servers must send to it too, so it can't be left with a sliver of the traffic.
+      const missing = cd.design.nodes.filter((n) => n.kind === "loadBalancer" && seen.has(n.id) && n.to.some(isApp) && !n.to.includes(id));
+      if (missing.length) out.add(`${nameOf(id)} crashes in this challenge, so it must stay in use. Connect ${missing.map((n) => nameOf(n.id)).join(" and ")} to it.`);
+      else if (!seen.has(id)) out.add(`${nameOf(id)} crashes in this challenge, so it must stay in use. Send requests to it.`);
+    } else if (![...writeDbs].includes(id)) out.add(`${nameOf(id)} slows down in this challenge, so it must stay in use. Send every write to it.`);
+  }
   if (writeDbs.size > 1) out.add(`Writes reach ${[...writeDbs].map((id) => byId.get(id)!.label ?? id).join(" and ")}. Send every write to one database. Extra databases can serve reads.`);
   return [...out];
+}
+
+/** What to say after passing: a design that made its servers bigger instead of adding more did something else than the lesson describes. */
+export function canvasLesson(cd: CanvasDesign, ch: AnyChallenge): string {
+  const idle = new Set(unreachable(cd.design));
+  return lessonFor(ch, cd.design.nodes.filter((n) => !idle.has(n.id) && sizedAs(n, cd.roles) === "app").length);
 }
 
 /** The guided builder's goals, checked against a canvas run. */
