@@ -510,6 +510,12 @@
   "description": "One hidden sentence on a web page can hijack an AI agent. See why prompt injection can't be patched like SQL injection, and how to build agents that survive it."
  },
  {
+  "key": "article:upi-payment-failed-money-debited",
+  "title": "UPI payment failed but money debited? What is really happening",
+  "path": "/articles/upi-payment-failed-money-debited",
+  "description": "Your UPI payment is stuck and the money is gone. See where it went, why the system waits instead of refunding at once, and when the bank must pay you ₹100 a day."
+ },
+ {
   "key": "article:ai-in-cybersecurity-attack-and-defence",
   "title": "AI in cybersecurity: the same weapon on both sides",
   "path": "/articles/ai-in-cybersecurity-attack-and-defence",
