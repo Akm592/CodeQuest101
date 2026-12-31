@@ -285,7 +285,7 @@ describe("every problem keeps its promises", () => {
           if (!o.fails || o.about) {
             const r = await gradeDesign(cd, p, "submit", run);
             if (!o.fails) expect(r.scenarios.filter((x) => !x.passed).map((x) => x.scenario.id)).toEqual([]);
-            if (o.about) expect(Math.abs(Math.max(...r.scenarios.map((x) => x.cost!.total)) / o.about - 1)).toBeLessThan(0.04);
+            if (o.about) expect(Math.abs(Math.max(...r.scenarios.map((x) => x.cost!.total)) / o.about - 1)).toBeLessThan(0.01);
           }
         }, 60_000);
       }

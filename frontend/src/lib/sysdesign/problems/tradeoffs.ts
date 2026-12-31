@@ -105,7 +105,7 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
       { name: "3 app servers and a cache", design: (p) => catalogue(p, 3), fails: "rush", note: "Sized for the sale, not for its busiest minutes, which is when a shop earns the most." },
       chosen("The cheapest one here that survives the rush, at about 80% busy.", "4 app servers and a cache"),
       { name: "5 app servers and a cache", design: (p) => catalogue(p, 5), note: "Also within budget. One server can fail in the rush and the rest still cope." },
-      { name: "No cache: 5 app servers, 5 databases", design: (p) => fleet(p, 5, splitRW("dblb"), [], { dbs: 5 }), fails: "rush", note: "Costs far more and still fails. More machines don't fix doing the same work again and again." },
+      { name: "No cache: 6 app servers, 3 databases", design: (p) => fleet(p, 6, splitRW("dblb"), [], { dbs: 3 }), note: "Works, for over half as much again. There is no cached price to clear, but a read replica can be slightly behind, so an old price can still show for a moment." },
     ],
     tradeoffs: [
       { choice: "Cache the products", gain: "About 69% of views never reach the database.", giveUp: "You must now keep two copies of every price in step.", otherwise: "For a price at checkout, being right matters more than being fast: read the database." },
@@ -172,7 +172,7 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
     ],
     tradeoffs: [
       { choice: "Queue the orders", gain: "No order is lost, and the database is sized for a normal day instead of the opening seconds.", giveUp: "\"Received\" isn't \"done\": an order may take several seconds to show up in the shopper's account.", otherwise: "If the answer must be final at once, such as the last seat on a train, limit how many you let in instead: see Tatkal booking." },
-      { choice: "16 consumers", gain: "Clears the backlog in time and leaves the database room for order checks.", giveUp: "Orders wait longer than they would with more consumers.", otherwise: "If nobody checks orders during the sale, more consumers would clear it sooner." },
+      { choice: "16 consumers", gain: "Clears the backlog in time, and order checks stay fast.", giveUp: "Orders wait longer than they would with more consumers.", otherwise: "If nobody checks orders during the sale, more consumers would clear it sooner." },
       { choice: "Room for 10,000 orders", gain: "Nobody is turned away when the sale opens.", giveUp: "A longer line means a longer wait, and a problem behind it can stay hidden for longer.", otherwise: "If an order is worthless after a minute, a short queue that says no is kinder." },
     ],
   },
@@ -198,7 +198,7 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
     ],
     tradeoffs: [
       { choice: "Turn people away quickly", gain: "Those let in are served in milliseconds, and nobody waits 3 seconds for a failure.", giveUp: "Most people in the rush are told no.", otherwise: "If work can be finished later, as with orders for goods you have plenty of, queue it instead: see Flash-sale orders." },
-      { choice: "Don't buy servers for the rush", gain: "Taking all 10,000 a second would need about 16 booking servers, near $3,800 a month. Three cost $715.", giveUp: "A few bad minutes each morning.", otherwise: "More servers wouldn't create more seats. If more people served did mean more sales, renting servers just for the rush could pay for itself." },
+      { choice: "Don't buy servers for the rush", gain: "Taking all 10,000 a second would need about 16 booking servers, near $3,800 a month, and a faster database too, because this one handles about 8,000. Three servers cost $715.", giveUp: "A few bad minutes each morning.", otherwise: "More servers wouldn't create more seats. If more people served did mean more sales, renting servers just for the rush could pay for itself." },
       { choice: "A limit of 30 waiting", gain: "Waits stay short even on a server that has slowed down.", giveUp: "A small burst on a quiet day may be turned away when a slightly longer wait would have been fine.", otherwise: "Set it from the longest wait you'd accept, multiplied by how many a server finishes each second." },
     ],
   },
@@ -219,8 +219,8 @@ export const TRADEOFFS: Record<string, { options: Option[]; tradeoffs: Tradeoff[
     options: [
       { name: "Small model first, large as backup", design: (p) => chat(p, "c", [cacheOf(p, "c", "Answer cache", "llm1"), llmOf(p, "llm1", "LLM API", "small", "llm2"), llmOf(p, "llm2", "Backup LLM", "large")]), fails: "normal", about: 22_000, note: "By far the cheapest and the fastest. But the large model answers almost nothing, and this shop asked for it on at least half." },
       { name: "Calls split evenly between the models", design: (p) => chat(p, "c", [cacheOf(p, "c", "Answer cache", "mlb"), lbOf("mlb", "Model balancer", ["llm1", "llm2"], "roundRobin"), llmOf(p, "llm1", "LLM API", "large"), llmOf(p, "llm2", "Small LLM", "small")], { retry: { max: 3, baseMs: 50, capMs: 1000, jitter: true } }), about: 73_000, note: "Passes for a little over half the price. The small model writes half of every day's answers, even when the large one is free." },
-      chosen("Pays most for quality: the small model helps only when the large one can't.", "Large model, small backup, a cache", 131_000),
-      { name: "Large model, small backup, no cache", design: (p) => chat(p, "llm1", [llmOf(p, "llm1", "LLM API", "large", "llm2"), llmOf(p, "llm2", "Backup LLM", "small")]), fails: "sale", about: 147_000, note: "Pays the full price to write the same answers again and again, and is slower for it." },
+      chosen("Pays most for quality: the small model helps only when the large one can't.", "Large model, small backup, a cache", 133_000),
+      { name: "Large model, small backup, no cache", design: (p) => chat(p, "llm1", [llmOf(p, "llm1", "LLM API", "large", "llm2"), llmOf(p, "llm2", "Backup LLM", "small")]), fails: "sale", about: 149_000, note: "Pays the full price to write the same answers again and again, and is slower for it." },
     ],
     tradeoffs: [
       { choice: "The large model first", gain: "The best answers for nearly every chat.", giveUp: "Each call costs 20 times as much as on the small model, and takes over twice as long.", otherwise: "If the small model does well on your real questions, use it first and save the large one for hard ones." },
