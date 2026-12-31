@@ -6,7 +6,7 @@
 import type { Policy } from "../cache";
 
 /** Bumped whenever a change to the engine could change a run's numbers. Share links carry it. */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 /** How long one piece of work takes. */
 export type Dist =

@@ -5,7 +5,7 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import * as React from "react";
 
-import { checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canvas/challenge";
+import { canvasLesson, checkCanvasGoals, diagnoseCanvas } from "../../../../lib/sysdesign/canvas/challenge";
 import { hasFiles, hasLlm, machineCount, type CanvasDesign } from "../../../../lib/sysdesign/canvas/model";
 import { llmRate } from "../../../../lib/sysdesign/engine/types";
 import { designCost, usd } from "../../../../lib/sysdesign/cost";
@@ -176,7 +176,7 @@ export const CanvasResult: React.FC<{
               </li>
             ))}
           </ul>
-          {verdict.passed && <p className="text-sm leading-relaxed text-foreground">{challenge.lesson}</p>}
+          {verdict.passed && <p className="text-sm leading-relaxed text-foreground">{canvasLesson(cd, challenge)}</p>}
         </div>
       )}
 

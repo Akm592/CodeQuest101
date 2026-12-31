@@ -11,7 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { POLICY_LABEL, type Policy } from "../../lib/sysdesign/cache";
 import { cancelRuns } from "../../lib/sysdesign/engine/background";
 import type { LbPolicy } from "../../lib/sysdesign/engine/types";
-import { CHALLENGE_SEEDS, CHALLENGES, challengeById, enforceLocks, type Challenge, type Knob } from "../../lib/sysdesign/playground/challenges";
+import { CHALLENGE_SEEDS, CHALLENGES, challengeById, enforceLocks, lessonFor, type Challenge, type Knob } from "../../lib/sysdesign/playground/challenges";
 import {
   DEFAULT_CONFIG,
   FAULT_FROM,
@@ -248,7 +248,7 @@ const Results: React.FC<{ run: PlaygroundRun; c: PlaygroundConfig; challenge?: C
               </li>
             ))}
           </ul>
-          {verdict.passed && challenge && <p className="text-sm leading-relaxed text-foreground">{challenge.lesson}</p>}
+          {verdict.passed && challenge && <p className="text-sm leading-relaxed text-foreground">{lessonFor(challenge, c.app.servers)}</p>}
         </div>
       )}
 
