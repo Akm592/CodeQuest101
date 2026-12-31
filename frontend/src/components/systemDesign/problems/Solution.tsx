@@ -100,6 +100,7 @@ export const Solution: React.FC<{ p: Problem; unlocked: boolean; onLoad: () => v
 
       {unlocked && open && (
         <div id="dp-solution" className="space-y-5 border-t border-ink/[0.08] p-4 sm:p-5">
+          <p className="text-sm leading-relaxed text-muted-foreground">This is one good answer, not the only one. Any design that follows the brief, passes every scenario and fits the budget is accepted.</p>
           <p className="text-sm leading-relaxed text-foreground">{e.approach}</p>
 
           <div className="space-y-2">

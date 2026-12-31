@@ -360,7 +360,7 @@ const signupEmails: Problem = {
     },
     mistakes: [
       "Calling the provider from the app server: every sign-up waits for the email.",
-      "Too few consumers: with 16 the queue fills up at the evening peak, and with 32 it is still clearing the slowdown's backlog when the run ends.",
+      "Too few consumers: with 16 the queue keeps growing at the evening peak, and with 32 it is still clearing the slowdown's backlog when the run ends.",
       "A queue too small for the backlog: once it is full, new emails are turned away and those sign-ups fail.",
     ],
     beyond: [
@@ -645,7 +645,7 @@ const flashSale: Problem = {
       "The shopper needs to hear \"received\", not to have the order written. So app servers put orders on a queue, which answers in about a millisecond, and the queue's consumers write them to the database at a pace it can take. Order checks go straight to the database, which keeps room for them because the consumers never flood it.",
     numbers: [
       ["The database", "16 queries at once ÷ 10 ms each = 1,600 a second. Order checks use about 600 of that. When the sale opens, 2,000 orders a second on top is far more than it has: written directly, 29% of all requests failed in the simulator."],
-      ["Consumers", "Each consumer writes one order at a time, about 100 a second. The database has room for about 1,000 orders a second beside the checks, so around 12 to 16 consumers use that room without taking it all."],
+      ["Consumers", "Each consumer writes one order at a time: 10 ms at the database plus the trip there and back, so about 85 a second. Beside the checks the database has room for about 1,000 orders a second, so it takes about 12 consumers to use it. With 16 the database is full while the backlog lasts, but only a few writes are ever in line, so checks wait a few milliseconds longer at most."],
       ["The backlog", "When the sale opens, 10,000 orders arrive in 5 s while about 1,000 a second are written, so thousands wait in the queue. It needs room for them: the default 1,000 and even 3,000 turned orders away in the simulator; 10,000 is plenty."],
       ["In the simulator", "With 10 consumers or fewer, orders were still waiting at the end of the longer opening; 16 to 24 passed everything; with 32 or more the writes flooded the database and order checks' slowest 1% passed 200 ms."],
     ],
@@ -950,7 +950,7 @@ const supportChatbot: Problem = {
       ["What the limit allows", "200,000 output tokens a minute ÷ 300 tokens an answer ÷ 60 ≈ 11 calls a second. At 3 calls each, that's under 4 chats a second."],
       ["What the sale needs", "8 chats × 3 calls = 24 calls a second, more than twice the limit. With 3 in 10 answered by the cache, about 17 are left: still too many for one model, but within the 22 that two allow."],
       ["What one call costs", "The prompt is 600 tokens plus 3 passages of about 300, so 1,500 in. On the large model that's 1,500 × $2 + 300 × $10, for a million of each = $0.006. On the small one it's $0.0003."],
-      ["The monthly bill", "About 4 chats a second on average is 10.5 million a month, or 31.5 million LLM calls. With a backup but no cache, the simulator put that at about $147,000. Answering repeats from the cache brings it to about $131,000."],
+      ["The monthly bill", "About 4 chats a second on average is 10.5 million a month, or 31.5 million LLM calls. With a backup but no cache, the simulator put that at about $149,000. Answering repeats from the cache brings it to about $133,000."],
     ],
     design: [
       "Customers → a chat app on one small app server. It is free to work on other chats while it waits for the LLM, so one is enough.",
@@ -963,7 +963,7 @@ const supportChatbot: Problem = {
     },
     mistakes: [
       "One LLM API on its own: in the sale it refuses calls, and only about 72% of chats got an answer in the simulator. Four app servers did no better.",
-      "A backup but no cache: nearly every chat is answered, but slowly (17 s on average in a normal hour) and for about $147,000.",
+      "A backup but no cache: nearly every chat is answered, but slowly (17 s on average in a normal hour) and for about $149,000.",
       "A cache but no backup: some runs of the sale lose a few chats, and only about 55% were answered when the large model went down.",
       "A second large model as the backup: it passes both samples, then goes down with the first.",
       "The small model first: quick and cheap, but in the sale only about 1 call in 10 reached the large model.",
@@ -1278,6 +1278,7 @@ const webhooks: Problem = {
       "A queue with room for 1,000: it fills up while Accounts is slow, and then orders fail.",
     ],
     beyond: [
+      "Saving the order and queuing its messages are separate steps. If the server stops between them, a partner never hears about that order. The usual fix is a transactional outbox: see Sign-up emails.",
       "Partners must expect the same message twice, because a reply can get lost. Send an ID with each one, so that they can ignore a repeat.",
       "Messages can arrive out of order after a retry. Send the time of the event too, or let the partner ask you for the latest state.",
       "Sign each message, so that the partner can check it really came from you.",
