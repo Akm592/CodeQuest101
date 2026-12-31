@@ -124,7 +124,7 @@ const RESOURCES: Resource[] = [
   {
     title: "Deadlines for failed payments",
     source: "Reserve Bank of India",
-    url: "https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11693",
+    url: "https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13807&Mode=0",
     kind: "docs",
     note: "The rule behind T+1, T+5 and ₹100 a day.",
   },
