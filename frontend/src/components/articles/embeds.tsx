@@ -1,6 +1,7 @@
 import type { EmbedId } from "../../lib/articles/types";
 import ComplexityMap from "../ml/pnp/ComplexityMap";
 import FactoringRace from "./FactoringRace";
+import LethalTrifecta from "./LethalTrifecta";
 import RsaToy from "./RsaToy";
 import SpeedGap from "./SpeedGap";
 
@@ -10,4 +11,5 @@ export const EMBEDS: Record<EmbedId, React.ReactNode> = {
   factoringRace: <FactoringRace />,
   complexityMap: <ComplexityMap initialStage={4} />,
   speedGap: <SpeedGap />,
+  lethalTrifecta: <LethalTrifecta />,
 };
