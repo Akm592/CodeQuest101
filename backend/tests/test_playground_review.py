@@ -39,7 +39,7 @@ BODY = {
     "challenge": {
         "id": "scale-out",
         "title": "One server isn't enough",
-        "brief": "300 requests a second hit a single app server that handles about 200.",
+        "brief": "300 requests a second hit a single app server that handles about 130.",
         "passed": False,
         "checks": [
             {"label": "p99 latency", "ok": False, "actual": "nothing succeeded", "target": "under 200 ms"},
