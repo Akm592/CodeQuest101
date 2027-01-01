@@ -385,6 +385,13 @@
   "description": "Follow one sentence through a real Transformer layer: embeddings, positional encoding, multi-head attention, Add & Norm and feed-forward. Explore masking, the full encoder–decoder and the 2017 paper's numbers."
  },
  {
+  "key": "kvCache",
+  "title": "KV Cache",
+  "seoTitle": "KV Cache Visualizer: Why LLMs Generate Text Faster",
+  "path": "/visualize/kvCache",
+  "description": "See why LLMs cache keys and values. Write text with the cache on and off, count the work saved, and watch it fill a graphics card."
+ },
+ {
   "key": "mixtureOfExperts",
   "title": "Mixture of Experts",
   "seoTitle": "Mixture of Experts (MoE) Explained: Router, Experts and Load Balancing",

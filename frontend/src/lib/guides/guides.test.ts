@@ -63,6 +63,7 @@ import { buildDocsWalk, SCENARIOS as DOCS_SCENARIOS } from "../sysdesign/googleD
 import { buildVideoWalk, SCENARIOS as VIDEO_SCENARIOS } from "../sysdesign/youtube";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
+import { generate } from "../ml/kvCache";
 import { layerSteps } from "../ml/lora";
 import { routeSteps, WORDS as MOE_WORDS } from "../ml/moe";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
@@ -107,6 +108,8 @@ import {
   transformerGuideStepFor,
   mixtureOfExpertsGuide,
   mixtureOfExpertsGuideStepFor,
+  kvCacheGuide,
+  kvCacheGuideStepFor,
   loraGuide,
   loraGuideStepFor,
   evaluationMetricsGuideStepFor,
@@ -427,6 +430,14 @@ const cases: [string, GuideCase][] = [
       guide: mixtureOfExpertsGuide,
       runs: MOE_WORDS.map((w) => run(routeSteps(w), mixtureOfExpertsGuideStepFor)),
       finalStages: ["mix"],
+    },
+  ],
+  [
+    "KV cache",
+    {
+      guide: kvCacheGuide,
+      runs: [true, false].map((cache) => run(generate(cache), kvCacheGuideStepFor)),
+      finalStages: ["write"],
     },
   ],
   [

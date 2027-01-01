@@ -27,6 +27,7 @@ import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
 import type { DecodeStep } from "../ml/decoding";
+import type { GenStep } from "../ml/kvCache";
 import type { LayerStep as LoraStep } from "../ml/lora";
 import type { RouteStep } from "../ml/moe";
 import type { LayerStep } from "../ml/transformer";
@@ -50,6 +51,7 @@ import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
 import mixtureOfExpertsPy from "./python/mixture_of_experts.py?raw";
+import kvCachePy from "./python/kv_cache.py?raw";
 import loraPy from "./python/lora.py?raw";
 import decodingPy from "./python/decoding.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
@@ -775,6 +777,52 @@ export const mixtureOfExpertsGuide: AlgorithmGuide = {
 };
 
 export const mixtureOfExpertsGuideStepFor = (s: RouteStep) => s.phase;
+
+export const kvCacheGuide: AlgorithmGuide = {
+  title: "KV Cache",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A language model writes one word at a time, and for each word it looks back at everything so far. It does this with a key and a value for every earlier word.",
+    "Those keys and values never change, because a word only ever looks back, never ahead. So instead of making them again for each new word, the model keeps them. That store is the KV cache.",
+    "It trades memory for speed. The answers stay the same, but the cache grows with every word and every user, until it can take up more room than the model itself.",
+  ],
+  whenToUse: [
+    "Almost every language model that writes text, from a laptop to a large service, uses one by default.",
+    "Explaining a slow or expensive service: a long wait for the first word points to reading, and slow streaming points to writing.",
+    "Interview questions: “why cache K and V but not Q?”, “how big is the cache?”, “what are prefill and decode?”, “what does grouped-query attention save?”.",
+  ],
+  stages: [
+    { id: "make", title: "Make keys and values for the new words", detail: "First for the whole prompt at once, then for one word at a time.", pseudo: "k, v = x_new @ Wk, x_new @ Wv" },
+    { id: "keep", title: "Add them to the cache", detail: "They go after the ones already there. Nothing older is touched.", pseudo: "K, V = append(K, k), append(V, v)" },
+    { id: "attend", title: "Look back with the newest query", detail: "Only the newest word asks. Its query is compared with every key, and the values are mixed by the scores.", pseudo: "out = softmax(q @ K.T / sqrt(d)) @ V" },
+    { id: "write", title: "Write the next word", detail: "The result picks the next word, which goes in as the only new one in the next round.", pseudo: "x_new = embed(pick(out))" },
+  ],
+  legend: [
+    { tone: "compare", label: "Made for the first time" },
+    { tone: "swap", label: "Made again, for nothing" },
+    { tone: "current", label: "From the cache" },
+  ],
+  complexity: {
+    time: "O(n·d) attention for each new word, not O(n²·d)",
+    space: "O(layers · n · kv_heads · head_dim) for each user",
+    why: "n is the number of words so far. The newest word still has to look at all of them, so writing slowly gets slower as the text grows, even with a cache.",
+  },
+  pitfalls: [
+    "Queries aren't kept. Only the newest word asks a question, and its query is never needed again.",
+    "Don't expect the speed-up to match the work saved. A graphics card repeats work in parallel, so real gains depend on the model, the card and the length.",
+    "Plan memory for the longest chats, not the average one. One user with a 128,000-word context can need more room than the model.",
+    "The cache belongs to one exact text. Change a word near the start, and everything after it has to be made again.",
+    "It's for writing, not for training, where the whole text is read in one go.",
+  ],
+  tryThis: [
+    "Write the reply with the cache off, then on. Compare the keys made, 26 and 8, and check that attention's result is the same.",
+    "Pick Llama 3.1 8B with 131,072 words kept. One person's cache is bigger than the whole model.",
+    "In the last demo, move the date to the start of the prompt and see everything lost.",
+  ],
+  python: kvCachePy,
+};
+
+export const kvCacheGuideStepFor = (s: GenStep) => s.phase;
 
 export const loraGuide: AlgorithmGuide = {
   title: "Fine-Tuning & LoRA",

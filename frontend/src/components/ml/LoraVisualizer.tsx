@@ -253,7 +253,11 @@ const LoraVisualizer: React.FC = () => {
         <SectionTitle id="lora-memory-title" kicker="QLoRA" title="Fitting it on one graphics card">
           <p>
             LoRA trains very little, but the frozen model still has to be loaded. Since it never changes, QLoRA stores it roughly, in 4 bits for each number instead
-            of 16. The adapter stays precise.
+            of 16. The adapter stays precise. Once the model is in use, it needs room for its{" "}
+            <a href="/visualize/kvCache" className={link}>
+              KV cache
+            </a>{" "}
+            too.
           </p>
         </SectionTitle>
         <Surface variant="card" radius="2xl" className="p-4 sm:p-5">
