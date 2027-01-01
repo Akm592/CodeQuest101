@@ -406,6 +406,13 @@
   "description": "Step through greedy and beam search on a tree of next-word probabilities. See why greedy misses the best sentence, why beams favour short outputs, and how a repetition penalty breaks loops."
  },
  {
+  "key": "lora",
+  "title": "Fine-Tuning & LoRA",
+  "seoTitle": "LoRA Visualizer: Fine-Tuning an LLM with Low-Rank Adaptation",
+  "path": "/visualize/lora",
+  "description": "See how LoRA and QLoRA fine-tune a large model by training two thin matrices. Change the rank, race full fine-tuning and swap adapters in your browser."
+ },
+ {
   "key": "vectorSearch",
   "title": "Vector Search",
   "seoTitle": "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH",

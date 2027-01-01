@@ -27,6 +27,7 @@ import type { NbStep } from "../ml/naiveBayes";
 import type { ForestStep } from "../ml/randomForest";
 import type { SamplingStep } from "../ml/sampling";
 import type { DecodeStep } from "../ml/decoding";
+import type { LayerStep as LoraStep } from "../ml/lora";
 import type { RouteStep } from "../ml/moe";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
@@ -49,6 +50,7 @@ import naiveBayesPy from "./python/naive_bayes.py?raw";
 import randomForestPy from "./python/random_forest.py?raw";
 import samplingPy from "./python/sampling.py?raw";
 import mixtureOfExpertsPy from "./python/mixture_of_experts.py?raw";
+import loraPy from "./python/lora.py?raw";
 import decodingPy from "./python/decoding.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
 import tinyMlpPy from "./python/tiny_mlp.py?raw";
@@ -773,6 +775,53 @@ export const mixtureOfExpertsGuide: AlgorithmGuide = {
 };
 
 export const mixtureOfExpertsGuideStepFor = (s: RouteStep) => s.phase;
+
+export const loraGuide: AlgorithmGuide = {
+  title: "Fine-Tuning & LoRA",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "Fine-tuning takes a finished model and trains it a little more on your own examples. Done the plain way, every number in the model can change. For a large model that takes an enormous amount of memory, and leaves you with a second full copy.",
+    "LoRA freezes the model. Next to a big matrix W it adds two thin ones, B and A, and trains only those. Their product B × A has the same shape as W, so it can nudge every number in W while storing very few of its own.",
+    "It works because the change a new task needs is often simple, even when the model is huge. And since W never changes, you can remove the adapter to get the old model back, or swap in another one.",
+  ],
+  whenToUse: [
+    "Teaching a language model a style, a format or a narrow job, when a better prompt isn't enough.",
+    "Serving many customers or jobs from one large model, each with its own small adapter. Image models such as Stable Diffusion use LoRA for styles in the same way.",
+    "Interview questions: “why does B start at zero?”, “what does the rank control?”, “does LoRA slow the model down?”, “LoRA or RAG?”.",
+  ],
+  stages: [
+    { id: "frozen", title: "Run the frozen matrix", detail: "The input goes through W as it always did. W is only read, so it needs no gradients.", pseudo: "base = W @ x" },
+    { id: "down", title: "Squeeze with A", detail: "A turns the wide input into just r numbers, where r is the rank.", pseudo: "small = A @ x" },
+    { id: "up", title: "Spread with B", detail: "B turns those r numbers back into a full-width correction.", pseudo: "change = B @ small" },
+    { id: "add", title: "Scale and add", detail: "Add the correction to W's answer. Training sends its updates only to A and B.", pseudo: "out = base + (alpha / r) * change" },
+  ],
+  legend: [
+    { tone: "idle", label: "Frozen" },
+    { tone: "visited", label: "A: squeezes the input" },
+    { tone: "current", label: "B: spreads it back out" },
+    { tone: "found", label: "Output" },
+  ],
+  complexity: {
+    time: "O(r·(d_in + d_out)) extra for each input",
+    space: "O(r·(d_in + d_out)) to train, not O(d_in·d_out)",
+    why: "B and A each have one side of length r. Once they are merged into W, the extra time is gone as well.",
+  },
+  pitfalls: [
+    "LoRA cuts what you train, not what you load. The whole frozen model still has to fit in memory, which is the problem QLoRA tackles.",
+    "Don't start both B and A at zero. Each one's gradient is multiplied by the other, so neither would ever move.",
+    "Adapting only the attention layers often does worse than adapting all of them. Later studies recommend every layer.",
+    "An adapter belongs to the exact model it was trained on. Plugged into another one, it means nothing.",
+    "It isn't a good way to add facts that change. Use RAG for those.",
+  ],
+  tryThis: [
+    "Fine-tune both at rank 1, then at rank 4. See how close LoRA gets to full fine-tuning each time.",
+    "Plug in the new task's adapter, then choose None. The old score comes back exactly.",
+    "Rebuild the change from 1, 2 and 3 patterns, and find where more patterns stop helping.",
+  ],
+  python: loraPy,
+};
+
+export const loraGuideStepFor = (s: LoraStep) => s.phase;
 
 export const embeddingsGuide: AlgorithmGuide = {
   title: "Embeddings",
