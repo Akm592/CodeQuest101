@@ -72,7 +72,7 @@ const PAPERS: { title: string; authors: string; where: string; url: string; note
     authors: "Kwon and others",
     where: "arXiv:2309.06180, 2023",
     url: "https://arxiv.org/abs/2309.06180",
-    note: "The vLLM paper. Older systems reserved room for the longest possible reply, so only 20 to 38% of the cache memory held real data. Splitting the cache into small blocks fixed that, and served 2 to 4 times more requests.",
+    note: "The vLLM paper. Older systems reserved room for the longest possible reply, so only 20 to 38% of the cache memory held real data. Splitting the cache into small blocks fixed that, and served 2 to 4 times more requests without making anyone wait longer.",
   },
   {
     title: "Efficient Streaming Language Models with Attention Sinks",
@@ -95,7 +95,7 @@ const RESOURCES: Resource[] = [
     title: "Understanding and Coding the KV Cache in LLMs from Scratch",
     source: "Sebastian Raschka",
     url: "https://magazine.sebastianraschka.com/p/coding-the-kv-cache-in-llms",
-    kind: "book",
+    kind: "article",
     note: "Adds a cache to a small GPT in Python, one change at a time. The best next step if you want to build one.",
   },
   {

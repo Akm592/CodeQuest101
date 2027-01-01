@@ -1,13 +1,13 @@
 // "Learn more": hand-picked external links at the end of an ML page.
 // Every link was opened and checked when it was added.
 
-import { BookOpen, Code, ExternalLink, FileText, GraduationCap, Play } from "lucide-react";
+import { BookOpen, Code, ExternalLink, FileText, GraduationCap, Newspaper, Play } from "lucide-react";
 import * as React from "react";
 
 import { Surface } from "../ui/surface";
 import { SectionTitle } from "./mathBlocks";
 
-export type ResourceKind = "course" | "video" | "book" | "paper" | "docs";
+export type ResourceKind = "course" | "video" | "book" | "article" | "paper" | "docs";
 
 export interface Resource {
   title: string;
@@ -23,6 +23,7 @@ const KIND: Record<ResourceKind, { label: string; Icon: React.ComponentType<{ cl
   course: { label: "Course", Icon: GraduationCap },
   video: { label: "Video", Icon: Play },
   book: { label: "Book", Icon: BookOpen },
+  article: { label: "Article", Icon: Newspaper },
   paper: { label: "Paper", Icon: FileText },
   docs: { label: "Docs", Icon: Code },
 };
