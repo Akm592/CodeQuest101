@@ -5,6 +5,7 @@ import type { Article } from "./types";
 export const upiMoneyDebited: Article = {
   slug: "upi-payment-failed-money-debited",
   title: "UPI payment failed but money debited? What is really happening",
+  seoTitle: "UPI Payment Failed but Money Debited? Here's Why",
   description:
     "Your UPI payment is stuck and the money is gone. See where it went, why the system waits instead of refunding at once, and when the bank must pay you ₹100 a day.",
   published: "2026-12-31",

@@ -1,8 +1,9 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { allVisualizations } from "../../components/homepage/catalog";
 import { publicPages } from "../seo";
-import { ARTICLES, articlePath } from "./index";
+import { ARTICLES, articlePath, articlesAbout } from "./index";
 
 describe("articles", () => {
   it("have unique, URL-safe slugs and dates", () => {
@@ -32,6 +33,23 @@ describe("articles", () => {
         expect(visualizers.has(href) || href.startsWith("/articles/"), `${a.slug} links ${href}`).toBe(true);
       }
     }
+  });
+
+  it("fit in a search result and say when they changed", () => {
+    for (const a of ARTICLES) {
+      expect(`${a.seoTitle ?? a.title} | CodeQuest101`.length, a.slug).toBeLessThanOrEqual(65);
+      if (a.updated) expect(a.updated > a.published, a.slug).toBe(true);
+    }
+  });
+
+  it("are linked from the visualizers they build on", () => {
+    expect(articlesAbout("upi").map((a) => a.slug)).toContain("upi-payment-failed-money-debited");
+    expect(articlesAbout("pVsNp").map((a) => a.slug)).toContain("is-rsa-built-on-an-np-hard-problem");
+    expect(articlesAbout("binarySearch")).toEqual([]);
+  });
+
+  it("have a picture for shared links", () => {
+    for (const a of ARTICLES) expect(existsSync(new URL(`../../../public/og/${a.slug}.png`, import.meta.url)), a.slug).toBe(true);
   });
 
   it("are all listed as public pages for SEO", () => {

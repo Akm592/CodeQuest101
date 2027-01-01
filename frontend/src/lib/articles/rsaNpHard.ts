@@ -5,9 +5,11 @@ import type { Article } from "./types";
 export const rsaNpHard: Article = {
   slug: "is-rsa-built-on-an-np-hard-problem",
   title: "Is RSA built on an NP-hard problem? Not quite",
+  seoTitle: "Is RSA NP-Hard or NP-Complete? No, and Here's Why",
   description:
     "RSA's security rests on factoring, which isn't known to be NP-hard. Build a toy RSA, watch factoring explode, and see what P = NP would and wouldn't change.",
   published: "2026-12-05",
+  updated: "2027-01-01",
   readMinutes: 6,
   tags: ["Cryptography", "Complexity"],
   related: [{ label: "P vs NP visualizer", to: "/visualize/pVsNp" }],

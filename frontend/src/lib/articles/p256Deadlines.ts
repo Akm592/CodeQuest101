@@ -5,6 +5,7 @@ import type { Article } from "./types";
 export const p256Deadlines: Article = {
   slug: "is-p256-broken-2027-encryption-deadlines",
   title: "Is P-256 broken? What the 2027 encryption deadlines mean for your website",
+  seoTitle: "Is P-256 Broken? 2027 Deadlines for Your Website",
   description:
     "Major browsers plan to stop trusting P-256 certificate authorities on 15 March 2027. Check whether your website is affected, and see what comes next.",
   published: "2027-01-01",

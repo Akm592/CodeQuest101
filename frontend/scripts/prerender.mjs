@@ -35,6 +35,8 @@ for (const page of publicPages.filter((page) => page.article)) {
   assert(articleIndex.includes(`href="${page.path}"`), `Articles index missing ${page.path}`);
   const body = await readFile(`dist${page.path}.html`, 'utf8');
   assert(body.includes('article:published_time'), `${page.path}: missing article metadata`);
+  const data = JSON.parse(body.match(/<script[^>]*application\/ld\+json[^>]*>(.*?)<\/script>/s)?.[1] ?? 'null');
+  assert.equal(data?.headline, page.article.headline, `${page.path}: missing or wrong structured data`);
 }
 
 for (const root of ['/visualize/advancedRag', '/visualize/aiAgents']) {
@@ -46,7 +48,7 @@ for (const root of ['/visualize/advancedRag', '/visualize/aiAgents']) {
 
 await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${publicPages.map((page) => `  <url><loc>${SITE_URL}${page.path}</loc></url>`).join('\n')}
+${publicPages.map((page) => `  <url><loc>${SITE_URL}${page.path}</loc>${page.article ? `<lastmod>${page.article.updated ?? page.article.published}</lastmod>` : ''}</url>`).join('\n')}
 </urlset>
 `);
 await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
