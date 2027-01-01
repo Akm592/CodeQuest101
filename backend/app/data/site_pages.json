@@ -504,6 +504,12 @@
   "description": "Practice system design like coding problems. Read a brief, design the system from an empty canvas, and submit it to a simulator that tests it against traffic spikes and failures within a budget."
  },
  {
+  "key": "article:is-p256-broken-2027-encryption-deadlines",
+  "title": "Is P-256 broken? What the 2027 encryption deadlines mean for your website",
+  "path": "/articles/is-p256-broken-2027-encryption-deadlines",
+  "description": "Major browsers plan to stop trusting P-256 certificate authorities on 15 March 2027. Check whether your website is affected, and see what comes next."
+ },
+ {
   "key": "article:why-prompt-injection-cannot-be-fixed",
   "title": "Why can't anyone fix prompt injection?",
   "path": "/articles/why-prompt-injection-cannot-be-fixed",
