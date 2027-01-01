@@ -510,6 +510,12 @@
   "description": "Major browsers plan to stop trusting P-256 certificate authorities on 15 March 2027. Check whether your website is affected, and see what comes next."
  },
  {
+  "key": "article:is-travelling-salesman-np-hard-or-np-complete",
+  "title": "Is the Travelling Salesman Problem NP-hard or NP-complete?",
+  "path": "/articles/is-travelling-salesman-np-hard-or-np-complete",
+  "description": "Finding the shortest route is NP-hard. Asking if a route fits a budget is NP-complete. See why the traveling salesman problem has two answers, with live demos."
+ },
+ {
   "key": "article:why-prompt-injection-cannot-be-fixed",
   "title": "Why can't anyone fix prompt injection?",
   "path": "/articles/why-prompt-injection-cannot-be-fixed",

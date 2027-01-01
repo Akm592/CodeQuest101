@@ -46,7 +46,7 @@ const VISUALIZERS = [
   'gradientDescent', 'linearRegression', 'logisticRegression', 'overfitting', 'knn', 'pca', 'svm', 'kMeans', 'clustering', 'cnn', 'attention', 'sampling', 'decoding', 'decisionTree', 'naiveBayes', 'randomForest', 'gradientBoosting', 'evaluationMetrics', 'pVsNp', 'tokenization', 'embeddings', 'vectorSearch', 'transformer', 'mixtureOfExperts', 'mcp', 'rag', 'caching', 'loadBalancing', 'consistentHashing', 'playground', 'designProblems', 'upi', 'whatsapp', 'youtube', 'googleDocs',
 ];
 
-const PAGES = ['/', '/chat', '/login', '/about', '/learn/interview-patterns', '/articles', '/articles/is-rsa-built-on-an-np-hard-problem', '/articles/ai-in-cybersecurity-attack-and-defence', '/articles/why-prompt-injection-cannot-be-fixed', '/articles/upi-payment-failed-money-debited', '/articles/is-p256-broken-2027-encryption-deadlines', '/no-such-page',
+const PAGES = ['/', '/chat', '/login', '/about', '/learn/interview-patterns', '/articles', '/articles/is-rsa-built-on-an-np-hard-problem', '/articles/ai-in-cybersecurity-attack-and-defence', '/articles/why-prompt-injection-cannot-be-fixed', '/articles/upi-payment-failed-money-debited', '/articles/is-p256-broken-2027-encryption-deadlines', '/articles/is-travelling-salesman-np-hard-or-np-complete', '/no-such-page',
   ...VISUALIZERS.map((v) => `/visualize/${v}`)];
 
 const failures = [];
