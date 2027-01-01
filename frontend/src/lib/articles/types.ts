@@ -9,10 +9,14 @@ export interface ArticleMeta {
   /** URL part: /articles/<slug>. Lowercase letters, digits and hyphens. */
   slug: string;
   title: string;
+  /** Shorter title for search results, in the words people search for. Defaults to `title`. */
+  seoTitle?: string;
   /** One or two sentences, used for the list and the search-result snippet. */
   description: string;
   /** ISO date, YYYY-MM-DD. */
   published: string;
+  /** ISO date of the last change to the content, if it has changed. */
+  updated?: string;
   readMinutes: number;
   tags: string[];
   /** Visualizer pages worth opening next. */

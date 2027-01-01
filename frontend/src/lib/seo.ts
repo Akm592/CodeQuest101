@@ -11,9 +11,13 @@ export interface SeoPage {
   title: string;
   description: string;
   index: boolean;
-  /** Set for articles, so social cards say "article" and carry the date. */
-  article?: { published: string };
+  /** Picture for shared links, 1200x630, made by scripts/og-images.mjs. */
+  image?: string;
+  /** Set for articles: the dates and headline that search engines and social cards read. */
+  article?: { headline: string; published: string; updated?: string; tags: string[] };
 }
+
+export const DEFAULT_IMAGE = "/og/default.png";
 
 export const publicPages: SeoPage[] = [
   {
@@ -48,10 +52,11 @@ export const publicPages: SeoPage[] = [
   },
   ...ARTICLES.map((article) => ({
     path: articlePath(article.slug),
-    title: `${article.title} | CodeQuest101`,
+    title: `${article.seoTitle ?? article.title} | CodeQuest101`,
     description: article.description,
     index: true,
-    article: { published: article.published },
+    image: `/og/${article.slug}.png`,
+    article: { headline: article.title, published: article.published, updated: article.updated, tags: article.tags },
   })),
   ...allVisualizations.map((viz) => ({
     path: `/visualize/${viz.key}`,
@@ -90,4 +95,25 @@ export function getSeoPage(pathname: string): SeoPage {
     description: "This page could not be found. Browse CodeQuest101's interactive algorithm and data structure visualizers.",
     index: false,
   };
+}
+
+/** Google's Article markup (https://developers.google.com/search/docs/appearance/structured-data/article). */
+export function articleJsonLd(page: SeoPage): string | null {
+  if (!page.article) return null;
+  const { headline, published, updated } = page.article;
+  const site = { "@type": "Organization", name: "CodeQuest101", url: SITE_URL };
+  // The dates are days in India, where the site is run.
+  const day = (iso: string) => `${iso}T00:00:00+05:30`;
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline,
+    description: page.description,
+    image: [`${SITE_URL}${page.image ?? DEFAULT_IMAGE}`],
+    datePublished: day(published),
+    dateModified: day(updated ?? published),
+    author: { ...site, url: `${SITE_URL}/about` },
+    publisher: site,
+    mainEntityOfPage: `${SITE_URL}${page.path}`,
+  }).replace(/</g, "\\u003c");
 }

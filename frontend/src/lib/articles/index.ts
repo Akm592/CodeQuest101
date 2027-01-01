@@ -13,5 +13,8 @@ export const ARTICLES: Article[] = [rsaNpHard, aiCybersecurity, promptInjection,
 export const articlePath = (slug: string) => `/articles/${slug}`;
 export const findArticle = (slug: string | undefined) => ARTICLES.find((a) => a.slug === slug);
 
+/** Articles that list this visualizer as worth opening next. */
+export const articlesAbout = (vizKey: string) => ARTICLES.filter((a) => a.related.some((r) => r.to === `/visualize/${vizKey}`));
+
 export const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

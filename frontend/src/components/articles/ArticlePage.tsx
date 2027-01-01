@@ -35,6 +35,7 @@ export default function ArticlePage() {
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-5xl">{article.title}</h1>
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> <time dateTime={article.published}>{formatDate(article.published)}</time></span>
+              {article.updated && <span>Updated <time dateTime={article.updated}>{formatDate(article.updated)}</time></span>}
               <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> {article.readMinutes} min read</span>
             </p>
           </header>

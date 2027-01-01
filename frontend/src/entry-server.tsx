@@ -23,5 +23,5 @@ export async function render(path: string, includeApp = true): Promise<{ html: s
   if (failed) throw failure;
   const html = await new Response(stream).text();
   const helmet = context.helmet!;
-  return { html, head: helmet.title.toString() + helmet.meta.toString() + helmet.link.toString() };
+  return { html, head: helmet.title.toString() + helmet.meta.toString() + helmet.link.toString() + helmet.script.toString() };
 }
