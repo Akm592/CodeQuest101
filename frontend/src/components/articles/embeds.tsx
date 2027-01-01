@@ -10,6 +10,8 @@ import LethalTrifecta from "./LethalTrifecta";
 import OneRupeeCheck from "./OneRupeeCheck";
 import RsaToy from "./RsaToy";
 import SpeedGap from "./SpeedGap";
+import TspBudgetSearch from "./TspBudgetSearch";
+import TspTwoClaims from "./TspTwoClaims";
 import UpiBreakIt from "./UpiBreakIt";
 
 /** Interactive pieces an article can place between paragraphs. */
@@ -23,6 +25,8 @@ export const EMBEDS: Record<EmbedId, React.ReactNode> = {
   certChainCheck: <CertChainCheck />,
   cryptoTimeline: <CryptoTimeline />,
   latticeToy: <LatticeToy />,
+  tspTwoClaims: <TspTwoClaims />,
+  tspBudgetSearch: <TspBudgetSearch />,
   blastRadius: <BlastRadius />,
   oneRupeeCheck: <OneRupeeCheck />,
   upiRetryStorm: (

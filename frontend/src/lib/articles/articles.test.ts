@@ -45,7 +45,7 @@ describe("articles", () => {
   it("are linked from the visualizers they build on", () => {
     expect(articlesAbout("upi").map((a) => a.slug)).toContain("upi-payment-failed-money-debited");
     expect(articlesAbout("pVsNp").map((a) => a.slug)).toContain("is-rsa-built-on-an-np-hard-problem");
-    expect(articlesAbout("binarySearch")).toEqual([]);
+    expect(articlesAbout("stack")).toEqual([]);
   });
 
   it("have a picture for shared links", () => {

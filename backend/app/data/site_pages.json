@@ -516,6 +516,12 @@
   "description": "How ₹5.22 crore left Bank of India accounts, what happened at other Indian banks in December 2026, and what the evidence really says about the role of AI."
  },
  {
+  "key": "article:is-travelling-salesman-np-hard-or-np-complete",
+  "title": "Is the Travelling Salesman Problem NP-hard or NP-complete?",
+  "path": "/articles/is-travelling-salesman-np-hard-or-np-complete",
+  "description": "Finding the shortest route is NP-hard. Asking if a route fits a budget is NP-complete. See why the traveling salesman problem has two answers, with live demos."
+ },
+ {
   "key": "article:why-prompt-injection-cannot-be-fixed",
   "title": "Why can't anyone fix prompt injection?",
   "path": "/articles/why-prompt-injection-cannot-be-fixed",
