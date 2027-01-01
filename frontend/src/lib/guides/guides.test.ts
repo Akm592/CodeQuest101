@@ -63,6 +63,7 @@ import { buildDocsWalk, SCENARIOS as DOCS_SCENARIOS } from "../sysdesign/googleD
 import { buildVideoWalk, SCENARIOS as VIDEO_SCENARIOS } from "../sysdesign/youtube";
 import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
+import { layerSteps } from "../ml/lora";
 import { routeSteps, WORDS as MOE_WORDS } from "../ml/moe";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
 import { ragGuide, ragGuideStepFor } from "./ragGuide";
@@ -106,6 +107,8 @@ import {
   transformerGuideStepFor,
   mixtureOfExpertsGuide,
   mixtureOfExpertsGuideStepFor,
+  loraGuide,
+  loraGuideStepFor,
   evaluationMetricsGuideStepFor,
   naiveBayesGuide,
   naiveBayesGuideStepFor,
@@ -424,6 +427,14 @@ const cases: [string, GuideCase][] = [
       guide: mixtureOfExpertsGuide,
       runs: MOE_WORDS.map((w) => run(routeSteps(w), mixtureOfExpertsGuideStepFor)),
       finalStages: ["mix"],
+    },
+  ],
+  [
+    "fine-tuning and LoRA",
+    {
+      guide: loraGuide,
+      runs: [run(layerSteps(), loraGuideStepFor)],
+      finalStages: ["add"],
     },
   ],
   [

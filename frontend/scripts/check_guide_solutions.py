@@ -877,6 +877,44 @@ check("balance loss: 1 when even, near the number of experts when one gets it al
 places, skipped = moe.send_to_experts([0] * 9 + [1] * 4 + [2] * 2 + [3], 4, factor=2)
 check("9 words for 8 places: 1 skips", [len(p) for p in places] == [8, 4, 2, 1] and skipped == [8])
 
+print("\nLoRA")
+lora = load("lora")
+lora_rng = random.Random(7)   # its own stream, so the checks below keep theirs
+w = [[lora_rng.gauss(0, 1) for _ in range(6)] for _ in range(5)]
+frozen = [row[:] for row in w]
+x = [lora_rng.gauss(0, 1) for _ in range(6)]
+plain = [sum(a * b for a, b in zip(row, x)) for row in w]
+adapted = lora.LoRALayer(w, r=2, alpha=4, seed=3)
+same = lambda p, q, tol=1e-9: all(abs(a - b) < tol for a, b in zip(p, q))
+check("before training, the layer answers exactly like W", same(adapted.forward(x), plain))
+goal = [v + 0.5 for v in plain]
+# The gradient used for B matches a finite-difference slope of the loss.
+loss = lambda layer: sum((o - t) ** 2 for o, t in zip(layer.forward(x), goal)) / 2
+probe = lora.LoRALayer(w, r=2, alpha=4, seed=3)
+probe.b = [[lora_rng.gauss(0, 0.3) for _ in range(2)] for _ in range(5)]
+probe.a = [[lora_rng.gauss(0, 0.3) for _ in range(6)] for _ in range(2)]
+slopes = []
+for part in (probe.b, probe.a):
+    for row in part:
+        for k in range(len(row)):
+            keep, eps = row[k], 1e-5
+            row[k] = keep + eps
+            up = loss(probe)
+            row[k] = keep - eps
+            down = loss(probe)
+            row[k] = keep
+            slopes.append((up - down) / (2 * eps))
+before = [v for part in (probe.b, probe.a) for row in part for v in row]
+probe.train_step(x, goal, lr=1e-3)
+after = [v for part in (probe.b, probe.a) for row in part for v in row]
+check("a training step moves B and A against the true gradient", same([(p - q) / 1e-3 for p, q in zip(before, after)], slopes, 1e-6))
+for _ in range(500):
+    adapted.train_step(x, goal, lr=0.02)
+check("training reaches the goal", same(adapted.forward(x), goal, 1e-4))
+check("W is never changed", w == frozen)
+check("merging gives the same answers", same([sum(a * b for a, b in zip(row, x)) for row in adapted.merged()], adapted.forward(x)))
+check("rank 8 on a 4096-wide matrix trains 65,536 numbers", lora.trained_numbers(4096, 4096, 8) == 65536)
+
 print("\ntransformer layer")
 tfm = load("transformer_layer")
 d, nh, dff = 8, 2, 16
