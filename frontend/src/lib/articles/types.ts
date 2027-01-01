@@ -1,7 +1,7 @@
 // An article is metadata plus a list of blocks: prose in Markdown, or an
 // embedded interactive piece chosen by id (see components/articles/embeds.tsx).
 
-export type EmbedId = "rsaToy" | "factoringRace" | "complexityMap" | "speedGap" | "lethalTrifecta" | "upiBreakIt" | "upiRetryStorm" | "certChainCheck" | "cryptoTimeline" | "latticeToy";
+export type EmbedId = "rsaToy" | "factoringRace" | "complexityMap" | "speedGap" | "lethalTrifecta" | "upiBreakIt" | "upiRetryStorm" | "certChainCheck" | "cryptoTimeline" | "latticeToy" | "blastRadius" | "oneRupeeCheck";
 
 export type ArticleBlock = { type: "md"; text: string } | { type: "embed"; id: EmbedId };
 

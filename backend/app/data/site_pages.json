@@ -510,6 +510,12 @@
   "description": "Major browsers plan to stop trusting P-256 certificate authorities on 15 March 2027. Check whether your website is affected, and see what comes next."
  },
  {
+  "key": "article:indian-bank-cyber-attacks-december-2026",
+  "title": "Bank of India cyber attack: was AI behind December's banking incidents?",
+  "path": "/articles/indian-bank-cyber-attacks-december-2026",
+  "description": "How ₹5.22 crore left Bank of India accounts, what happened at other Indian banks in December 2026, and what the evidence really says about the role of AI."
+ },
+ {
   "key": "article:why-prompt-injection-cannot-be-fixed",
   "title": "Why can't anyone fix prompt injection?",
   "path": "/articles/why-prompt-injection-cannot-be-fixed",
