@@ -101,6 +101,7 @@ const YoutubeVisualizer = lazy(() => import("./components/systemDesign/YoutubeVi
 const PlaygroundVisualizer = lazy(() => import("./components/systemDesign/PlaygroundVisualizer"));
 const DesignProblemsVisualizer = lazy(() => import("./components/systemDesign/DesignProblemsVisualizer"));
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
+const KvCacheVisualizer = lazy(() => import("./components/ml/KvCacheVisualizer"));
 const LoraVisualizer = lazy(() => import("./components/ml/LoraVisualizer"));
 const MixtureOfExpertsVisualizer = lazy(() => import("./components/ml/MixtureOfExpertsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
@@ -176,6 +177,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   tokenization: { kind: "page", title: "Tokenization", Component: TokenizationVisualizer },
   embeddings: { kind: "page", title: "Embeddings", Component: EmbeddingsVisualizer },
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },
+  kvCache: { kind: "page", title: "KV Cache", Component: KvCacheVisualizer },
   lora: { kind: "page", title: "Fine-Tuning & LoRA", Component: LoraVisualizer },
   mixtureOfExperts: { kind: "page", title: "Mixture of Experts", Component: MixtureOfExpertsVisualizer },
   mcp: { kind: "page", title: "MCP: Model Context Protocol", Component: McpVisualizer },

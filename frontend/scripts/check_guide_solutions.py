@@ -877,6 +877,26 @@ check("balance loss: 1 when even, near the number of experts when one gets it al
 places, skipped = moe.send_to_experts([0] * 9 + [1] * 4 + [2] * 2 + [3], 4, factor=2)
 check("9 words for 8 places: 1 skips", [len(p) for p in places] == [8, 4, 2, 1] and skipped == [8])
 
+print("\nKV cache")
+kv = load("kv_cache")
+kv_rng = random.Random(11)   # its own stream, so the checks below keep theirs
+ok_same = ok_count = True
+for _ in range(50):
+    d, n, p = kv_rng.randint(1, 5), kv_rng.randint(2, 9), 0
+    p = kv_rng.randint(1, n - 1)
+    mat = lambda r, c: [[kv_rng.gauss(0, 1) for _ in range(c)] for _ in range(r)]
+    text, mats = mat(n, d), (mat(d, 4), mat(d, 4), mat(d, 3))
+    layer = kv.CachedAttention(*mats)
+    layer.step(text[:p])
+    for i in range(p, n):
+        got = layer.step([text[i]])
+        want = kv.without_cache(text[:i + 1], *mats)
+        ok_same &= all(abs(a - b) < 1e-9 for a, b in zip(got, want))
+    ok_count &= len(layer.keys) == len(layer.values) == n
+check("every word's result is the same with and without the cache (50 random texts)", ok_same)
+check("each word's key and value are made exactly once", ok_count)
+check("OPT-13B needs 800 KB for each token, as in the vLLM paper", kv.cache_bytes(1, 40, 40, 128) == 800 * 1024)
+
 print("\nLoRA")
 lora = load("lora")
 lora_rng = random.Random(7)   # its own stream, so the checks below keep theirs
