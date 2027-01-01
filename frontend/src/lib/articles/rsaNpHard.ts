@@ -69,6 +69,8 @@ If a **one-way function** exists (easy to compute, hard to undo on average), the
 
 Because of Shor's algorithm, standards bodies are moving to cryptography built on other problems. In August 2024 NIST finalised its first three post-quantum standards: **FIPS 203** (ML-KEM, key exchange, derived from CRYSTALS-Kyber), **FIPS 204** (ML-DSA, signatures) and **FIPS 205** (SLH-DSA, hash-based signatures). ML-KEM is built on lattices, not on factoring.
 
+**Update, January 2027:** on 30 December 2026 NIST published faster dates. RSA (2048 bits and up) becomes deprecated after 2028 and is planned to be disallowed for new signatures and keys after 2032. Small elliptic curves such as P-256 go even sooner. See [what the 2027 encryption deadlines mean for your website](/articles/is-p256-broken-2027-encryption-deadlines).
+
 ## In short
 
 - RSA's security rests on factoring being hard, **not on a proven NP-hard problem**.
@@ -82,7 +84,8 @@ Because of Shor's algorithm, standards bodies are moving to cryptography built o
 - Wikipedia, [Integer factorization](https://en.wikipedia.org/wiki/Integer_factorization) and [Co-NP](https://en.wikipedia.org/wiki/Co-NP): factoring in NP ∩ coNP, and what NP-completeness would imply
 - Wikipedia, [One-way function](https://en.wikipedia.org/wiki/One-way_function): one-way functions imply P ≠ NP, and the converse is open
 - Peter Shor, [Polynomial-Time Algorithms for Prime Factorization and Discrete Logarithms on a Quantum Computer](https://arxiv.org/abs/quant-ph/9508027)
-- NIST, [First 3 finalized post-quantum encryption standards](https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards) (August 2024)`,
+- NIST, [First 3 finalized post-quantum encryption standards](https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards) (August 2024)
+- NIST, [Cryptographic algorithm transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines) (30 December 2026)`,
     },
   ],
 };

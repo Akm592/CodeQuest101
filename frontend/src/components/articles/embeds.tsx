@@ -1,7 +1,10 @@
 import type { EmbedId } from "../../lib/articles/types";
 import ComplexityMap from "../ml/pnp/ComplexityMap";
 import RetryStorm from "../systemDesign/upi/RetryStorm";
+import CertChainCheck from "./CertChainCheck";
+import CryptoTimeline from "./CryptoTimeline";
 import FactoringRace from "./FactoringRace";
+import LatticeToy from "./LatticeToy";
 import LethalTrifecta from "./LethalTrifecta";
 import RsaToy from "./RsaToy";
 import SpeedGap from "./SpeedGap";
@@ -15,6 +18,9 @@ export const EMBEDS: Record<EmbedId, React.ReactNode> = {
   speedGap: <SpeedGap />,
   lethalTrifecta: <LethalTrifecta />,
   upiBreakIt: <UpiBreakIt />,
+  certChainCheck: <CertChainCheck />,
+  cryptoTimeline: <CryptoTimeline />,
+  latticeToy: <LatticeToy />,
   upiRetryStorm: (
     <div className="my-8">
       <RetryStorm />
