@@ -1,5 +1,6 @@
 // Trained numbers for the LoRA page, rounded to 3 decimals, so it doesn't have
-// to train on load. lora.test.ts trains them again and checks they match.
+// to train on load. lora.test.ts trains them again and checks that
+// the networks give the same answers.
 
 import type { Adapter, Net } from "./lora";
 
