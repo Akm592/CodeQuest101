@@ -49,7 +49,7 @@ export const SavingsDemo: React.FC = () => {
       <dl className="grid gap-2 sm:grid-cols-3" aria-live="polite">
         <Stat label="Without a cache" value={whole(now.without)} tone={C.redText} />
         <Stat label="With a cache" value={whole(now.with)} tone={C.teal} />
-        <Stat label="Work avoided" value={`${(now.without / now.with).toFixed(now.without / now.with < 10 ? 1 : 0)}× less`} />
+        <Stat label="Work with the cache" value={`${(now.without / now.with).toFixed(now.without / now.with < 10 ? 1 : 0)}× less`} />
       </dl>
       <div className="max-w-3xl space-y-2 text-sm leading-relaxed text-muted-foreground">
         <p>

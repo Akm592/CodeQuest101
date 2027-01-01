@@ -11,7 +11,7 @@ const LENGTH = 8192;
 const HEADS = [
   { value: 32, label: "One each", drawn: 8, say: "Every attention head has its own keys and values. This is the original design, and the largest." },
   { value: 8, label: "Groups of 4", drawn: 2, say: "Four heads share one set of keys and values. The authors got quality close to the original, at nearly the speed of full sharing. Llama 3.1 8B is built this way." },
-  { value: 1, label: "All share one", drawn: 1, say: "All 32 heads share one set. This is the smallest and fastest, but the answers can get worse." },
+  { value: 1, label: "All share one", drawn: 1, say: "All 32 heads share one set. This is the smallest and fastest, but the answers can get a little worse." },
 ];
 const BITS = [
   { value: 16, label: "16 bits", say: "Each number is stored in full." },

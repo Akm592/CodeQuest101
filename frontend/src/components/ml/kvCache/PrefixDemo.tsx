@@ -19,7 +19,7 @@ const Blocks: React.FC<{ words: string[]; reused: number; first?: boolean }> = (
           )}
         >
           {words.slice(b * BLOCK, (b + 1) * BLOCK).join(" ")}
-          {!first && <span className="sr-only">{hit ? " (from the cache)" : " (read again)"}</span>}
+          {!first && <span className="sr-only">{hit ? " (from the cache)" : " (has to be read)"}</span>}
         </li>
       );
     })}

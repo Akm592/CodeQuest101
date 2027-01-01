@@ -40,7 +40,8 @@ export const PhaseDemo: React.FC = () => {
         <a href="https://arxiv.org/abs/2308.16369" target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline">
           measured in 2023
         </a>{" "}
-        on one graphics card, with a model of 13 billion numbers and texts of about 1,000 words. Other models and cards differ.
+        on one graphics card, with a model of 13 billion numbers and texts of about 1,000 words. Other models and cards differ, and for much longer texts this is
+        only a rough guide.
       </p>
     </div>
   );
