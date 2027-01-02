@@ -41,7 +41,7 @@ export const PickDemo: React.FC = () => {
             <li key={f.name} className="space-y-1">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <span className="font-mono font-semibold text-foreground">
-                  {f.name}
+                  {f.name}{" "}
                   {best && <span className="ml-2 font-sans text-xs text-primary">start here</span>}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
