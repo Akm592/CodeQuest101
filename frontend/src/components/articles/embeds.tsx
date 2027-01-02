@@ -10,6 +10,7 @@ import LethalTrifecta from "./LethalTrifecta";
 import OneRupeeCheck from "./OneRupeeCheck";
 import RsaToy from "./RsaToy";
 import SpeedGap from "./SpeedGap";
+import StagedRollout from "./StagedRollout";
 import TspBudgetSearch from "./TspBudgetSearch";
 import TspTwoClaims from "./TspTwoClaims";
 import UpiBreakIt from "./UpiBreakIt";
@@ -29,6 +30,7 @@ export const EMBEDS: Record<EmbedId, React.ReactNode> = {
   tspBudgetSearch: <TspBudgetSearch />,
   blastRadius: <BlastRadius />,
   oneRupeeCheck: <OneRupeeCheck />,
+  stagedRollout: <StagedRollout />,
   upiRetryStorm: (
     <div className="my-8">
       <RetryStorm />
