@@ -42,7 +42,7 @@ const LevelTag: React.FC<{ level: Level; className?: string }> = ({ level, class
       "whitespace-nowrap rounded-full border px-2 py-0.5 text-xs",
       level === "Easy" && "border-viz-found/50 text-viz-found",
       level === "Medium" && "border-viz-compare/50 text-viz-compare",
-      level === "Hard" && "border-viz-swap/50 text-viz-swap",
+      level === "Hard" && "border-viz-swap/50 text-destructive-bright",
       className,
     )}
   >
