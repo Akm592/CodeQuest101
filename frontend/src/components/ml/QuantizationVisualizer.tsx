@@ -151,7 +151,7 @@ const RESOURCES: Resource[] = [
     source: "GitHub",
     url: "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md",
     kind: "docs",
-    note: "Makes the GGUF files yourself. Its table of sizes and speeds is where ours come from.",
+    note: "Make the GGUF files yourself. Its table of sizes and speeds is where ours come from.",
   },
 ];
 
