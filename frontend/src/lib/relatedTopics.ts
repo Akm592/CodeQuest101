@@ -114,11 +114,12 @@ export const RELATED_TOPICS: Record<string, RelatedTopic[]> = {
   kvCache: [
     t("attention", "Where keys, values and queries come from."),
     t("sampling", "How each new word is chosen."),
-    t("lora", "Includes QLoRA, which saves memory by storing the model in fewer bits."),
+    t("quantization", "Stores each number in fewer bits, which leaves more room for the cache."),
   ],
   mixtureOfExperts: [
     t("transformer", "The layer that the experts fit into."),
     t("lora", "Small add-ons you can swap, all on one shared model."),
+    t("quantization", "Another way to make a huge model cheaper to run."),
   ],
   sampling: [
     t("transformer", "Where the scores for each word come from."),
@@ -133,6 +134,12 @@ export const RELATED_TOPICS: Record<string, RelatedTopic[]> = {
     t("kvCache", "The other thing that fills a graphics card."),
     t("transformer", "The layers that LoRA adds to."),
     t("rag", "Gives a model new facts without training it."),
+  ],
+
+  quantization: [
+    t("kvCache", "The other thing that fills your memory while a model runs."),
+    t("transformer", "What all those numbers are for."),
+    t("mixtureOfExperts", "Another way to make a huge model cheaper to run."),
   ],
 
   // Building with models

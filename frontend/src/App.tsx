@@ -104,6 +104,7 @@ const DesignProblemsVisualizer = lazy(() => import("./components/systemDesign/De
 const EmbeddingsVisualizer = lazy(() => import("./components/ml/EmbeddingsVisualizer"));
 const KvCacheVisualizer = lazy(() => import("./components/ml/KvCacheVisualizer"));
 const LoraVisualizer = lazy(() => import("./components/ml/LoraVisualizer"));
+const QuantizationVisualizer = lazy(() => import("./components/ml/QuantizationVisualizer"));
 const MixtureOfExpertsVisualizer = lazy(() => import("./components/ml/MixtureOfExpertsVisualizer"));
 const TransformerVisualizer = lazy(() => import("./components/ml/TransformerVisualizer"));
 const McpVisualizer = lazy(() => import("./components/ml/McpVisualizer"));
@@ -180,6 +181,7 @@ const VISUALIZER_ROUTES: Record<VisualizationKey, RouteSpec> = {
   transformer: { kind: "page", title: "The Transformer", Component: TransformerVisualizer },
   kvCache: { kind: "page", title: "KV Cache", Component: KvCacheVisualizer },
   lora: { kind: "page", title: "Fine-Tuning & LoRA", Component: LoraVisualizer },
+  quantization: { kind: "page", title: "Quantization", Component: QuantizationVisualizer },
   mixtureOfExperts: { kind: "page", title: "Mixture of Experts", Component: MixtureOfExpertsVisualizer },
   mcp: { kind: "page", title: "MCP: Model Context Protocol", Component: McpVisualizer },
   graph: { kind: "page", title: "Graph Algorithms", Component: GraphTraversalVisualizer },

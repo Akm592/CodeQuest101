@@ -420,6 +420,13 @@
   "description": "See how LoRA and QLoRA fine-tune a large model by training two thin matrices. Change the rank, race full fine-tuning and swap adapters in your browser."
  },
  {
+  "key": "quantization",
+  "title": "Quantization",
+  "seoTitle": "LLM Quantization Visualizer: Q4_K_M and GGUF Explained",
+  "path": "/visualize/quantization",
+  "description": "See how quantization shrinks an LLM from 16 bits to 4. Round real numbers, squeeze a network, and find which GGUF file, like Q4_K_M, fits your memory."
+ },
+ {
   "key": "vectorSearch",
   "title": "Vector Search",
   "seoTitle": "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH",

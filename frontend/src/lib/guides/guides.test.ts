@@ -65,6 +65,7 @@ import { buildDecodeSteps } from "../ml/decoding";
 import { buildRagSteps, RAG_DEFAULT, RAG_QUERIES } from "../ml/rag";
 import { generate } from "../ml/kvCache";
 import { layerSteps } from "../ml/lora";
+import { blockSteps } from "../ml/quantization";
 import { routeSteps, WORDS as MOE_WORDS } from "../ml/moe";
 import { buildLayerSteps, makeWeights } from "../ml/transformer";
 import { ragGuide, ragGuideStepFor } from "./ragGuide";
@@ -111,6 +112,8 @@ import {
   kvCacheGuide,
   kvCacheGuideStepFor,
   loraGuide,
+  quantizationGuide,
+  quantizationGuideStepFor,
   loraGuideStepFor,
   evaluationMetricsGuideStepFor,
   naiveBayesGuide,
@@ -430,6 +433,14 @@ const cases: [string, GuideCase][] = [
       guide: mixtureOfExpertsGuide,
       runs: MOE_WORDS.map((w) => run(routeSteps(w), mixtureOfExpertsGuideStepFor)),
       finalStages: ["mix"],
+    },
+  ],
+  [
+    "quantization",
+    {
+      guide: quantizationGuide,
+      runs: [run(blockSteps(), quantizationGuideStepFor)],
+      finalStages: ["restore"],
     },
   ],
   [

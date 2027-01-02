@@ -29,6 +29,7 @@ import type { SamplingStep } from "../ml/sampling";
 import type { DecodeStep } from "../ml/decoding";
 import type { GenStep } from "../ml/kvCache";
 import type { LayerStep as LoraStep } from "../ml/lora";
+import type { BlockStep } from "../ml/quantization";
 import type { RouteStep } from "../ml/moe";
 import type { LayerStep } from "../ml/transformer";
 import bpeTokenizerPy from "./python/bpe_tokenizer.py?raw";
@@ -53,6 +54,7 @@ import samplingPy from "./python/sampling.py?raw";
 import mixtureOfExpertsPy from "./python/mixture_of_experts.py?raw";
 import kvCachePy from "./python/kv_cache.py?raw";
 import loraPy from "./python/lora.py?raw";
+import quantizationPy from "./python/quantization.py?raw";
 import decodingPy from "./python/decoding.py?raw";
 import selfAttentionPy from "./python/self_attention.py?raw";
 import tinyMlpPy from "./python/tiny_mlp.py?raw";
@@ -823,6 +825,53 @@ export const kvCacheGuide: AlgorithmGuide = {
 };
 
 export const kvCacheGuideStepFor = (s: GenStep) => s.phase;
+
+export const quantizationGuide: AlgorithmGuide = {
+  title: "Quantization",
+  whenToUseHeading: ML_HEADING,
+  idea: [
+    "A trained model is billions of numbers, usually stored in 16 bits each. Quantization stores each one as the nearest of a few fixed steps, so it needs only 8 or 4 bits.",
+    "Numbers are rounded in small blocks. Each block keeps its own scale, so one very big number can't spoil the rest of the model.",
+    "The model gets much smaller, and often writes faster. Down to about 4 bits it answers almost as well. Below that, quality drops quickly.",
+  ],
+  whenToUse: [
+    "Running a model on a laptop, or on a graphics card that's too small for the full version.",
+    "Serving a model more cheaply, or leaving more memory for the KV cache.",
+    "Interview questions: “how big is a 7B model in 4 bits?”, “why use a scale for each block?”, “what do GPTQ and AWQ do?”, “when would you not quantize?”.",
+  ],
+  stages: [
+    { id: "range", title: "Find the smallest and largest", detail: "Do this for each block of numbers, not for the whole model.", pseudo: "low, high = min(block), max(block)" },
+    { id: "steps", title: "Lay out the steps", detail: "b bits give 2^b steps, evenly spaced between the two ends.", pseudo: "step = (high - low) / (2**b - 1)" },
+    { id: "round", title: "Round to the nearest step", detail: "This is where information is lost, and it can't be got back.", pseudo: "code = round((x - low) / step)" },
+    { id: "store", title: "Store the small numbers", detail: "Keep a code of b bits for each number, and low and step once for each block.", pseudo: "save(codes, low, step)" },
+    { id: "restore", title: "Turn them back to use them", detail: "The result is close to the original, off by half a step at most.", pseudo: "x = low + code * step" },
+  ],
+  legend: [
+    { tone: "compare", label: "The exact number" },
+    { tone: "current", label: "Its step, and what gets stored" },
+    { tone: "swap", label: "The mistake" },
+  ],
+  complexity: {
+    time: "O(n) for plain rounding",
+    space: "b + 32 / B bits for each number",
+    why: "n is how many numbers the model has, b is the bits for each, and B is the block size. Every block also stores two 16-bit numbers. GPTQ and AWQ take longer, because they also look at how the model behaves on example text.",
+  },
+  pitfalls: [
+    "“4-bit” doesn't mean exactly 4. Q4_K_M uses about 4.9 bits for each number, once the scales and the better-kept parts are counted.",
+    "Leave room for more than the file. The KV cache needs memory too, and it grows with every word.",
+    "Don't judge by one average score. Check maths, your own language and your own task.",
+    "Smaller isn't always faster. It depends on whether your hardware has quick ways to work with that format.",
+    "Shrink the original, not a file that's already been shrunk. The mistakes pile up.",
+  ],
+  tryThis: [
+    "Squeeze the network to 3 bits with one scale for each layer. Then switch to one for every 8 weights, and watch the border recover.",
+    "Set the odd one out to 3.0, then cut the row into blocks of 8.",
+    "Find the largest model that still gets Q4_K_M or better in your own computer's memory.",
+  ],
+  python: quantizationPy,
+};
+
+export const quantizationGuideStepFor = (s: BlockStep) => s.phase;
 
 export const loraGuide: AlgorithmGuide = {
   title: "Fine-Tuning & LoRA",

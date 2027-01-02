@@ -75,6 +75,7 @@ import {
   MonitorPlay,
   Server,
   Users,
+  Shrink,
 } from "lucide-react";
 import * as React from "react";
 
@@ -228,6 +229,7 @@ export const visualizations: Record<CategoryKey, Visualization[]> = {
     { title: "Next-Token Sampling", seoTitle: "LLM Sampling Visualizer: Temperature, Top-K and Top-P", description: "Explore LLM token sampling with interactive temperature, top-k and top-p controls. Follow logits, softmax probabilities, filtering and the final token draw.", icon: <MessageSquareText />, key: "sampling", group: "deep", level: "Medium" },
     { title: "Decoding: Greedy vs Beam Search", seoTitle: "Beam Search Visualizer: Greedy vs Beam Search Decoding in LLMs", description: "Step through greedy and beam search on a tree of next-word probabilities. See why greedy misses the best sentence, why beams favour short outputs, and how a repetition penalty breaks loops.", icon: <GitFork />, key: "decoding", group: "deep", level: "Medium" },
     { title: "Fine-Tuning & LoRA", seoTitle: "LoRA Visualizer: Fine-Tuning an LLM with Low-Rank Adaptation", description: "See how LoRA and QLoRA fine-tune a large model by training two thin matrices. Change the rank, race full fine-tuning and swap adapters in your browser.", icon: <PlugZap />, key: "lora", group: "deep", level: "Medium" },
+    { title: "Quantization", seoTitle: "LLM Quantization Visualizer: Q4_K_M and GGUF Explained", description: "See how quantization shrinks an LLM from 16 bits to 4. Round real numbers, squeeze a network, and find which GGUF file, like Q4_K_M, fits your memory.", icon: <Shrink />, key: "quantization", group: "deep", level: "Medium" },
     { title: "Vector Search", seoTitle: "Vector Search Visualizer: HNSW, NSW, IVF, Product Quantization and LSH", description: "How vector databases find nearest neighbours without checking everything. Step through HNSW, escape an NSW dead end, probe IVF cells, compress with PQ and compare recall against cost.", icon: <Radar />, key: "vectorSearch", group: "apps", level: "Hard" },
     { title: "RAG: Retrieval-Augmented Generation", seoTitle: "RAG Visualizer: Embeddings, Similarity Search and the Full Pipeline", description: "Learn RAG step by step with real embeddings and visual similarity search. Explore chunking, retrieval, prompts and cited answers in an offline teaching playground.", icon: <Workflow />, key: "rag", group: "apps", level: "Medium" },
     { title: "Advanced RAG", seoTitle: "Advanced RAG: Interactive Chapter Studio", description: "Build a deeper understanding of RAG in eight compact chapters. Explore text preparation, dense and sparse retrieval, hybrid search, reranking, query strategies, GraphRAG and evidence evaluation.", icon: <Waypoints />, key: "advancedRag", group: "apps", level: "Hard" },
@@ -260,7 +262,7 @@ export type VisualizationKey =
   | "nQueens"
   | "arraysHashing" | "twoPointers" | "slidingWindow" | "stackPattern" | "binarySearchPattern" | "linkedListPattern" | "treesPattern" | "triesPattern" | "heapPattern" | "backtrackingPattern" | "graphsPattern" | "advancedGraphsPattern" | "dp1Pattern" | "dp2Pattern" | "greedyPattern" | "intervalsPattern" | "mathPattern" | "bitsPattern"
   | "binaryTree" | "linkedList" | "stack" | "tree" | "graph" | "heap" | "trie"
-  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "mixtureOfExperts" | "kvCache" | "lora" | "rag" | "advancedRag" | "aiAgents" | "mcp"
+  | "neuralNetwork" | "gradientDescent" | "linearRegression" | "logisticRegression" | "overfitting" | "knn" | "pca" | "svm" | "kMeans" | "clustering" | "cnn" | "attention" | "sampling" | "decoding" | "decisionTree" | "naiveBayes" | "randomForest" | "gradientBoosting" | "evaluationMetrics" | "pVsNp" | "tokenization" | "embeddings" | "vectorSearch" | "transformer" | "mixtureOfExperts" | "kvCache" | "lora" | "quantization" | "rag" | "advancedRag" | "aiAgents" | "mcp"
   | "caching"
   | "loadBalancing"
   | "consistentHashing"
