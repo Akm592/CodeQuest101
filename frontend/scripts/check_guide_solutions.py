@@ -897,6 +897,25 @@ check("every word's result is the same with and without the cache (50 random tex
 check("each word's key and value are made exactly once", ok_count)
 check("OPT-13B needs 800 KB for each token, as in the vLLM paper", kv.cache_bytes(1, 40, 40, 128) == 800 * 1024)
 
+print("\nQuantization")
+qz = load("quantization")
+qz_rng = random.Random(13)   # its own stream, so the checks below keep theirs
+ok_half = ok_codes = ok_blocks = True
+for _ in range(100):
+    nums, bits = [qz_rng.gauss(0, 1) for _ in range(qz_rng.randint(2, 40))], qz_rng.randint(2, 8)
+    codes, low, step = qz.quantize_block(nums, bits)
+    ok_codes &= min(codes) == 0 and max(codes) == 2 ** bits - 1
+    ok_half &= all(abs(a - b) <= step / 2 + 1e-9 for a, b in zip(nums, qz.restore_block(codes, low, step)))
+    off = lambda size: sum(abs(a - b) for a, b in zip(nums, qz.round_trip(nums, bits, size)))
+    ok_blocks &= off(1) < 1e-9 and len(qz.round_trip(nums, bits, 7)) == len(nums)
+check("no number is off by more than half a step (100 random blocks)", ok_half)
+check("the codes run from 0 to 2^b - 1", ok_codes)
+check("a block of one number comes back exactly, and no number is lost", ok_blocks)
+check("a block of equal numbers comes back unchanged", qz.round_trip([2.5] * 5) == [2.5] * 5)
+odd = [qz_rng.gauss(0, 0.1) for _ in range(63)] + [5.0]
+miss = lambda size: sum(abs(a - b) for a, b in zip(odd[:-1], qz.round_trip(odd, 4, size)))
+check("small blocks keep one big number from spoiling the rest", miss(8) < miss(64) / 3)
+
 print("\nLoRA")
 lora = load("lora")
 lora_rng = random.Random(7)   # its own stream, so the checks below keep theirs
