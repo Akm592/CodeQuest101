@@ -26,6 +26,7 @@ import { systemDesignChrome } from "./components/systemDesign/section";
 import { allVisualizations, type VisualizationKey, visualizations } from "./components/homepage/catalog";
 import { canGoBack, directoryFor } from "./lib/navigation";
 import RelatedArticles from "./components/articles/RelatedArticles";
+import RelatedTopics from "./components/RelatedTopics";
 import TopicEnd from "./components/progress/TopicEnd";
 
 // Visualizers, lazily loaded.
@@ -234,6 +235,7 @@ const VisualizeWrapper = () => {
                 <Suspense fallback={<ChunkFallback />}>
                   <spec.Component onBack={backFor(key)} />
                   <div className="mx-auto w-full max-w-7xl px-3 pb-8 sm:px-6">
+                    <RelatedTopics topicKey={key} />
                     <RelatedArticles topicKey={key} />
                     <TopicEnd topicKey={key} />
                   </div>
@@ -244,6 +246,7 @@ const VisualizeWrapper = () => {
                 <VisualizerPage title={spec.title} description={allVisualizations.find((viz) => viz.key === key)?.description} onBack={backFor(key)} {...systemDesignChrome(key)}>
                   <Suspense fallback={<ChunkFallback />}>
                     <spec.Component />
+                    <RelatedTopics topicKey={key} />
                     <RelatedArticles topicKey={key} />
                     <TopicEnd topicKey={key} />
                   </Suspense>
